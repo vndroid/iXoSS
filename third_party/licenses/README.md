@@ -7,9 +7,8 @@ describes upstream's build, including packages this port does not use.
 
 Additional original notices are retained here:
 
-- `LICENSE-HarfBuzz`: unchanged COPYING shared by HarfBuzz 12.2.0 and 15.0.0,
-  matching the current source-built 15.0.0 package. Source:
-  https://github.com/harfbuzz/harfbuzz/blob/15.0.0/COPYING
+- `LICENSE-HarfBuzz`: unchanged COPYING from the source-built HarfBuzz 15.1.0 package. Source:
+  https://github.com/harfbuzz/harfbuzz/blob/15.1.0/COPYING
   SHA-256: `ba8f810f2455c2f08e2d56bb49b72f37fcf68f1f4fade38977cfd7372050ad64`.
   Recheck notices when the packaged version changes.
 

@@ -42,11 +42,19 @@ or converted results of affected BMPs keep their old pixels until those entries
 are evicted or the cache is cleared. Deployments that serve such BMPs should stop
 all instances sharing the cache directory and clear it. Other images are unaffected.
 
+### HarfBuzz 15.1.0 (applied)
+
+The signed HarfBuzz APK now uses the checksum-pinned official 15.1.0 archive.
+This release includes text shaping, FreeType integration, and malformed-font
+fixes. Fonts are supplied by the image. The Alpine subpackage layout and the
+disabled raster, vector, and GPU components remain as before.
+
+HarfBuzz version changes can affect rendered text. To regenerate existing
+cached text watermarks, stop instances sharing the cache and clear their
+dedicated processed-image cache.
+
 ### Not applicable
 
-- HarfBuzz stays at 15.0.0. The 15.1.0 crash and hang fixes concern malformed
-  fonts; fonts come from the image, never from a request. Its raster, vector
-  and GPU libraries are disabled here.
 - go-jose and the other Go updates belong to removed cloud code; go-xmp is
   unchanged. Upstream workflow changes do not apply.
 

@@ -816,7 +816,7 @@ can be dropped if the text will never be Chinese.
 Build the repository's [Dockerfile](Dockerfile), which uses Go 1.27 on Alpine
 3.23 for compilation and Alpine 3.23 for the runtime:
 
-Separate Alpine SDK stages build signed libheif 1.23.7 and HarfBuzz 15.0.0 APKs with
+Separate Alpine SDK stages build signed libheif 1.23.7 and HarfBuzz 15.1.0 APKs with
 APKBUILD/abuild, automatic dependency metadata and enabled upstream tests.
 The Go stage installs matching development packages; the runtime installs
 only the required runtime packages. Temporary build verification keys are

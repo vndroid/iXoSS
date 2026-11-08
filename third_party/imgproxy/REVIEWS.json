@@ -731,10 +731,11 @@
             "version/version.go"
           ],
           "local_paths": [
-            "Dockerfile"
+            "Dockerfile",
+            "packaging/harfbuzz/APKBUILD"
           ],
           "status": "adapted",
-          "reason": "Release metadata and imgproxy-base v4.0.14. libexpat 2.10.0 fixes four CVEs (CVE-2026-113351, -115506, -117610, -118370); the runtime stage now requires libexpat>=2.10.0-r0, already in Alpine 3.23. No request reaches expat: libvips uses it only for its .v format, which iXoSS never loads, and fontconfig for local configuration. HarfBuzz stays at 15.0.0: the 15.1.0 crash and hang fixes concern malformed fonts, and fonts come from the image, never from a request; its raster, vector and GPU libraries are disabled here. go-xmp is unchanged.",
+          "reason": "Release metadata and imgproxy-base v4.0.14. libexpat 2.10.0 fixes four CVEs (CVE-2026-113351, -115506, -117610, -118370); the runtime stage now requires libexpat>=2.10.0-r0, already in Alpine 3.23. No request reaches expat: libvips uses it only for its .v format, which iXoSS never loads, and fontconfig for local configuration. HarfBuzz 15.1.0 is built from its checksum-pinned release archive using the signed Alpine recipe; raster, vector and GPU libraries remain disabled. go-xmp is unchanged.",
           "dependencies": [],
           "evidence": [
             "Built image installs libexpat-2.10.0-r0, with no missing shared libraries; all ten encoders initialize and /healthz returns 200.",

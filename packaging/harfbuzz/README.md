@@ -1,6 +1,6 @@
 # Alpine-style HarfBuzz package
 
-The recipe adapts Alpine 3.23's HarfBuzz APKBUILD to the official 15.0.0 release:
+The recipe adapts Alpine 3.23's HarfBuzz APKBUILD to the official 15.1.0 release:
 https://github.com/alpinelinux/aports/blob/3.23-stable/main/harfbuzz/APKBUILD
 
 The source tarball is pinned by SHA-512. abuild-meson applies distribution
