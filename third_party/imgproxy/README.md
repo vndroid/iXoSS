@@ -216,3 +216,9 @@ libexpat 2.10.0 from Alpine, and the BMP correctness fixes from `823aa6b` are
 ported (069d45a). The interval is complete; CHANGE.md's v4.0.22 entry has the cache
 upgrade note for affected BMPs. The v4.0.17 source baseline and port counts are
 unchanged.
+
+### 2026-11-09: per-release review through v4.0.23
+
+v4.0.23 has no vulnerability fix and nothing applicable to this port: its media
+CSP belongs to the removed response writer, and its Go updates to removed code.
+The v4.0.17 source baseline and port counts are unchanged. See CHANGE.md.

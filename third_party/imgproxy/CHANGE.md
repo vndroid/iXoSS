@@ -5,6 +5,22 @@ patches, intentional exclusions, OSS compatibility, validation and rollback.
 Keep commit-level decisions in REVIEWS.json and the source lock in UPSTREAM.json.
 Do not create separate version-number Markdown files.
 
+## v4.0.23 applicability and validation
+
+Upstream target: 0f78670a74c7900066fb755ce25f648d4499ea34. Type: compatibility
+fix plus dependency updates; no vulnerability fix. All five commits are in
+REVIEWS.json as not applicable, and the interval is complete.
+
+- `0e74ef1` gives `video/` and `audio/` responses a media-specific
+  Content-Security-Policy so browsers can play them. It relaxes upstream's
+  default policy. The upstream response writer is not part of this port, iXoSS
+  sets no CSP, and it serves neither media type.
+- Go module updates, including klauspost/compress 1.20.3, are outside the iXoSS
+  module graph; go-xmp is unchanged. The upstream base image stays at v4.0.14.
+
+OSS contract: no change. Validation: source lock and maintenance-tool tests,
+upstream history audit and server regression. Rollback: revert this record only.
+
 ## v4.0.22 applicability and validation
 
 Upstream target: a08006d11003eef87218a7407b1f21a40f6da615. Type: bug-fix release

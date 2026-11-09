@@ -699,11 +699,11 @@
   ],
   "review_progress": {
     "latest_interval": {
-      "version": "v4.0.22",
-      "commit": "a08006d11003eef87218a7407b1f21a40f6da615"
+      "version": "v4.0.23",
+      "commit": "0f78670a74c7900066fb755ce25f648d4499ea34"
     },
     "complete": true,
-    "scope": "Per-release applicability recorded through v4.0.22; v4.0.22 BMP correctness fixes ported and the libexpat floor applied. Not a comprehensive native vulnerability audit."
+    "scope": "Per-release applicability recorded through v4.0.23; v4.0.23 has no change applicable to this port. Not a comprehensive native vulnerability audit."
   },
   "retained_notices": [
     {

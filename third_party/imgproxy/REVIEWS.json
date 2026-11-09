@@ -743,6 +743,88 @@
           ]
         }
       ]
+    },
+    {
+      "from": {
+        "version": "v4.0.22",
+        "commit": "a08006d11003eef87218a7407b1f21a40f6da615"
+      },
+      "to": {
+        "version": "v4.0.23",
+        "commit": "0f78670a74c7900066fb755ce25f648d4499ea34"
+      },
+      "date": "2026-11-09",
+      "scope": "All five upstream commits assessed; none applies to this port.",
+      "complete": true,
+      "commits": [
+        {
+          "commit": "7040f9cb2700a04ee9a987228bdc5d556cd9f609",
+          "subject": "Updated dependencies",
+          "upstream_paths": [
+            "CHANGELOG.md",
+            "go.mod",
+            "go.sum"
+          ],
+          "local_paths": [],
+          "status": "not_applicable",
+          "reason": "Go module updates for removed cloud/telemetry code; go-xmp v1.0.0 is unchanged and is the only iXoSS module dependency.",
+          "dependencies": [],
+          "evidence": []
+        },
+        {
+          "commit": "0e74ef1675f66ce97e22f9e48dcc64c6589f75bc",
+          "subject": "Special CSP for media",
+          "upstream_paths": [
+            "go.mod",
+            "go.sum",
+            "server/responsewriter/writer.go",
+            "server/responsewriter/writer_test.go"
+          ],
+          "local_paths": [],
+          "status": "not_applicable",
+          "reason": "Upstream sets a media-specific CSP for video/ and audio/ responses so browsers can play them. It relaxes a policy for compatibility and fixes no vulnerability. The responsewriter package was removed; iXoSS sets no CSP and serves neither media type.",
+          "dependencies": [],
+          "evidence": []
+        },
+        {
+          "commit": "e93617ea5b16b620a2f06e159656ea656ac7683a",
+          "subject": "v4.0.23",
+          "upstream_paths": [
+            "CHANGELOG.md",
+            "version/version.go"
+          ],
+          "local_paths": [],
+          "status": "not_applicable",
+          "reason": "Upstream release metadata only; iXoSS version stays independent.",
+          "dependencies": [],
+          "evidence": []
+        },
+        {
+          "commit": "3ec1724573a723e9cc93e82e6c81cfd60dc57ee5",
+          "subject": "compress -> 1.20.3",
+          "upstream_paths": [
+            "go.mod",
+            "go.sum"
+          ],
+          "local_paths": [],
+          "status": "not_applicable",
+          "reason": "klauspost/compress is not in the iXoSS module graph.",
+          "dependencies": [],
+          "evidence": []
+        },
+        {
+          "commit": "0f78670a74c7900066fb755ce25f648d4499ea34",
+          "subject": "Updated changelog",
+          "upstream_paths": [
+            "CHANGELOG.md"
+          ],
+          "local_paths": [],
+          "status": "not_applicable",
+          "reason": "Upstream changelog only.",
+          "dependencies": [],
+          "evidence": []
+        }
+      ]
     }
   ],
   "prior_evidence": [
