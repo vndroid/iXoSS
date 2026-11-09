@@ -767,7 +767,7 @@
           ],
           "local_paths": [],
           "status": "not_applicable",
-          "reason": "Go module updates for removed cloud/telemetry code; go-xmp v1.0.0 is unchanged and is the only iXoSS module dependency.",
+          "reason": "Go module updates for removed cloud/telemetry code; go-xmp v1.0.0 is unchanged and is the only direct iXoSS module dependency.",
           "dependencies": [],
           "evidence": []
         },

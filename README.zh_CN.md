@@ -548,7 +548,7 @@ OpenTelemetry、Datadog、New Relic、Sentry、Airbrake、Bugsnag、Prometheus �
 
 切断这两条边，整个就坍缩了。`processing` 在三个调用点接触 `server`，
 都是 `server.CheckTimeout(ctx)`；现在变成了 `internal/timeout`。
-`imagedata` 被精简重写了。剩下的一个模块是 `github.com/trimmer-io/go-xmp`，
+`imagedata` 被精简重写了。剩下的唯一直接依赖是 `github.com/trimmer-io/go-xmp`，
 `processing` 确实使用它来保留 XMP 元数据。
 
 ### 从 imgproxy 移植的部分

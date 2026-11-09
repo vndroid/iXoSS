@@ -638,7 +638,7 @@ transitively along exactly two edges:
 
 Cut those two edges and the whole thing collapses. `processing` touches `server`
 at three call sites, all of them `server.CheckTimeout(ctx)`; that is now
-`internal/timeout`. `imagedata` was rewritten small. The one module left is
+`internal/timeout`. `imagedata` was rewritten small. The one direct dependency left is
 `github.com/trimmer-io/go-xmp`, which `processing` genuinely uses to preserve
 XMP metadata.
 

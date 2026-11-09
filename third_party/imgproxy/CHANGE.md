@@ -185,7 +185,7 @@ also records the source-built libheif version; harfbuzz-version.txt and alpine-p
 record HarfBuzz.
 This is not a comprehensive native package vulnerability audit.
 librsvg remains Alpine-managed: SVG input processing is deliberately absent.
-Pebble is absent. The only Go dependency, go-xmp, is unchanged by this release.
+Pebble is absent. The only direct Go dependency, go-xmp, is unchanged by this release.
 
 ### 2026-11-02: build signed native APKs with abuild
 
