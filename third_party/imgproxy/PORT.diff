@@ -89,12 +89,7 @@
 +
 --- upstream/env/parsers.go
 +++ internal/env/parsers.go
-@@ -175,13 +174,0 @@
--	}
--
--	return result, nil
--}
--
+@@ -180,13 +179,0 @@
 -// parseURLPatterns parses a comma-separated list of wildcard patterns and converts them
 -// to compiled regular expressions using RegexpFromPattern.
 -func parseURLPatterns(env string) ([]*regexp.Regexp, error) {
@@ -103,6 +98,17 @@
 -
 -	for i, p := range parts {
 -		result[i] = RegexpFromPattern(strings.TrimSpace(p))
+-	}
+-
+-	return result, nil
+-}
+-
+@@ -239 +226 @@
+-		// Add a regexp match all without slashes for each wildcard character
++		// Add a regexp match all without slashes, question mark, or hash for each wildcard character
+@@ -241 +228 @@
+-			result.WriteString("([^/]*)")
++			result.WriteString("([^/?#]*)")
 --- upstream/env/types.go
 +++ internal/env/types.go
 @@ -5 +4,0 @@
