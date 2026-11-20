@@ -556,7 +556,7 @@ OpenTelemetry、Datadog、New Relic、Sentry、Airbrake、Bugsnag、Prometheus �
 维护的移植版本锁定在 **v4.0.17 审计/安全基线**
 （`2c89e4ebff3384caf6752db2ec861b4ef5fe675c`），包含 iXoSS 修改和
 精选的 master 更改。原始导入未记录其确切版本。
-后续安全评审已覆盖至 **v4.0.23**，回移植了 v4.0.18 的 BMP RLE8 填充边界修复
+后续安全评审已覆盖至 **v4.0.24**，回移植了 v4.0.18 的 BMP RLE8 填充边界修复
 和 v4.0.21 的 BMP/ICO 加载器加固，也移植了 v4.0.22 的 BMP 解码修复；Docker 要求 Alpine 修复版 CA 信任包和 libexpat，并自行
 构建修补后的 libheif 和 HarfBuzz。imgproxy-base v4.0.13 的原生库更新已逐个评估，
 在源图由运维方自行维护期间暂不构建。
@@ -649,7 +649,7 @@ internal/timeout/        iXoSS 从 imgproxy 的 server 包中需要的唯一函�
 不能构建或不能正常工作，那不是 iXoSS 的 bug。
 下面的 macOS 说明是用于开发代码，而不是运行它。
 
-- Go 1.27+
+- Go 1.27.4+（`go.mod` 要求该版本，以获得 net/http 和工具链的安全修复）
 - libvips 8.13+，至少需要：libjpeg、libpng、libwebp（8.16+ 仅在需要*读取*
   动画 JPEG XL 时需要——参见"尚未构建"）
 - TIFF 在上述任一版本上加载。在 libvips 8.17 配合 libtiff 4.7+ 构建时，
@@ -670,7 +670,7 @@ apk add --no-cache \
   font-wqy-zenhei font-noto-cjk
 ```
 
-Alpine 自带的 Go 可能落后于本模块要求的 Go 1.27 以及后续的标准库安全修复。
+Alpine 自带的 Go 可能落后于本模块要求的 Go 1.27.4 以及后续的标准库安全修复。
 CI 和下面的镜像使用官方的
 `golang:1.27-alpine3.23` 镜像构建，其标签浮动到最新的 1.27.x；
 在 Docker 之外，从 go.dev 安装 Go 而不是从 apk。

@@ -825,6 +825,98 @@
           "evidence": []
         }
       ]
+    },
+    {
+      "from": {
+        "version": "v4.0.23",
+        "commit": "0f78670a74c7900066fb755ce25f648d4499ea34"
+      },
+      "to": {
+        "version": "v4.0.24",
+        "commit": "4735a54944a53a3d572c166b38649c841862520c"
+      },
+      "date": "2026-11-20",
+      "scope": "All five upstream commits assessed. The URL-pattern wildcard fix is ported (not reachable here) and the Go 1.27.4 security floor is applied; libjxl 0.13.0 is deliberately not built.",
+      "complete": true,
+      "commits": [
+        {
+          "commit": "1d8e164d6275061dd75b5c7b31ffef58371541ec",
+          "subject": "Exclude query string and hashes from wildcards in URL patterns",
+          "upstream_paths": [
+            "env/parsers.go",
+            "integration_test/processing_handler_test.go"
+          ],
+          "local_paths": [
+            "internal/env/parsers.go",
+            "internal/env/parsers_test.go"
+          ],
+          "status": "ported",
+          "reason": "Security fix: a wildcard in a URL pattern also matched '?' and '#', so http://*.mycdn.dev/ matched http://evil.dev?.mycdn.dev/. iXoSS has no source allowlist (IXOSS_ALLOWED_SOURCES was removed with upstream mode) and nothing calls RegexpFromPattern, which is only reached through the unused URLReplacements descriptor, so the flaw is not reachable here. The one-line change is ported to keep the shared function correct if it is ever reused.",
+          "dependencies": [],
+          "evidence": [
+            "Regression test fails on the old pattern ('?' and '#' accepted in the wildcard) and passes with the fix; full server regression passed."
+          ],
+          "local_commit": "f7bd1294456beb00a14af15fb7e7ad29b26c237a"
+        },
+        {
+          "commit": "3df4866b7bef252d9e7f805baf5ca981d05bf34d",
+          "subject": "Update changelog",
+          "upstream_paths": [
+            "CHANGELOG.md"
+          ],
+          "local_paths": [],
+          "status": "not_applicable",
+          "reason": "Upstream changelog only.",
+          "dependencies": [],
+          "evidence": []
+        },
+        {
+          "commit": "0afca776fa6af75b5c628f076731cf0707280ab5",
+          "subject": "Update base Docker image",
+          "upstream_paths": [
+            ".devcontainer/docker-compose.yml",
+            ".github/workflows/container-info.yml",
+            "docker/Dockerfile"
+          ],
+          "local_paths": [
+            "go.mod"
+          ],
+          "status": "adapted",
+          "reason": "imgproxy-base v4.0.15 updates Go to 1.27.4 and libjxl to 0.13.0. Go 1.27.4 (2026-11-10) fixes security issues in cgo, the go command, the compiler, the linker and net/http; iXoSS serves HTTP with net/http, so go.mod now requires go 1.27.4, and a build with an older toolchain fails instead of silently shipping the old standard library. libjxl 0.13.0 (security fixes, including a brotli CVE and decoder and encoder hardening) is not built: Alpine 3.23 ships 0.11.2, the brotli CVE is already covered by the brotli>=1.2.1 floor, and the risk is accepted while source images are operator-maintained. See CHANGE.md v4.0.24.",
+          "dependencies": [],
+          "evidence": [
+            "Go 1.27.3 rejects the module with 'go.mod requires go >= 1.27.4 (running go 1.27.3; GOTOOLCHAIN=local)'; Go 1.27.4 builds and passes the full regression.",
+            "vips-jxl imports JxlDecoderSetImageOutBuffer and JxlEncoderAddChunkedFrame, so libjxl decoding and chunked encoding are reachable."
+          ]
+        },
+        {
+          "commit": "33c23a2ef9a7177db94c7ffc7cdb0b56ddbb94a3",
+          "subject": "Update deps",
+          "upstream_paths": [
+            "CHANGELOG.md",
+            "go.mod",
+            "go.sum"
+          ],
+          "local_paths": [],
+          "status": "not_applicable",
+          "reason": "Go module updates for removed cloud/telemetry code; go-xmp v1.0.0 is unchanged and is the only direct iXoSS module dependency.",
+          "dependencies": [],
+          "evidence": []
+        },
+        {
+          "commit": "4735a54944a53a3d572c166b38649c841862520c",
+          "subject": "Bump version to 4.0.24",
+          "upstream_paths": [
+            "CHANGELOG.md",
+            "version/version.go"
+          ],
+          "local_paths": [],
+          "status": "not_applicable",
+          "reason": "Upstream release metadata only; iXoSS version stays independent.",
+          "dependencies": [],
+          "evidence": []
+        }
+      ]
     }
   ],
   "prior_evidence": [

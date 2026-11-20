@@ -5,6 +5,64 @@ patches, intentional exclusions, OSS compatibility, validation and rollback.
 Keep commit-level decisions in REVIEWS.json and the source lock in UPSTREAM.json.
 Do not create separate version-number Markdown files.
 
+## v4.0.24 applicability and validation
+
+Upstream target: 4735a54944a53a3d572c166b38649c841862520c. Type: security fix
+("Fixes potential security bypasses") plus dependency updates. All five commits
+are in REVIEWS.json; the interval is complete.
+
+### URL pattern wildcard (ported in f7bd129, not reachable here)
+
+`1d8e164`: a `*` in a URL pattern also matched `?` and `#`, so a pattern such as
+`http://*.mycdn.dev/` accepted `http://evil.dev?.mycdn.dev/`. Upstream uses this
+for `IMGPROXY_ALLOWED_SOURCES`. iXoSS has no source allowlist: it was removed with
+upstream mode, and `RegexpFromPattern` is called only by the unused
+`URLReplacements` descriptor. The one-line change is ported anyway so the shared
+function stays correct if it is reused, with a regression test that fails on the
+old pattern. There is no behavior change for a running iXoSS.
+
+### Go 1.27.4 (applied, f7bd129)
+
+imgproxy-base v4.0.15 moves to Go 1.27.4 (2026-11-10), which fixes security
+issues in cgo, the go command, the compiler, the linker and net/http. iXoSS
+serves HTTP with net/http, so `go.mod` now requires `go 1.27.4`. The golang
+images pin `GOTOOLCHAIN=local`, so an older toolchain fails with
+`go.mod requires go >= 1.27.4 (running go 1.27.3; GOTOOLCHAIN=local)` instead of
+quietly building with the old standard library from a cached image layer. Builds
+that use the floating `golang:1.27-alpine3.23` tag need no change. The individual
+Go CVEs are not described publicly in detail yet; this follows the release notes.
+
+### libjxl 0.13.0 (assessed, not built)
+
+imgproxy-base v4.0.15 also updates libjxl to 0.13.0, a security release: a brotli
+CVE, hardening of the decoder (output buffer, patch rectangles, overflows), JPEG
+reconstruction, splines and chunked frame adapters. Alpine 3.23 ships 0.11.2.
+
+| Part | Reachable here | Note |
+| --- | --- | --- |
+| brotli CVE-2026-111497 | covered | libjxl links the system brotli, and the runtime stage already requires brotli>=1.2.1 |
+| decoder fixes | yes | vips-jxl calls `JxlDecoderSetImageOutBuffer` when decoding a JXL source image |
+| chunked frame adapters | yes | vips-jxl encodes with `JxlEncoderAddChunkedFrame` for `format,jxl` |
+| JPEG reconstruction, splines, EXR/APNG/PGX/PNM plugins | no | not used by libvips' JXL loader and saver, or tool-only |
+
+Decision on 2026-11-20: not built; risk accepted because source images are
+maintained by the operator and encoder inputs are the operator's own pixels. This
+is the same basis as lcms2 and aom in v4.0.21. Revisit when any of these changes:
+
+- source images can be supplied by users or other untrusted parties;
+- Alpine publishes libjxl 0.13 or later (re-check at each Alpine package update);
+- the JXL decode or `format,jxl` path is exposed to untrusted input.
+
+`IXOSS_PREFERRED_FORMATS` and `format,auto` only choose JXL when the client
+asks for it, and request signing limits which URLs can trigger an encode.
+
+### Not applicable
+
+Go module updates and klauspost/compress are outside the iXoSS module graph;
+go-xmp is unchanged. The upstream changelog and version commits do not apply.
+OSS contract: no change. Rollback: revert f7bd129; the Go floor is safe to lower only
+if the toolchain in use still contains the 1.27.4 security fixes.
+
 ## v4.0.23 applicability and validation
 
 Upstream target: 0f78670a74c7900066fb755ce25f648d4499ea34. Type: compatibility

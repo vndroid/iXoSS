@@ -222,3 +222,12 @@ unchanged.
 v4.0.23 has no vulnerability fix and nothing applicable to this port: its media
 CSP belongs to the removed response writer, and its Go updates to removed code.
 The v4.0.17 source baseline and port counts are unchanged. See CHANGE.md.
+
+### 2026-11-20: per-release review through v4.0.24
+
+v4.0.24 is a security release. Its URL-pattern wildcard fix is ported (f7bd129) but is
+not reachable here, since iXoSS has no source allowlist. The Go 1.27.4 update in
+the base image is applied as a `go.mod` floor, because it fixes net/http issues.
+libjxl 0.13.0 is assessed and not built while source images are
+operator-maintained. The v4.0.17 source baseline and port counts are unchanged.
+See CHANGE.md's v4.0.24 entry.
