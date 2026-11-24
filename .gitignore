@@ -2,6 +2,7 @@
 .idea/
 .claude/
 .codex/
+.cursor/
 /cache/
 /dist/
 __pycache__/
