@@ -917,6 +917,72 @@
           "evidence": []
         }
       ]
+    },
+    {
+      "from": {
+        "version": "v4.0.24",
+        "commit": "4735a54944a53a3d572c166b38649c841862520c"
+      },
+      "to": {
+        "version": "v4.0.25",
+        "commit": "f62ffd293514606b9c91e551823f79cb27c98b17"
+      },
+      "date": "2026-11-27",
+      "scope": "All three upstream commits assessed. The IPTC length fix is ported; imgproxy-base v4.0.16 native updates are assessed and deliberately not built.",
+      "complete": true,
+      "commits": [
+        {
+          "commit": "e8ed1b4d4743c2e496a180bff4e5e42b74557ed8",
+          "subject": "v4.0.25",
+          "upstream_paths": [
+            ".devcontainer/docker-compose.yml",
+            ".github/workflows/container-info.yml",
+            "docker/Dockerfile",
+            "go.mod",
+            "go.sum",
+            "version/version.go"
+          ],
+          "local_paths": [],
+          "status": "not_applicable",
+          "reason": "Release metadata, Go module updates for removed code (go-xmp v1.0.0 unchanged, the only direct iXoSS dependency; golang.org/x/net is not in the module graph) and imgproxy-base v4.0.16. Native updates are deliberately not built (decision 2026-11-27), not a claim that all are irrelevant. libffi 3.8.1: Alpine 3.23 already ships 3.8.2. dav1d 1.5.5: decodes AVIF sources; includes an AVX-512 out-of-bounds read on high bit depth, risk accepted while sources are operator-maintained. fontconfig 2.18.4: fixes concern font and cache data that come from the image, not from requests. HarfBuzz 15.2.0: crash fixes concern malformed fonts, which requests cannot supply. lychee is not part of this image. See CHANGE.md v4.0.25.",
+          "dependencies": [],
+          "evidence": []
+        },
+        {
+          "commit": "496141189406f39fc3b6b99bb4ead5fe06c1f951",
+          "subject": "CHANGELOG update",
+          "upstream_paths": [
+            "CHANGELOG.md"
+          ],
+          "local_paths": [],
+          "status": "not_applicable",
+          "reason": "Upstream changelog only.",
+          "dependencies": [],
+          "evidence": []
+        },
+        {
+          "commit": "f62ffd293514606b9c91e551823f79cb27c98b17",
+          "subject": "fix: prevent integer overflow in IPTC dataset lengths (#1736)",
+          "upstream_paths": [
+            "imagemeta/iptc/iptc.go",
+            "imagemeta/iptc/iptc_test.go",
+            "processing/export_test.go",
+            "processing/strip_metadata_test.go"
+          ],
+          "local_paths": [
+            "internal/imagemeta/iptc/iptc.go",
+            "internal/imagemeta/iptc/iptc_test.go",
+            "internal/processing/strip_metadata_test.go"
+          ],
+          "status": "ported",
+          "reason": "Robustness and denial-of-service fix reachable here: with metadata stripping and copyright retention both on (the defaults), processing parses IPTC from the source image. An 8-byte dataset length with the high bit set became a negative int and panicked; an oversized short or 4-byte length silently truncated the value. Lengths are now compared as uint64 against the remaining bytes. Upstream's export_test shim is unnecessary because the local stripPS3 test is in-package.",
+          "dependencies": [],
+          "evidence": [
+            "On the old code a crafted JPEG resize returned 500 after 'slice bounds out of range'; singleflight recovered it, the process stayed up and the concurrency slot was released. The new parser and stripPS3 tests fail on the old parser and pass patched; the same JPEG then returns 200."
+          ],
+          "local_commit": "5e2b4c3649c6fbe58e8c427c7ca3858bbaeacef7"
+        }
+      ]
     }
   ],
   "prior_evidence": [

@@ -5,6 +5,58 @@ patches, intentional exclusions, OSS compatibility, validation and rollback.
 Keep commit-level decisions in REVIEWS.json and the source lock in UPSTREAM.json.
 Do not create separate version-number Markdown files.
 
+## v4.0.25 applicability and validation
+
+Upstream target: f62ffd293514606b9c91e551823f79cb27c98b17. Type: fix release plus dependency updates.
+Upstream lists the IPTC change under "Fixed" rather than naming it a
+vulnerability; because a crafted image can make a request panic, it is treated
+here as a denial-of-service fix. All three commits are in REVIEWS.json; the
+interval is complete.
+
+### IPTC dataset lengths (ported in 5e2b4c3)
+
+`f62ffd29`: a dataset's declared length was converted to `int` and passed to
+`bytes.Buffer.Next` without checking it against the remaining data.
+
+- An 8-byte length with the high bit set became negative and **panicked**.
+- An oversized short or 4-byte length silently truncated the value to whatever
+  data was left.
+
+**Reachable by default.** Processing parses IPTC when `IXOSS_STRIP_METADATA` and
+`IXOSS_KEEP_COPYRIGHT` are both true, which is the default. The input is the
+source image, not the request URL.
+
+**Impact here, measured before the fix:** resizing a crafted JPEG returned 500
+with `slice bounds out of range`. singleflight recovered the panic, so the
+process stayed up and, with `IXOSS_CONCURRENCY=1`, later requests still
+succeeded. The effect was limited to requests for that image.
+
+Now such IPTC is an error: processing succeeds and, as upstream does, drops the
+whole IPTC block instead of keeping a partial one. XMP and EXIF copyright are
+handled separately. Valid IPTC is unchanged. Failed requests were never cached,
+but results already cached from a *truncated* dataset keep the old metadata until
+evicted. Tests port the upstream parser cases and the `stripPS3` case.
+
+### imgproxy-base v4.0.16 (assessed, not built)
+
+| Library | Alpine 3.23 / upstream | Assessment | Decision |
+| --- | --- | --- | --- |
+| libffi | 3.8.2 / 3.8.1 | Alpine is already newer | Nothing to do |
+| dav1d | 1.5.2 / 1.5.5 | Decodes every AVIF source. 1.5.5 fixes an out-of-bounds read in high bit depth AVX-512 code, plus allocation-failure paths | Risk accepted: source images are maintained by the operator |
+| fontconfig | 2.17.1 / 2.18.4 | An out-of-bounds access in `FcCharSetMerge` and an arbitrary free in cache validation; fonts and caches come from the image. Requests supply only a font family string and watermark text. Only the 2.18.4 notes were reviewed, not 2.17.1 to 2.18.3 | Not built |
+| HarfBuzz | 15.1.0 (built here) / 15.2.0 | Crash and hang fixes concern malformed fonts, which requests cannot supply; also shaping fixes that can change text rendering | Not built |
+
+lychee is not part of this image. This follows release notes, not an exploit for
+each fix. Revisit dav1d if source images can come from untrusted parties, and all
+four when Alpine publishes newer packages. Go module updates, including
+golang.org/x/net, are outside the iXoSS module graph; go-xmp is unchanged.
+
+### OSS contract and rollback
+
+No change to URL syntax or HTTP behavior for valid images. A source with a bad
+IPTC length now processes successfully instead of returning 500. Revert 5e2b4c3 to
+roll back; that restores the panic.
+
 ## v4.0.24 applicability and validation
 
 Upstream target: 4735a54944a53a3d572c166b38649c841862520c. Type: security fix

@@ -17,10 +17,11 @@ The audit on 2026-10-22 compared every non-test Go/C/header file in the 13
 derived directories listed in NOTICE. Only the import prefix was normalized
 from `github.com/vndroid/iXoSS/internal/` to
 `github.com/imgproxy/imgproxy/v4/`; comments, whitespace and code were not
-normalized. Against v4.0.17, 49 files match exactly after that rewrite, 33
+normalized. Against v4.0.17, 48 files match exactly after that rewrite, 34
 contain modifications, and 3 have no upstream counterpart. (The 2026-10-22
 audit found 51 and 31; the v4.0.21 backport moved vips/bmpsave.c and
-vips/source.go from identical to modified.) UPSTREAM.json
+vips/source.go from identical to modified, and the v4.0.25 backport moved
+imagemeta/iptc/iptc.go.) UPSTREAM.json
 records the local and upstream SHA-256 values and classification for each file.
 [PORT.diff](PORT.diff) contains the complete normalized source differences
 (a unified diff without context lines),
@@ -56,7 +57,7 @@ cherry-picked or that every master change was imported.
 
 ## Intentional differences
 
-The 33 modified files fall into these groups; the per-file list is in the lock:
+The 34 modified files fall into these groups; the per-file list is in the lock:
 
 | Area | Differences retained by iXoSS |
 | --- | --- |
@@ -64,7 +65,8 @@ The 33 modified files fall into these groups; the per-file list is in the lock:
 | vips (12 files) | Additional C operations, runtime encoder/load-option probes, per-request save overrides, decoupling from upstream imagedata/options, configuration/error adaptation, ICO buffer cleanup, the RLE8 padding bound and the v4.0.21 and v4.0.22 BMP/ICO loader fixes |
 | security (4 files) | IXOSS configuration and limit validation, original-header checks, signing helper and adapted errors |
 | auximageprovider (3 files) | Close interface, local-only watermark source and IXOSS configuration |
-| env (3 files), imagetype/type | Removal of cloud-config support, IXOSS prefix handling and master logging/type changes |
+| env (3 files), imagetype/type | Removal of cloud-config support, IXOSS prefix handling, master logging/type changes and the v4.0.24 wildcard fix |
+| imagemeta/iptc | The v4.0.25 dataset length check |
 
 The three local-only files are processing/adjust.go, rotate_free.go and
 round_corners.go. The rewritten internal/imagedata and internal/timeout are
@@ -81,6 +83,8 @@ root README's "What was changed relative to imgproxy" for the functional detail.
 | v4.0.17 / `39fd9e844a8a46084161502e993d5a3c16ccf28d` | Require a full 40-byte BMP payload header, excluding the synthesized 14-byte BMP file header |
 | v4.0.18 / `9d8bf3e54b8665a98c5934df15e7d0a31c5934e2` | Reserve 256 bytes for the longest RLE8 absolute run: 255 pixel bytes plus one word-alignment padding byte |
 | v4.0.21 / `a0bbb32a218801a454f04339caa4fc0f4bf6d790` | Bound BMP width, height and area before row-size arithmetic; reject INT32_MIN height; turn strip-geometry assertions into errors; require a 40-byte BITMAPINFOHEADER and an in-bounds palette in ICO BMP entries |
+| v4.0.24 / `1d8e164d6275061dd75b5c7b31ffef58371541ec` | Keep URL pattern wildcards from matching `?` and `#` (not reachable in iXoSS) |
+| v4.0.25 / `f62ffd293514606b9c91e551823f79cb27c98b17` | Reject IPTC dataset lengths beyond the remaining data |
 
 The v4.0.16 length check alone was insufficient. The port uses the corrected
 v4.0.17 payload check directly and retains its existing g_free cleanup.
@@ -231,3 +235,10 @@ the base image is applied as a `go.mod` floor, because it fixes net/http issues.
 libjxl 0.13.0 is assessed and not built while source images are
 operator-maintained. The v4.0.17 source baseline and port counts are unchanged.
 See CHANGE.md's v4.0.24 entry.
+
+### 2026-11-27: per-release review through v4.0.25
+
+v4.0.25 fixes IPTC dataset lengths that exceed the data. It is reachable here
+with the default metadata settings and is ported (5e2b4c3). The imgproxy-base v4.0.16
+library updates are assessed and not built; see CHANGE.md. The v4.0.17 source
+baseline is unchanged; the port now has 48 identical and 34 modified files.

@@ -42,6 +42,11 @@
       "commit": "1d8e164d6275061dd75b5c7b31ffef58371541ec",
       "release": "v4.0.24",
       "scope": "Keep URL pattern wildcards from matching question marks and hash symbols. Not reachable in iXoSS, which has no source allowlist."
+    },
+    {
+      "commit": "f62ffd293514606b9c91e551823f79cb27c98b17",
+      "release": "v4.0.25",
+      "scope": "Reject IPTC dataset lengths beyond the remaining data before converting them to int, preventing a panic and silent truncation."
     }
   ],
   "normalization": "Remove only the exact iXoSS modification-notice prefix and rewrite the Go import prefix; preserve all original notices, other comments, whitespace and logic. Raw local hashes include the added notice.",
@@ -704,11 +709,11 @@
   ],
   "review_progress": {
     "latest_interval": {
-      "version": "v4.0.24",
-      "commit": "4735a54944a53a3d572c166b38649c841862520c"
+      "version": "v4.0.25",
+      "commit": "f62ffd293514606b9c91e551823f79cb27c98b17"
     },
     "complete": true,
-    "scope": "Per-release applicability recorded through v4.0.24; the wildcard fix is ported and the Go 1.27.4 floor applied; libjxl 0.13.0 is assessed and deliberately not built. Not a comprehensive native vulnerability audit."
+    "scope": "Per-release applicability recorded through v4.0.25; the IPTC length fix is ported and imgproxy-base v4.0.16 native updates are assessed and not built. Not a comprehensive native vulnerability audit."
   },
   "retained_notices": [
     {

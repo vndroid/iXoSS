@@ -647,12 +647,14 @@ XMP metadata.
 The maintained port is pinned to the **v4.0.17 audit/security baseline**
 (`2c89e4ebff3384caf6752db2ec861b4ef5fe675c`), with iXoSS modifications and
 selected master changes. The original import did not record its exact revision.
-Security review now covers all commits through **v4.0.24**. Backported fixes
-include the v4.0.18 BMP RLE8 padding bound and the v4.0.21 BMP/ICO loader
-hardening, and the v4.0.22 BMP decoding fixes are ported too; Docker requires Alpine's fixed CA bundle and libexpat and builds
-patched libheif and HarfBuzz. The native updates in imgproxy-base v4.0.13 were assessed and
-are not built while source images are operator-maintained. The original
-baseline remains unchanged; see
+Security review now covers all commits through **v4.0.25**. Backported fixes
+include the v4.0.18 BMP RLE8 padding bound, the v4.0.21 BMP/ICO loader
+hardening and the v4.0.25 IPTC length check; the v4.0.22 BMP decoding fixes are
+ported too. Docker requires Alpine's fixed CA bundle and libexpat and builds
+patched libheif and HarfBuzz. Other native updates from the upstream base image
+(through v4.0.16, including libjxl and dav1d) were assessed and are not built
+while source images are operator-maintained. The original baseline remains
+unchanged; see
 [CHANGE.md](third_party/imgproxy/CHANGE.md) for each release's adopted changes
 and fixes that do not apply to this port.
 See [the upstream audit](third_party/imgproxy/README.md) and
