@@ -126,6 +126,31 @@
 -	}
 -}
 -
+--- upstream/imagemeta/iptc/iptc.go
++++ internal/imagemeta/iptc/iptc.go
+@@ -76 +76 @@
+-		var dataSize int
++		var dataSize uint64
+@@ -79 +79 @@
+-			dataSize = int(dataSize16)
++			dataSize = uint64(dataSize16)
+@@ -89 +89 @@
+-				dataSize = int(dataSize32)
++				dataSize = uint64(dataSize32)
+@@ -91,2 +91 @@
+-				dataSize64 := uint64(0)
+-				if err := binary.Read(buf, binary.BigEndian, &dataSize64); err != nil {
++				if err := binary.Read(buf, binary.BigEndian, &dataSize); err != nil {
+@@ -95 +93,0 @@
+-				dataSize = int(dataSize64)
+@@ -100,0 +99,4 @@
++		if dataSize > uint64(len(buf.Bytes())) {
++			return newIptcError("invalid IPTC data size: %d exceeds remaining %d bytes", dataSize, buf.Len())
++		}
++
+@@ -102 +104 @@
+-		m.AddTag(TagKey{recordID, tagID}, buf.Next(dataSize))
++		m.AddTag(TagKey{recordID, tagID}, buf.Next(int(dataSize)))
 --- upstream/imagetype/type.go
 +++ internal/imagetype/type.go
 @@ -4,0 +5 @@

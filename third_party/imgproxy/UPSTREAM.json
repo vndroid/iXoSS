@@ -6,7 +6,7 @@
     "commit": "2c89e4ebff3384caf6752db2ec861b4ef5fe675c",
     "meaning": "Audited release baseline with ICO security fixes backported; not a claim of unmodified upstream code or exact historical origin."
   },
-  "audit_date": "2026-11-20",
+  "audit_date": "2026-11-27",
   "historical_origin": "Unrecorded; reconstructed as 4.0 release code mixed with master changes and iXoSS modifications.",
   "additional_comparison": {
     "branch": "master",
@@ -154,10 +154,10 @@
     },
     {
       "path": "internal/imagemeta/iptc/iptc.go",
-      "local_sha256": "fbe3b3e84a009f2fc91873eb6c08bc55cc02d0d3443933e8df203e8fa8e3c6cb",
+      "local_sha256": "c85a87b30c683877e6709e462e65f893cada062c087aac9280377db71733984e",
       "upstream_path": "imagemeta/iptc/iptc.go",
       "upstream_sha256": "e5f9132a91ebb346f8ba24427c1a8d4574dc554480c817b2a500a4643b15189f",
-      "comparison": "identical_after_import_rewrite"
+      "comparison": "modified"
     },
     {
       "path": "internal/imagemeta/iptc/tags.go",
@@ -641,8 +641,8 @@
     }
   ],
   "summary": {
-    "identical_after_import_rewrite": 49,
-    "modified": 33,
+    "identical_after_import_rewrite": 48,
+    "modified": 34,
     "local_only": 3
   },
   "components": [
@@ -717,5 +717,5 @@
       "sha256": "b6c3b704f1b320add27ab41da2a954805a8cf4ff1509c5fd5b7397ef7595e951"
     }
   ],
-  "port_diff_sha256": "179f865b93feb267472697e2c44580b6ee573aff7dc5c8b02eaf0794cead31d3"
+  "port_diff_sha256": "e14867d402243dd10bdde885455d1c2ee8829a32c1c7644c955022d158543f0f"
 }
