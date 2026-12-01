@@ -154,7 +154,9 @@ iXoSS 发出 `NoSuchKey`、`InvalidArgument`、`InvalidImage`、`SourceTooLarge`
 `AccessDenied`、`MethodNotAllowed`、`RequestTimeout` 和 `InternalError`。
 
 逃逸根目录的路径、指定目录的路径或不存在的路径都返回相同的 `404 NoSuchKey`，
-这是有意的：区分它们会为探测者绘制文件系统地图。
+这是有意的：区分它们会为探测者绘制文件系统地图。包含 `..` 这类纯点号路径段的
+请求同样如此，即使它仍停留在根目录内；含有此类路径段的水印键返回 `400`。
+OSS 对这类键的行为尚未核对。
 
 ---
 

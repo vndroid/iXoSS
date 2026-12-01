@@ -167,7 +167,9 @@ iXoSS emits `NoSuchKey`, `InvalidArgument`, `InvalidImage`, `SourceTooLarge`,
 
 A path that escapes the root, names a directory, or does not exist all return the
 same `404 NoSuchKey`, deliberately: distinguishing them maps the filesystem for
-whoever is probing.
+whoever is probing. So does any path with a dot-only segment such as `..`, even
+one that would stay under the root; a watermark key with one is a `400`. OSS
+behavior for such keys has not been checked.
 
 ---
 

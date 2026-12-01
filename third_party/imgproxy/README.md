@@ -85,6 +85,7 @@ root README's "What was changed relative to imgproxy" for the functional detail.
 | v4.0.21 / `a0bbb32a218801a454f04339caa4fc0f4bf6d790` | Bound BMP width, height and area before row-size arithmetic; reject INT32_MIN height; turn strip-geometry assertions into errors; require a 40-byte BITMAPINFOHEADER and an in-bounds palette in ICO BMP entries |
 | v4.0.24 / `1d8e164d6275061dd75b5c7b31ffef58371541ec` | Keep URL pattern wildcards from matching `?` and `#` (not reachable in iXoSS) |
 | v4.0.25 / `f62ffd293514606b9c91e551823f79cb27c98b17` | Reject IPTC dataset lengths beyond the remaining data |
+| v4.0.26 / `47634b8fced5a86d88c72832f17200cc309026e3` | Reject dot-only path segments (implemented in the rewritten `internal/source`, outside the 13 copied trees) |
 
 The v4.0.16 length check alone was insufficient. The port uses the corrected
 v4.0.17 payload check directly and retains its existing g_free cleanup.
@@ -242,3 +243,10 @@ v4.0.25 fixes IPTC dataset lengths that exceed the data. It is reachable here
 with the default metadata settings and is ported (5e2b4c3). The imgproxy-base v4.0.16
 library updates are assessed and not built; see CHANGE.md. The v4.0.17 source
 baseline is unchanged; the port now has 48 identical and 34 modified files.
+
+### 2026-12-01: per-release review through v4.0.26
+
+v4.0.26 forbids dot-only path segments. The local resolver had the matching
+issue, so the rule is ported (7b01e9e); the libexpat floor is raised to 2.11.0
+(47658f4). libvips and GLib updates are assessed and not built. The v4.0.17 source
+baseline and port counts are unchanged. See CHANGE.md.

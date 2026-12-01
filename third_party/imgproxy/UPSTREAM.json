@@ -47,6 +47,11 @@
       "commit": "f62ffd293514606b9c91e551823f79cb27c98b17",
       "release": "v4.0.25",
       "scope": "Reject IPTC dataset lengths beyond the remaining data before converting them to int, preventing a panic and silent truncation."
+    },
+    {
+      "commit": "47634b8fced5a86d88c72832f17200cc309026e3",
+      "release": "v4.0.26",
+      "scope": "Reject dot-only path segments in the local source resolver, for image paths and watermark keys."
     }
   ],
   "normalization": "Remove only the exact iXoSS modification-notice prefix and rewrite the Go import prefix; preserve all original notices, other comments, whitespace and logic. Raw local hashes include the added notice.",
@@ -709,11 +714,11 @@
   ],
   "review_progress": {
     "latest_interval": {
-      "version": "v4.0.25",
-      "commit": "f62ffd293514606b9c91e551823f79cb27c98b17"
+      "version": "v4.0.26",
+      "commit": "71a252d9459f0f645484b470174356c91d2cf67c"
     },
     "complete": true,
-    "scope": "Per-release applicability recorded through v4.0.25; the IPTC length fix is ported and imgproxy-base v4.0.16 native updates are assessed and not built. Not a comprehensive native vulnerability audit."
+    "scope": "Per-release applicability recorded through v4.0.26; dot-only segment rejection ported, libexpat floor raised, GLib and libvips updates assessed and not built. Not a comprehensive native vulnerability audit."
   },
   "retained_notices": [
     {

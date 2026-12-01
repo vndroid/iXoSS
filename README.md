@@ -66,6 +66,12 @@ repeated slashes collapsed, so they remain valid after the redirect. Re-sign
 older URLs whose signatures were generated from paths containing repeated
 slashes.
 
+A path segment made only of two or more dots, such as `..` or `...`, is refused
+with `404 NoSuchKey`, however it is percent-encoded; watermark object keys follow
+the same rule. It is not collapsed, so a proxy that only allows `/public/` cannot
+be bypassed with `/public/../private/`. A single `.` and names that merely
+contain dots, such as `..photo.jpg`, are served normally.
+
 ### Response headers and conditional requests
 
 All responses include `X-Content-Type-Options: nosniff`. Errors, health checks,
@@ -647,14 +653,14 @@ XMP metadata.
 The maintained port is pinned to the **v4.0.17 audit/security baseline**
 (`2c89e4ebff3384caf6752db2ec861b4ef5fe675c`), with iXoSS modifications and
 selected master changes. The original import did not record its exact revision.
-Security review now covers all commits through **v4.0.25**. Backported fixes
+Security review now covers all commits through **v4.0.26**. Backported fixes
 include the v4.0.18 BMP RLE8 padding bound, the v4.0.21 BMP/ICO loader
-hardening and the v4.0.25 IPTC length check; the v4.0.22 BMP decoding fixes are
-ported too. Docker requires Alpine's fixed CA bundle and libexpat and builds
-patched libheif and HarfBuzz. Other native updates from the upstream base image
-(through v4.0.16, including libjxl and dav1d) were assessed and are not built
-while source images are operator-maintained. The original baseline remains
-unchanged; see
+hardening, the v4.0.25 IPTC length check and the v4.0.26 rejection of `..` path
+segments; the v4.0.22 BMP decoding fixes are ported too. Docker requires
+Alpine's fixed CA bundle and libexpat and builds patched libheif and HarfBuzz.
+Other native updates from the upstream base image (through v4.0.17, including
+libvips, libjxl and dav1d) were assessed and are not built while source images
+are operator-maintained. The original baseline remains unchanged; see
 [CHANGE.md](third_party/imgproxy/CHANGE.md) for each release's adopted changes
 and fixes that do not apply to this port.
 See [the upstream audit](third_party/imgproxy/README.md) and

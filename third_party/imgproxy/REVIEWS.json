@@ -983,6 +983,135 @@
           "local_commit": "5e2b4c3649c6fbe58e8c427c7ca3858bbaeacef7"
         }
       ]
+    },
+    {
+      "from": {
+        "version": "v4.0.25",
+        "commit": "f62ffd293514606b9c91e551823f79cb27c98b17"
+      },
+      "to": {
+        "version": "v4.0.26",
+        "commit": "71a252d9459f0f645484b470174356c91d2cf67c"
+      },
+      "date": "2026-12-01",
+      "scope": "All seven upstream commits assessed. Dot-only path segment rejection is ported and the libexpat floor raised; GLib and libvips updates are deliberately not built.",
+      "complete": true,
+      "commits": [
+        {
+          "commit": "47634b8fced5a86d88c72832f17200cc309026e3",
+          "subject": "Forbid dot-only segments in URL paths",
+          "upstream_paths": [
+            "CHANGELOG.md",
+            "fetcher/transport/url.go",
+            "fetcher/transport/url_test.go",
+            "handlers/processing/handler.go",
+            "integration_test/processing_handler_test.go",
+            "security/errors.go",
+            "security/source.go"
+          ],
+          "local_paths": [
+            "internal/source/local.go",
+            "internal/source/local_test.go",
+            "internal/httpserver/watermark_test.go"
+          ],
+          "status": "ported",
+          "reason": "Security hardening, applicable here. Upstream's source-URL check was removed with upstream mode, but the rewritten local resolver collapsed '..' under the root, so /public/../private/x reached another directory and could pass a proxy or CDN that only allows a /public/ prefix. The rule (two or more dots, nothing else) is applied in source.Local.resolve after its second unescape, covering image paths and watermark keys; refusals reuse 404 NoSuchKey. Roots were never escapable. The fetcher SourcePath change concerns HTTP sources, which are absent.",
+          "dependencies": [],
+          "evidence": [
+            "Before: plain, once and twice percent-encoded, encoded-slash and watermark-key forms all returned the private object over HTTP. After: paths return 404 and the watermark key 400; '.' segments and names containing dots still work. New tests fail on the old resolver."
+          ],
+          "local_commit": "7b01e9e31f089027175d8abd69d1f756a3df1b8f"
+        },
+        {
+          "commit": "44789bd52e4fe2e5a9489f3144bc2e39a82f072f",
+          "subject": "on* attributes are removed by SVG sanitizer",
+          "upstream_paths": [
+            "CHANGELOG.md",
+            "processing/svg/svg.go",
+            "processing/svg/svg_test.go",
+            "processing/svg/unsafe_attrs.go"
+          ],
+          "local_paths": [],
+          "status": "not_applicable",
+          "reason": "SVG sanitizer change; iXoSS has no SVG processing and refuses SVG input.",
+          "dependencies": [],
+          "evidence": []
+        },
+        {
+          "commit": "26d5a1143b328df95a14b55bbe70da3cd3ec1e6d",
+          "subject": "fix asyncbuffer EOF handling",
+          "upstream_paths": [
+            "CHANGELOG.md",
+            "asyncbuffer/buffer.go"
+          ],
+          "local_paths": [],
+          "status": "not_applicable",
+          "reason": "asyncbuffer streams remote downloads and was removed; sources are read from local files with io.ReadAll.",
+          "dependencies": [],
+          "evidence": []
+        },
+        {
+          "commit": "29ad9d72bfae9000b37fea788c0ba43c80787213",
+          "subject": "fix: close local files on early returns (#1752)",
+          "upstream_paths": [
+            "storage/fs/export_test.go",
+            "storage/fs/reader.go",
+            "storage/fs/reader_test.go",
+            "storage/fs/storage.go"
+          ],
+          "local_paths": [],
+          "status": "not_applicable",
+          "reason": "storage/fs was removed. Its replacement, source.Local.Open, already closes the file on both early returns; the cache's Get and every Open caller close their files too.",
+          "dependencies": [],
+          "evidence": []
+        },
+        {
+          "commit": "32e24c2f91277493b270da89c6a7a8949f30336d",
+          "subject": "CHANGELOG entry added",
+          "upstream_paths": [
+            "CHANGELOG.md"
+          ],
+          "local_paths": [],
+          "status": "not_applicable",
+          "reason": "Upstream changelog only.",
+          "dependencies": [],
+          "evidence": []
+        },
+        {
+          "commit": "fdd0d613c602c882763a4ceb06f884e23ea546b0",
+          "subject": "v4.0.26",
+          "upstream_paths": [
+            ".devcontainer/docker-compose.yml",
+            ".github/workflows/container-info.yml",
+            "CHANGELOG.md",
+            "docker/Dockerfile",
+            "go.mod",
+            "go.sum",
+            "version/version.go"
+          ],
+          "local_paths": [
+            "Dockerfile"
+          ],
+          "status": "adapted",
+          "reason": "Release metadata, Go module updates for removed code (go-xmp v1.0.0 unchanged; go.mod already requires go 1.27.4) and imgproxy-base v4.0.17. libexpat 2.11.0 has further security fixes and Alpine 3.23 ships it, so the runtime floor is raised (47658f4). libffi 3.8.2 is already Alpine's version. GLib 2.91.0 (a development series, security fixes unspecified) and libvips (versions.sh moves 8.18.7 to 8.18.8, while that changelog says 8.19.0) are deliberately not built: Alpine 3.23 ships GLib 2.86.5 and libvips 8.17.3-r1; risk accepted while sources are operator-maintained. See CHANGE.md v4.0.26.",
+          "dependencies": [],
+          "evidence": [
+            "Built image installs libexpat-2.11.0-r0 with no missing libraries; all ten encoders initialize and /healthz answers ok."
+          ]
+        },
+        {
+          "commit": "71a252d9459f0f645484b470174356c91d2cf67c",
+          "subject": "Updated CHANGELOG",
+          "upstream_paths": [
+            "CHANGELOG.md"
+          ],
+          "local_paths": [],
+          "status": "not_applicable",
+          "reason": "Upstream changelog only.",
+          "dependencies": [],
+          "evidence": []
+        }
+      ]
     }
   ],
   "prior_evidence": [

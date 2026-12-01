@@ -5,6 +5,68 @@ patches, intentional exclusions, OSS compatibility, validation and rollback.
 Keep commit-level decisions in REVIEWS.json and the source lock in UPSTREAM.json.
 Do not create separate version-number Markdown files.
 
+## v4.0.26 applicability and validation
+
+Upstream target: 71a252d9459f0f645484b470174356c91d2cf67c. Type: security hardening plus bug fixes and
+dependency updates. All seven commits are in REVIEWS.json; the interval is
+complete.
+
+### Dot-only path segments (ported in 7b01e9e)
+
+`47634b8f` forbids source URLs with segments such as `/../`. The upstream check
+is for remote sources, which iXoSS does not have, but the same issue existed in
+the local resolver: it collapsed `..` underneath `IXOSS_ROOT`. Nothing could
+leave the root, yet a request naming one directory could read another.
+
+Measured before the fix, with `public/` and `private/` under one root, each of
+these returned the private object: `/public/../private/x`, `%2e%2e`, doubly
+encoded `%252e%252e` (the resolver unescapes a second time), `%252F..%252F`, and
+a watermark `image_` key containing `..`. A reverse proxy or CDN that allows only
+`/public/` could therefore be bypassed. Request signing already covers the exact
+path, so signed deployments were exposed only to URLs the key holder signed.
+
+Any segment of two or more dots and nothing else is now refused, checked after
+the last unescape. Paths get the usual `404 NoSuchKey`; a watermark key gets the
+same `400` as a missing watermark. A single `.` segment and names containing
+dots, such as `..photo.jpg`, still work.
+
+**Compatibility:** URLs that relied on `..` being collapsed now fail. Browsers
+and most HTTP clients resolve `..` before sending, so they are normally
+unaffected. Objects stored under a directory literally named `...` are no longer
+reachable. Cached results are keyed by resolved file and are only looked up after
+this check, so no cache clearing is needed. Revert 7b01e9e to restore the old
+behavior.
+
+### libexpat 2.11.0 (applied in 47658f4)
+
+The runtime floor moves from 2.10.0 to `libexpat>=2.11.0-r0`, which Alpine 3.23
+ships. 2.11.0 fixes an overread in the unknown-encoding decoder, a symlink attack
+in the `xmlwf` tool, and isolated UTF-16 surrogates reaching handlers, and
+restores `-fno-strict-aliasing`. As before, no request reaches expat here.
+
+### libvips and GLib (assessed, not built)
+
+| Library | Alpine 3.23 / upstream | Assessment |
+| --- | --- | --- |
+| libvips | 8.17.3-r1 / 8.18.8 | The base image's `versions.sh` moves 8.18.7 to 8.18.8; its changelog says 8.19.0. 8.18.8 includes height and bounds checks reachable through TIFF, HEIF, WebP, GIF and JXL sources, an ICC blob copy fix, and a fontconfig initialization race in `vips_text`, which concurrent text watermarks could hit |
+| GLib | 2.86.5 / 2.91.0 | A development series; its security fixes are not itemized |
+
+libffi 3.8.2 is already Alpine's version. Decision on 2026-12-01: libvips and GLib
+are not built; the risk is accepted while source images are maintained by the
+operator. libvips is the core of this service and replacing it needs its own
+validation. Only the 8.18.8 and 2.91.0 notes were read: fixes between Alpine's
+versions and those releases were not reviewed, nor was whether Alpine's `-r1`
+backports any. Revisit when sources can come from untrusted parties, when Alpine
+publishes newer packages, or if text watermarks crash under concurrency.
+
+### Not applicable
+
+SVG sanitizer (`44789bd5`) and asyncbuffer (`26d5a114`): both components are
+absent. File leaks (`29ad9d72`): the replaced local reader already closes files
+on every early return, as do the cache and all callers. Go module updates are
+outside the iXoSS module graph; go-xmp is unchanged and `go.mod` already
+requires Go 1.27.4.
+
 ## v4.0.25 applicability and validation
 
 Upstream target: f62ffd293514606b9c91e551823f79cb27c98b17. Type: fix release plus dependency updates.

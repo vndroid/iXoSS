@@ -44,6 +44,11 @@ GET /healthz
 签名覆盖的是重复斜杠已折叠的路径，因此重定向后签名仍然有效。
 对于签名基于包含重复斜杠路径生成的旧 URL，需要重新签名。
 
+只由两个或更多点号组成的路径段（如 `..`、`...`）一律返回 `404 NoSuchKey`，无论如何
+百分号编码；水印对象键遵循同一规则。这类路径不会被折叠，因此只放行 `/public/` 的
+代理无法被 `/public/../private/` 绕过。单个 `.` 和仅仅包含点号的文件名（如
+`..photo.jpg`）照常提供。
+
 ### 响应头和条件请求
 
 所有响应都包含 `X-Content-Type-Options: nosniff`。错误、健康检查和规范化重定向
@@ -556,12 +561,12 @@ OpenTelemetry、Datadog、New Relic、Sentry、Airbrake、Bugsnag、Prometheus �
 维护的移植版本锁定在 **v4.0.17 审计/安全基线**
 （`2c89e4ebff3384caf6752db2ec861b4ef5fe675c`），包含 iXoSS 修改和
 精选的 master 更改。原始导入未记录其确切版本。
-后续安全评审已覆盖至 **v4.0.25**，回移植了 v4.0.18 的 BMP RLE8 填充边界修复、
-v4.0.21 的 BMP/ICO 加载器加固和 v4.0.25 的 IPTC 长度检查，也移植了 v4.0.22 的
-BMP 解码修复。Docker 要求 Alpine 修复版 CA 信任包和 libexpat，并自行构建修补后的
-libheif 和 HarfBuzz。上游基础镜像的其他原生库更新（至 v4.0.16，包括 libjxl 和
-dav1d）已逐个评估，在源图由运维方自行维护期间暂不构建。
-原始基线不变，各版本的适用性与验证详见
+后续安全评审已覆盖至 **v4.0.26**，回移植了 v4.0.18 的 BMP RLE8 填充边界修复、
+v4.0.21 的 BMP/ICO 加载器加固、v4.0.25 的 IPTC 长度检查和 v4.0.26 的 `..` 路径段
+拒绝，也移植了 v4.0.22 的 BMP 解码修复。Docker 要求 Alpine 修复版 CA 信任包和
+libexpat，并自行构建修补后的 libheif 和 HarfBuzz。上游基础镜像的其他原生库更新
+（至 v4.0.17，包括 libvips、libjxl 和 dav1d）已逐个评估，在源图由运维方自行维护
+期间暂不构建。原始基线不变，各版本的适用性与验证详见
 [CHANGE.md](third_party/imgproxy/CHANGE.md)。
 参见[上游审计](third_party/imgproxy/README.md)和
 [版本锁定](third_party/imgproxy/UPSTREAM.json)了解来源、文件哈希和回溯的安全修复。
