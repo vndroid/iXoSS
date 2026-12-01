@@ -51,7 +51,7 @@ func TestOpenAllowsPathsInsideRoot(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, p := range []string{"/ok.txt", "ok.txt", "/sub/nested.txt", "/sub/../ok.txt"} {
+	for _, p := range []string{"/ok.txt", "ok.txt", "/sub/nested.txt", "/sub/./nested.txt"} {
 		f, err := l.Open(context.Background(), p)
 		if err != nil {
 			t.Errorf("Open(%q): %v", p, err)
@@ -82,11 +82,49 @@ func TestOpenRejectsEscapes(t *testing.T) {
 			t.Errorf("Open(%q): expected refusal, got success", p)
 			continue
 		}
-		// A cleaned `..` path lands outside the root and simply does not exist
-		// there, so ErrNotFound is the honest answer; ErrOutsideRoot is returned
-		// when the path resolves onto something real out of bounds.
-		if !errors.Is(err, ErrNotFound) && !errors.Is(err, ErrOutsideRoot) {
-			t.Errorf("Open(%q): unexpected error %v", p, err)
+		if !errors.Is(err, ErrOutsideRoot) {
+			t.Errorf("Open(%q): got %v, want ErrOutsideRoot", p, err)
+		}
+	}
+}
+
+// Dot-only segments are refused even when they would stay under the root, in
+// every spelling that survives to the filesystem (imgproxy 47634b8f). urlPath
+// is what net/http hands over, already decoded once.
+func TestDotOnlySegmentsRejected(t *testing.T) {
+	root, _ := newRoot(t)
+	if err := os.WriteFile(filepath.Join(root, "sub", "..b.txt"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	l, err := NewLocal(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, p := range []string{
+		"/sub/../ok.txt",
+		"sub/../ok.txt",
+		"/sub/..",
+		"/sub/.../nested.txt",
+		"/sub/%2e%2e/ok.txt",
+		"/sub/%2E./ok.txt",
+		"/sub/%2F..%2Fok.txt",
+	} {
+		if _, err := l.Stat(context.Background(), p); !errors.Is(err, ErrOutsideRoot) {
+			t.Errorf("Stat(%q): got %v, want ErrOutsideRoot", p, err)
+		}
+		if f, err := l.Open(context.Background(), p); !errors.Is(err, ErrOutsideRoot) {
+			if err == nil {
+				f.Close()
+			}
+			t.Errorf("Open(%q): got %v, want ErrOutsideRoot", p, err)
+		}
+	}
+
+	// Dots inside a name are not a segment of their own.
+	for _, p := range []string{"/sub/..b.txt", "/./ok.txt"} {
+		if _, err := l.Stat(context.Background(), p); err != nil {
+			t.Errorf("Stat(%q): %v", p, err)
 		}
 	}
 }

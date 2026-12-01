@@ -12,10 +12,10 @@ import (
 // Local serves objects from a single directory tree.
 //
 // The only job here that matters is refusing to serve anything outside the
-// configured root. Two ways out of a root exist and both are closed below:
-// `..` segments in the request path, and symlinks inside the root pointing
-// outside it. Cleaning the path handles the first; evaluating symlinks and
-// re-checking handles the second.
+// configured root, or under a different directory from the one the request
+// names. `..` and other dot-only segments are refused outright, and symlinks
+// inside the root pointing outside it are caught by evaluating them and
+// re-checking.
 type Local struct {
 	root string // absolute, symlinks already evaluated
 }
@@ -121,12 +121,20 @@ func (l *Local) resolve(urlPath string) (string, error) {
 		return "", ErrOutsideRoot
 	}
 
-	// filepath.Clean on a path forced to be rooted collapses `..` without
-	// letting it climb past the top: "/a/../../b" becomes "/b".
+	// Refused after the unescape above, so every spelling that would reach the
+	// filesystem is covered. Collapsing them instead would stay under the root
+	// but let "/public/../private/x" slip past a proxy or CDN that only allows
+	// the "/public/" prefix (imgproxy 47634b8f).
+	if hasDotOnlySegment(urlPath) {
+		return "", ErrOutsideRoot
+	}
+
+	// Rooting the path before cleaning it is a second line of defence: nothing
+	// can climb past the top.
 	clean := filepath.Clean("/" + strings.TrimPrefix(urlPath, "/"))
 	name := filepath.Join(l.root, clean)
 
-	// Join+Clean already prevents `..` escapes. The remaining hole is a symlink
+	// Join+Clean keeps the name under the root. The remaining hole is a symlink
 	// inside the root pointing out of it, so resolve and re-check. A path that
 	// does not exist yet cannot be a symlink escape, so a missing file is
 	// reported as such rather than as an escape.
@@ -142,4 +150,16 @@ func (l *Local) resolve(urlPath string) (string, error) {
 	}
 
 	return real, nil
+}
+
+// hasDotOnlySegment reports a segment of two or more dots and nothing else,
+// such as ".." or "...". A single "." names the same directory and is allowed,
+// as are names that merely contain dots, such as "..photo.jpg".
+func hasDotOnlySegment(path string) bool {
+	for seg := range strings.SplitSeq(path, "/") {
+		if len(seg) > 1 && strings.Trim(seg, ".") == "" {
+			return true
+		}
+	}
+	return false
 }

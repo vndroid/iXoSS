@@ -192,9 +192,8 @@ func TestWatermarkMissingObjectKey(t *testing.T) {
 // TestWatermarkTraversal: an object key is resolved through the same resolver as
 // the image being served, so it cannot escape the root either.
 //
-// Note what a `..` key does: the resolver anchors at the root and cleans, so
-// "../../etc/passwd" is the root's own etc/passwd, which does not exist. It is
-// not an escape and never was — the assertion is that it stays inside.
+// A `..` key is refused by the resolver like any other dot-only segment, and an
+// absolute key is anchored at the root; neither reaches the filesystem outside.
 func TestWatermarkTraversal(t *testing.T) {
 	p := newTestProvider(t)
 	defer p.Close()
