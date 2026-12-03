@@ -12,7 +12,8 @@
 # Go comes from the official golang:1.27-alpine3.23 image rather than from apk.
 # The tag names no patch release, so every run gets the newest 1.27.x and its
 # security fixes; apk only moves Go when Alpine rebuilds the package (Alpine 3.23
-# still ships 1.25). libvips and the C toolchain still come from Alpine 3.23.
+# still ships 1.25). The Docker build stage installs the signed native APKs
+# used by the runtime image, including libvips and its codec modules.
 name: CI
 
 on:
@@ -46,16 +47,17 @@ jobs:
       - name: Build, vet, staticcheck and test
         run: |
           mkdir -p .ci-cache/go-mod .ci-cache/go-build
-          docker run --rm \
+          docker build --target build -t ixoss-ci:build .
+          docker run --rm --cap-add=SYS_NICE \
             -v "$PWD:/src" -w /src \
             -v "$PWD/.ci-cache/go-mod:/gomod" \
             -v "$PWD/.ci-cache/go-build:/gocache" \
             -e GOMODCACHE=/gomod \
             -e GOCACHE=/gocache \
             -e CGO_ENABLED=1 \
-            golang:1.27-alpine3.23 \
+            ixoss-ci:build \
             sh -eu -c '
-              apk add --no-cache build-base pkgconf vips-dev vips-heif vips-jxl clang compiler-rt
+              apk add --no-cache clang compiler-rt
               go version
               pkg-config --modversion vips
               go build ./...

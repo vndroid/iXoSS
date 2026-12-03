@@ -355,27 +355,12 @@ libwebp 将与前一帧相同的帧合并到其中并延长该帧的持续时间
 
 #### APNG
 
-动画 PNG 是一个特殊情况，因为 iXoSS 的两个部分对此有分歧。
-`image/info` 背后的头部遍历读取 `acTL` 块，因此 info 报告真实帧数。
-没有已发布的 libvips 能读取 APNG 帧，因此它加载默认图像并报告一页。
+底层头部解析从 `acTL` 块读取 APNG 帧数，供 `image/info` 返回。
+Docker 镜像使用 libvips 8.19.0 和支持 APNG 的 libpng，转换为 WebP 等动画格式时可保留多帧，
+并沿用 GIF、WebP 输入的动画限制。
 
-因此，指定一个本可以承载动画的格式会被拒绝，
-而不是悄悄返回一个静态图像：
-
-```
-GET /a.png?x-oss-process=image/format,webp
-→ 422 This build of libvips cannot read png animation; the source has 3 frames.
-      Request a still format instead.
-```
-
-该文件的其他所有内容都照常提供——`format,jpg`、`format,png`、`format,avif`、
-简单的 `resize`，以及任何 `Accept` 下的 `format,auto`。
-区别在于调用者是否*请求*了可以承载动画的格式。`format,auto` 委托选择，
-因此用静态图像回答是服务器的决定；用 422 回答浏览器的内容协商则不是。
-
-该检查是一个比较——容器声称的与 libvips 加载的——而不是格式列表或版本测试。
-因此它不需要维护：在能读取 APNG 的 libvips 上，两个数字一致，
-拒绝自动停止触发，普通的动画路径接管。
+如果 libvips 只能读取 PNG 默认图像，容器声明了更多帧时，显式请求动画格式会返回 422。
+仍可请求静态输出或使用自动格式选择。
 
 **`average-hue`** — 终止操作，与 `info` 一样，响应是**纯文本**，
 不是 JSON，因为 OSS 返回的就是这样：
@@ -715,12 +700,12 @@ level=INFO msg="encodable formats" formats="[jpg png webp gif avif jxl tiff bmp 
 构建仓库的 [Dockerfile](Dockerfile)，使用 Go 1.27 在 Alpine 3.23 上编译，
 Alpine 3.23 作为运行时：
 
-独立的 Alpine SDK 构建阶段通过 APKBUILD/abuild 分别生成带签名的 libheif 1.23.7
-和 HarfBuzz 15.1.0 APK，
+独立的 Alpine SDK 构建阶段通过 APKBUILD/abuild 分别生成带签名的
+libvips 8.19.0、libheif 1.23.7 和 HarfBuzz 15.1.0 APK，
 自动检查依赖并运行启用的上游测试。Go 构建阶段安装对应开发包，运行镜像仅安装运行包。
 安装后移除临时信任的构建公钥；私钥不会复制到最终镜像。
-单独导出 APK 和公钥的方法见 [libheif 说明](packaging/libheif/README.md)
-和 [HarfBuzz 说明](packaging/harfbuzz/README.md)。
+单独导出 APK 和公钥的方法见 [libvips 说明](packaging/vips/README.md)、
+[libheif 说明](packaging/libheif/README.md) 和 [HarfBuzz 说明](packaging/harfbuzz/README.md)。
 
 ```sh
 docker build -t ixoss:alpine3.23 .
@@ -1076,16 +1061,8 @@ OSS 自己列表中的每个操作都已实现。剩下的不是操作。
   它将 JXL 加载为单帧，这是自洽的，因为该加载器也不设置页面元数据，
   因此 `IsAnimated()` 保持 false，动画路径永远不会被采用。
   静态图像和 JXL 输出在任何情况下都不受影响。
-- **动画 PNG 不能被任何已发布的 libvips 读取。** `pngload` 和 `pngsave`
-  在 master 上获得了 APNG，在 `date-tbd 8.19.0` 标题下；最新的标签是 v8.18.6，
-  因此没有可以升级到的版本。当有时，仅它本身也不够：
-  代码在 libpng 路径（`vipspng.c`）中的 `#ifdef PNG_APNG_SUPPORTED` 后面，
-  因此还需要支持 APNG 的 libpng——1.8+，或带 APNG 补丁的 1.6
-  ——而 libspng 路径完全没有。在构建能实际读取这些帧之前，
-  APNG 对管线来说是静态的，请求它作为 WebP 或 GIF 会被拒绝而不是扁平化；
-  参见动画下的 APNG 说明。当那天到来时不需要任何更改：
-  拒绝比较容器的帧数与 libvips 加载的，而不是版本号，
-  因此它在恰好能处理的构建上自动停止。
+- **动画 PNG 需要支持 APNG 的 libvips 构建。** libvips 8.19.0 搭配支持
+  APNG 的 libpng 可读取动画。iXoSS 只向支持的加载器传递帧参数，PNG 输出仍为静态。
 - **TIFF 的 `unlimited` 加载标志需要 libvips 8.17 配合 libtiff 4.7+ 构建。**
   iXoSS 询问加载器是否有该属性，而不是读取版本，
   因为 8.17 在较旧的 libtiff 上不注册它。不存在时，libvips 保持自己的解码限制，

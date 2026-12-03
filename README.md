@@ -424,31 +424,14 @@ whose palette quantisation made some neighbours identical came out as a
 
 #### APNG
 
-An animated PNG is a case of its own, because two parts of iXoSS disagree about
-it. The header walk behind `image/info` reads the `acTL` chunk, so info reports
-the real frame count. No released libvips reads APNG frames, so it loads the
-default image and reports one page.
+The header parser reads the APNG frame count from the `acTL` chunk for
+`image/info`. The Docker build uses libvips 8.19.0 with an APNG-capable libpng,
+so conversion to an animated format such as WebP can preserve the frames.
+The same animation limits apply as for GIF and WebP input.
 
-Naming a format that could have carried the animation is therefore refused,
-rather than quietly answered with a still:
-
-```
-GET /a.png?x-oss-process=image/format,webp
-→ 422 This build of libvips cannot read png animation; the source has 3 frames.
-      Request a still format instead.
-```
-
-Everything else about that file is served as before — `format,jpg`,
-`format,png`, `format,avif`, a bare `resize`, and `format,auto` under any
-`Accept`. The distinction is whether the caller *asked* for a format that holds
-animation. `format,auto` delegates the choice, so answering it with a still is
-the server's to make; answering a browser's content negotiation with a 422 would
-not be.
-
-The check is a comparison — what the container claims against what libvips
-loaded — not a list of formats and not a version test. So it needs no
-maintenance: on a libvips that reads APNG the two numbers agree, the refusal
-stops firing by itself, and the ordinary animated path takes over.
+On builds that can only load the default PNG image, an explicit request for an
+animated format returns 422 when the container reports additional frames.
+Still output and automatic format selection remain available.
 
 **`average-hue`** — terminal, like `info`, and the response is **plain text**,
 not JSON, because that is what OSS returns:
@@ -824,8 +807,9 @@ can be dropped if the text will never be Chinese.
 Build the repository's [Dockerfile](Dockerfile), which uses Go 1.27 on Alpine
 3.23 for compilation and Alpine 3.23 for the runtime:
 
-Separate Alpine SDK stages build signed libheif 1.23.7 and HarfBuzz 15.1.0 APKs with
-APKBUILD/abuild, automatic dependency metadata and enabled upstream tests.
+Separate Alpine SDK stages build signed libvips 8.19.0, libheif 1.23.7 and
+HarfBuzz 15.1.0 APKs with abuild, automatic dependency metadata and upstream
+tests. See the [libvips recipe](packaging/vips/README.md) for its package layout.
 The Go stage installs matching development packages; the runtime installs
 only the required runtime packages. Temporary build verification keys are
 removed after installation; the private key never
@@ -1215,18 +1199,9 @@ Every action in OSS's own list is implemented. What is left is not an action.
   single frame, which is self-consistent because that loader also sets no page
   metadata, so `IsAnimated()` stays false and the animated path is never taken.
   Still images and JXL output are unaffected either way.
-- **Animated PNG is not readable by any released libvips.** `pngload` and
-  `pngsave` gained APNG on master, under a `date-tbd 8.19.0` heading; the newest
-  tag is v8.18.6, so there is no release to upgrade to. When there is, it will
-  not be sufficient on its own: the code lives in the libpng path (`vipspng.c`)
-  behind `#ifdef PNG_APNG_SUPPORTED`, so it also needs an APNG-capable libpng —
-  1.8+, or 1.6 with the APNG patch — and the libspng path has none of it.
-  Until a build can actually read those frames, an APNG is a still to the
-  pipeline and asking for it as WebP or GIF is refused rather than flattened;
-  see the APNG note under Animation. Nothing needs changing whenever that day
-  comes: the refusal compares the container's frame count against what libvips
-  loaded, not against a version number, so it retires itself on exactly the
-  builds that can.
+- **Animated PNG requires an APNG-capable libvips build.** libvips 8.19.0
+  supports APNG with an APNG-capable libpng. iXoSS checks whether the PNG
+  loader accepts frame options before passing them. PNG output remains still.
 - **TIFF's `unlimited` load flag needs libvips 8.17 built against libtiff
   4.7+.** iXoSS asks the loader whether it has the property rather than
   reading the version, because 8.17 on an older libtiff does not register it.

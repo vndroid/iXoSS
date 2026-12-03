@@ -17,7 +17,7 @@ The audit on 2026-10-22 compared every non-test Go/C/header file in the 13
 derived directories listed in NOTICE. Only the import prefix was normalized
 from `github.com/vndroid/iXoSS/internal/` to
 `github.com/imgproxy/imgproxy/v4/`; comments, whitespace and code were not
-normalized. Against v4.0.17, 48 files match exactly after that rewrite, 34
+normalized. Against v4.0.17, 47 files match exactly after that rewrite, 35
 contain modifications, and 3 have no upstream counterpart. (The 2026-10-22
 audit found 51 and 31; the v4.0.21 backport moved vips/bmpsave.c and
 vips/source.go from identical to modified, and the v4.0.25 backport moved
@@ -57,12 +57,12 @@ cherry-picked or that every master change was imported.
 
 ## Intentional differences
 
-The 34 modified files fall into these groups; the per-file list is in the lock:
+The 35 modified files fall into these groups; the per-file list is in the lock:
 
 | Area | Differences retained by iXoSS |
 | --- | --- |
 | processing (9 files), options/keys | OSS-specific operations/options, arbitrary rotation, brightness/contrast, rounded shapes, output format/animation handling, removal of SVG processing, local timeout API and error handling |
-| vips (12 files) | Additional C operations, runtime encoder/load-option probes, per-request save overrides, decoupling from upstream imagedata/options, configuration/error adaptation, ICO buffer cleanup, the RLE8 padding bound and the v4.0.21 and v4.0.22 BMP/ICO loader fixes |
+| vips (13 files) | Additional C operations, runtime encoder/load-option probes, per-request save overrides, decoupling from upstream imagedata/options, configuration/error adaptation, libvips saver compatibility, ICO buffer cleanup, the RLE8 padding bound and the v4.0.21 and v4.0.22 BMP/ICO loader fixes |
 | security (4 files) | IXOSS configuration and limit validation, original-header checks, signing helper and adapted errors |
 | auximageprovider (3 files) | Close interface, local-only watermark source and IXOSS configuration |
 | env (3 files), imagetype/type | Removal of cloud-config support, IXOSS prefix handling, master logging/type changes and the v4.0.24 wildcard fix |
@@ -242,7 +242,7 @@ See CHANGE.md's v4.0.24 entry.
 v4.0.25 fixes IPTC dataset lengths that exceed the data. It is reachable here
 with the default metadata settings and is ported (5e2b4c3). The imgproxy-base v4.0.16
 library updates are assessed and not built; see CHANGE.md. The v4.0.17 source
-baseline is unchanged; the port now has 48 identical and 34 modified files.
+baseline remained unchanged at that review.
 
 ### 2026-12-01: per-release review through v4.0.26
 

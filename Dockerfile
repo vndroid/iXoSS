@@ -27,6 +27,22 @@ USER builder
 ENV PACKAGER="iXoSS HarfBuzz build <harfbuzz-build@ixoss.invalid>" JOBS=2
 RUN sh /build_harfbuzz.sh
 
+FROM alpine:3.23 AS vips-native
+RUN apk add --no-cache alpine-sdk doas 'ca-certificates-bundle>=20261020-r0' \
+    && adduser -D builder \
+    && addgroup builder abuild \
+    && mkdir -p /etc/doas.d /home/builder/aports/community/vips \
+        /vips-apks /vips-keys /vips-src /vips-licenses \
+    && echo 'permit nopass :abuild' > /etc/doas.d/abuild.conf \
+    && chown -R builder:builder /home/builder /vips-apks /vips-keys /vips-src /vips-licenses
+COPY --chown=builder:builder packaging/vips/APKBUILD /home/builder/aports/community/vips/APKBUILD
+COPY tools/build_vips.sh /build_vips.sh
+COPY --from=native /native-apks/ /tmp/libheif-apks/
+COPY --from=native /native-keys/ /tmp/libheif-keys/
+USER builder
+ENV PACKAGER="iXoSS libvips build <vips-build@ixoss.invalid>" JOBS=2
+RUN sh /build_vips.sh
+
 # Export the signed APKs and public verification key independently of the app.
 FROM scratch AS native-export
 COPY --from=native /native-apks/ /apks/
@@ -34,20 +50,28 @@ COPY --from=native /native-keys/ /keys/
 COPY --from=harfbuzz-native /harfbuzz-apks/ /apks/
 COPY --from=harfbuzz-native /harfbuzz-keys/ /keys/
 
+COPY --from=vips-native /vips-apks/ /apks/
+COPY --from=vips-native /vips-keys/ /keys/
+
 FROM golang:1.27-alpine3.23 AS build
 COPY --from=harfbuzz-native /harfbuzz-apks/ /tmp/harfbuzz-apks/
 COPY --from=native /native-apks/ /tmp/native-apks/
 COPY --from=native /native-keys/ /tmp/native-keys/
 COPY --from=harfbuzz-native /harfbuzz-keys/ /tmp/native-keys/
+COPY --from=vips-native /vips-keys/ /tmp/native-keys/
+COPY --from=vips-native /vips-apks/ /tmp/vips-apks/
 RUN cp /tmp/native-keys/*.pub /etc/apk/keys/ \
     && apk add --no-cache 'ca-certificates-bundle>=20261020-r0' \
-        build-base pkgconf vips-dev vips-heif vips-jxl \
+        build-base pkgconf \
         /tmp/native-apks/libheif-[0-9]*.apk /tmp/native-apks/libheif-dev-*.apk \
         /tmp/harfbuzz-apks/*.apk \
+        /tmp/vips-apks/vips-[0-9]*.apk /tmp/vips-apks/vips-dev-*.apk \
+        /tmp/vips-apks/vips-cpp-*.apk /tmp/vips-apks/vips-heif-*.apk /tmp/vips-apks/vips-jxl-*.apk \
     && for key in /tmp/native-keys/*.pub; do rm "/etc/apk/keys/$(basename "$key")"; done \
-    && rm -rf /tmp/native-apks /tmp/native-keys /tmp/harfbuzz-apks
+    && rm -rf /tmp/native-apks /tmp/native-keys /tmp/harfbuzz-apks /tmp/vips-apks
 COPY --from=native /native-src/libheif.tar.gz /out/native-source/libheif.tar.gz
 COPY --from=harfbuzz-native /harfbuzz-src/harfbuzz.tar.xz /out/native-source/harfbuzz.tar.xz
+COPY --from=vips-native /vips-src/vips.tar.xz /out/native-source/vips.tar.xz
 WORKDIR /src
 
 COPY go.mod go.sum ./
@@ -84,13 +108,17 @@ ARG IXOSS_SOURCE_URL=""
 COPY --from=native /native-apks/libheif-[0-9]*.apk /tmp/native-apks/
 COPY --from=native /native-keys/ /tmp/native-keys/
 COPY --from=harfbuzz-native /harfbuzz-keys/ /tmp/native-keys/
+COPY --from=vips-native /vips-keys/ /tmp/native-keys/
+COPY --from=vips-native /vips-apks/vips-[0-9]*.apk /tmp/vips-apks/
+COPY --from=vips-native /vips-apks/vips-heif-*.apk /tmp/vips-apks/
+COPY --from=vips-native /vips-apks/vips-jxl-*.apk /tmp/vips-apks/
 # Trust this build's key only for installation; retain the normal Alpine keys.
 RUN cp /tmp/native-keys/*.pub /etc/apk/keys/ \
     && apk add --no-cache 'ca-certificates-bundle>=20261020-r0' \
-        'brotli>=1.2.1-r0' 'libexpat>=2.11.0-r0' vips vips-heif vips-jxl font-wqy-zenhei \
-        /tmp/native-apks/libheif-[0-9]*.apk /tmp/harfbuzz-apks/harfbuzz-[0-9]*.apk \
+        'brotli>=1.2.1-r0' 'libexpat>=2.11.0-r0' font-wqy-zenhei \
+        /tmp/native-apks/libheif-[0-9]*.apk /tmp/harfbuzz-apks/harfbuzz-[0-9]*.apk /tmp/vips-apks/*.apk \
     && for key in /tmp/native-keys/*.pub; do rm "/etc/apk/keys/$(basename "$key")"; done \
-    && rm -rf /tmp/native-apks /tmp/native-keys /tmp/harfbuzz-apks \
+    && rm -rf /tmp/native-apks /tmp/native-keys /tmp/harfbuzz-apks /tmp/vips-apks \
     && addgroup -S -g 10001 ixoss \
     && adduser -S -D -H -u 10001 -G ixoss ixoss \
     && mkdir -p /srv/images /var/cache/ixoss \
@@ -98,6 +126,7 @@ RUN cp /tmp/native-keys/*.pub /etc/apk/keys/ \
 
 COPY --from=native /native-licenses/ /usr/share/doc/ixoss/licenses/
 COPY --from=harfbuzz-native /harfbuzz-licenses/ /usr/share/doc/ixoss/licenses/
+COPY --from=vips-native /vips-licenses/ /usr/share/doc/ixoss/licenses/
 COPY --from=build /out/ixoss /usr/local/bin/ixoss
 COPY LICENSE LICENSE-imgproxy NOTICE /usr/share/doc/ixoss/
 COPY third_party/imgproxy/ /usr/share/doc/ixoss/imgproxy/

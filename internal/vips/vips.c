@@ -29,6 +29,7 @@
 // libtiff 4.6 registers no `unlimited` and fails exactly like 8.15 does. The
 // version number cannot answer that. Asking the operation class whether the
 // property exists can, and it costs one lookup at startup.
+static gboolean pngload_pages = FALSE;
 static gboolean tiffload_unlimited = FALSE;
 
 // Reports whether an operation takes an argument of this name, by asking its
@@ -75,6 +76,8 @@ vips_initialize()
     return res;
 
   // After vips_init, so the loader classes are registered and can be asked.
+  pngload_pages = vips_operation_has_argument("pngload_source", "page") &&
+    vips_operation_has_argument("pngload_source", "n");
   tiffload_unlimited = vips_operation_has_argument("tiffload_source", "unlimited");
 
   return 0;
@@ -163,6 +166,16 @@ vips_jxlload_source_go(VipsImgproxySource *source, VipsImage **out, ImgproxyLoad
 int
 vips_pngload_source_go(VipsImgproxySource *source, VipsImage **out, ImgproxyLoadOptions lo)
 {
+  // APNG page options depend on the PNG library used to build libvips.
+  if (pngload_pages)
+    return vips_pngload_source(
+        VIPS_SOURCE(source), out,
+        "access", VIPS_ACCESS_SEQUENTIAL,
+        "page", lo.Page,
+        "n", lo.Pages,
+        "unlimited", lo.PngUnlimited,
+        NULL);
+
   return vips_pngload_source(
       VIPS_SOURCE(source), out,
       "access", VIPS_ACCESS_SEQUENTIAL,

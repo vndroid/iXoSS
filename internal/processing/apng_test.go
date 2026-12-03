@@ -16,7 +16,7 @@ import (
 // tinyAPNG is an 8x8 three-frame APNG, 280 bytes. It is committed as base64
 // rather than generated, because Go's image/png writes no acTL — which is the
 // whole point of the fixture. Every APNG-aware tool reads three frames from it;
-// libvips reads one.
+// builds without APNG support read only the default image.
 const tinyAPNG = "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAACGFjVEwAAAADAAAAAM7tusAAAAAa" +
 	"ZmNUTAAAAAAAAAAIAAAACAAAAAAAAAAAAAEACgAA8k66YgAAABJJREFUeJxj/M+AHTDhEB+kEgDN" +
 	"QQEP6EHibwAAABpmY1RMAAAAAQAAAAgAAAAIAAAAAAAAAAAAAQAKAABpPVC2AAAAF2ZkQVQAAAAC" +
@@ -80,18 +80,29 @@ func processAPNG(t *testing.T, proc *Processor, set func(*options.Options)) erro
 	return err
 }
 
-// Asking for WebP — a format that holds animation perfectly well — must not
-// quietly return a one-frame WebP for a three-frame source.
-func TestAPNGToAnimatedFormatIsRefused(t *testing.T) {
+// Explicit WebP output preserves all frames or reports that APNG is unreadable.
+func TestAPNGToAnimatedFormat(t *testing.T) {
 	if !vips.SupportsSave(imagetype.WEBP) {
 		t.Skip("this build cannot save WebP")
 	}
 
-	proc := newProcessor(t, 300)
+	src := apngSource(t)
+	img := new(vips.Image)
+	defer img.Clear()
+	if err := img.Load(src, 1.0, 0, 1); err != nil {
+		t.Fatal(err)
+	}
 
-	err := processAPNG(t, proc, func(o *options.Options) {
-		o.Set(keys.Format, imagetype.WEBP)
-	})
+	out, err := processTo(t, newProcessor(t, 300), src, imagetype.WEBP)
+	if img.Pages() > 1 {
+		if err != nil {
+			t.Fatalf("APNG-aware libvips failed to convert animation: %v", err)
+		}
+		if got := pagesOf(t, out); got != 3 {
+			t.Fatalf("output has %d frames, want 3", got)
+		}
+		return
+	}
 	if err == nil {
 		t.Fatal("a three-frame APNG was flattened into WebP without complaint")
 	}

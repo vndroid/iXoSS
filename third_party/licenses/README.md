@@ -67,9 +67,9 @@ license documents when distributing an extracted binary.
 The runtime image also includes `alpine-packages.txt` and
 `alpine-package-metadata.txt` in `/usr/share/doc/ixoss/`. The latter preserves
 installed APK metadata, including versions, origins, licenses and available
-aports commit references. The local libheif and HarfBuzz backports are built from the recipes
-in packaging/libheif/APKBUILD and packaging/harfbuzz/APKBUILD; they are not
-official Alpine package updates. These files identify the actual image contents;
+aports commit references. The local libvips, libheif and HarfBuzz packages are built from the
+recipes under packaging/. Matching release archives are included in the
+source export. These files identify the actual image contents;
 the historical imgproxy inventory must not be used as that inventory.
 
 Alpine's packaging source is https://gitlab.alpinelinux.org/alpine/aports;

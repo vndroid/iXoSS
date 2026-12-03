@@ -462,27 +462,14 @@
 +			return nil, err
 +		}
 +	}
-@@ -163,0 +181,82 @@
+@@ -163,0 +181,69 @@
 +// checkAnimationIsReadable refuses a source whose container holds an animation
 +// this build of libvips cannot see, when the caller explicitly asked for a
 +// format that could have carried it.
 +//
-+// APNG is the case that exists today. iXoSS's own header walk reads the acTL
-+// chunk, so image/info reports the real frame count; no released libvips reads
-+// APNG frames, so it loads the default image and reports one page. (APNG landed
-+// in libvips master under an unreleased 8.19.0 heading, in the libpng path only
-+// and behind PNG_APNG_SUPPORTED, so even that will depend on how the library was
-+// built. The comparison below does not care.) The result was a silent flattening
-+// of exactly the shape the frame cap's refusal removed:
-+// ask for a three-frame APNG as WebP — a format that holds animation perfectly
-+// well — and get a well-formed one-frame WebP back, while image/info goes on
-+// saying three.
-+//
-+// The test is a comparison, not a list of formats and not a version check, so it
-+// needs no maintenance. On the day libvips reads APNG, Pages() returns three,
-+// the two numbers agree, and this stops firing by itself; any future container
-+// where iXoSS's parser sees more frames than libvips does is covered by the
-+// same line.
++// iXoSS reads the APNG frame count from acTL. A libvips build without
++// APNG support can load only the default image. Comparing frame counts
++// keeps that case distinct from builds that can load and convert the animation.
 +//
 +// Two things deliberately do not reach here:
 +//
@@ -545,11 +532,11 @@
 +	return info.FrameCount
 +}
 +
-@@ -165 +264,2 @@
+@@ -165 +251,2 @@
 -// For animated images, it loads all frames up to MaxAnimationFrames.
 +// For animated images, it loads every frame, having first checked there are not
 +// too many.
-@@ -172,2 +272,6 @@
+@@ -172,2 +259,6 @@
 -	// If we are going to process the image as animated, we need to load all frames
 -	// up to MaxAnimationFrames
 +	// This was min(img.Pages(), po.MaxAnimationFrames()), which quietly produced
@@ -558,7 +545,7 @@
 +	// the frame count it multiplies by is the *loaded* one, so truncating first
 +	// makes its arithmetic pass every time. Hence the check here, before the
 +	// load, where the real count is still known.
-@@ -175,2 +279,5 @@
+@@ -175,2 +266,5 @@
 -		frames := min(img.Pages(), po.MaxAnimationFrames())
 -		return img.Load(imgdata, 1.0, 0, frames)
 +		pages := img.Pages()
@@ -566,7 +553,7 @@
 +			return err
 +		}
 +		return img.Load(imgdata, 1.0, 0, pages)
-@@ -265,6 +372,11 @@
+@@ -265,6 +359,11 @@
 -	imgdata, err = p.svg.Process(po.Options, imgdata)
 -	if err != nil {
 -		return nil, err
@@ -584,24 +571,24 @@
 +
 +	processedData := imgdata.Ref()
 +
-@@ -272 +384 @@
+@@ -272 +371 @@
 -		OutData:      imgdata,
 +		OutData:      processedData,
-@@ -290,0 +403,3 @@
+@@ -290,0 +390,3 @@
 +	// circle and rounded-corners punch holes in an otherwise opaque image, so
 +	// they have to count here too: without them a `circle/format,auto` request
 +	// would be answered with JPEG and the corners flattened to the background.
-@@ -292 +407,3 @@
+@@ -292 +394,3 @@
 -		(img.HasAlpha() || po.PaddingEnabled() || po.ExtendEnabled())
 +		(img.HasAlpha() || po.PaddingEnabled() || po.ExtendEnabled() ||
 +			po.CircleEnabled() || po.RoundedCornersEnabled() ||
 +			po.RotateFreeEnabled())
-@@ -295,3 +412 @@
+@@ -295,3 +399 @@
 -
 -	switch {
 -	case format == imagetype.SVG:
 +	if format == imagetype.SVG {
-@@ -299,0 +415,33 @@
+@@ -299,0 +402,33 @@
 +	}
 +	format = p.resolveOutputFormat(po, imgdata.Format(), animated, expectTransparency)
 +
@@ -635,12 +622,12 @@
 +	format := po.Format()
 +
 +	switch {
-@@ -308,2 +456,2 @@
+@@ -308,2 +443,2 @@
 -		case p.isImageTypePreferred(imgdata.Format()):
 -			format = imgdata.Format()
 +		case p.isImageTypePreferred(source):
 +			format = source
-@@ -321,7 +469,27 @@
+@@ -321,7 +456,27 @@
 -	po.SetFormat(format)
 -
 -	if !vips.SupportsSave(format) {
@@ -675,16 +662,16 @@
 +		}
 +	}
 +	return true
-@@ -447 +615 @@
+@@ -447 +602 @@
 -			if err = server.CheckTimeout(ctx); err != nil {
 +			if err = timeout.Check(ctx); err != nil {
-@@ -525,0 +694,2 @@
+@@ -525,0 +681,2 @@
 +	ov := po.saveOverrides()
 +
-@@ -527 +697 @@
+@@ -527 +684 @@
 -		return saveImageToFitBytes(ctx, img, outFormat, quality, maxBytes, po.Options)
 +		return saveImageToFitBytes(ctx, img, outFormat, quality, maxBytes, po.Options, ov)
-@@ -531,2 +701,2 @@
+@@ -531,2 +688,2 @@
 -	return img.Save(outFormat, quality, po.Options)
 -}
 +	return img.Save(outFormat, quality, ov)
@@ -1179,6 +1166,19 @@
 +    return -1;
 +  }
 +
+@@ -231,2 +239 @@
+-  // We do not support saving monochrome images yet (VIPS_FOREIGN_SAVEABLE_MONO)
+-  // In v4 we will support it, so we leave it here commented out
++#if VIPS_MAJOR_VERSION > 8 || (VIPS_MAJOR_VERSION == 8 && VIPS_MINOR_VERSION >= 17)
+@@ -234,3 +241,5 @@
+-      VIPS_SAVEABLE_MONO | // latest vips: VIPS_FOREIGN_SAVEABLE_MONO
+-      VIPS_SAVEABLE_RGB |  // latest vips: VIPS_FOREIGN_SAVEABLE_RGB
+-      VIPS_SAVEABLE_RGBA;  // latest vips: VIPS_FOREIGN_SAVEABLE_ALPHA
++      VIPS_FOREIGN_SAVEABLE_MONO |
++      VIPS_FOREIGN_SAVEABLE_RGB | VIPS_FOREIGN_SAVEABLE_ALPHA;
++#else
++  save_class->saveable = VIPS_SAVEABLE_RGBA_ONLY;
++#endif
 --- upstream/vips/config.go
 +++ internal/vips/config.go
 @@ -8 +8,3 @@
@@ -1462,6 +1462,19 @@
 @@ -250 +286 @@
 -      VIPS_FREE(data);
 +      g_free(data);
+--- upstream/vips/icosave.c
++++ internal/vips/icosave.c
+@@ -154,2 +154 @@
+-  // We do not support saving monochrome images yet (VIPS_FOREIGN_SAVEABLE_MONO)
+-  // In v4 we will support it, so we leave it here commented out
++#if VIPS_MAJOR_VERSION > 8 || (VIPS_MAJOR_VERSION == 8 && VIPS_MINOR_VERSION >= 17)
+@@ -157,2 +156,4 @@
+-      VIPS_SAVEABLE_RGB | // latest vips: VIPS_FOREIGN_SAVEABLE_RGB
+-      VIPS_SAVEABLE_RGBA; // latest vips: VIPS_FOREIGN_SAVEABLE_ALPHA
++      VIPS_FOREIGN_SAVEABLE_RGB | VIPS_FOREIGN_SAVEABLE_ALPHA;
++#else
++  save_class->saveable = VIPS_SAVEABLE_RGBA_ONLY;
++#endif
 --- upstream/vips/options.go
 +++ internal/vips/options.go
 @@ -7,3 +6,0 @@
@@ -1539,7 +1552,7 @@
 +#define VIPS_JXL_HAS_PAGES \
 +  (VIPS_MAJOR_VERSION > 8 || (VIPS_MAJOR_VERSION == 8 && VIPS_MINOR_VERSION >= 16))
 +
-@@ -11,0 +19,29 @@
+@@ -11,0 +19,30 @@
 +// tiffload's `unlimited` is the same trap as jxlload's `page`, and it needs more
 +// than a version check to avoid.
 +//
@@ -1549,6 +1562,7 @@
 +// libtiff 4.6 registers no `unlimited` and fails exactly like 8.15 does. The
 +// version number cannot answer that. Asking the operation class whether the
 +// property exists can, and it costs one lookup at startup.
++static gboolean pngload_pages = FALSE;
 +static gboolean tiffload_unlimited = FALSE;
 +
 +// Reports whether an operation takes an argument of this name, by asking its
@@ -1569,22 +1583,24 @@
 +  return tiffload_unlimited;
 +}
 +
-@@ -33 +69,8 @@
+@@ -33 +70,10 @@
 -  return vips_init("imgproxy");
 +  int res = vips_init("imgproxy");
 +  if (res)
 +    return res;
 +
 +  // After vips_init, so the loader classes are registered and can be asked.
++  pngload_pages = vips_operation_has_argument("pngload_source", "page") &&
++    vips_operation_has_argument("pngload_source", "n");
 +  tiffload_unlimited = vips_operation_has_argument("tiffload_source", "unlimited");
 +
 +  return 0;
-@@ -91 +134 @@
+@@ -91 +137 @@
 -// loads xjl from source
 +// loads jxl from source
-@@ -94,0 +138 @@
+@@ -94,0 +141 @@
 +#if VIPS_JXL_HAS_PAGES
-@@ -100,0 +145,12 @@
+@@ -100,0 +148,12 @@
 +#else
 +  // Pre-8.16 this loader has no concept of pages, so it always yields the first
 +  // frame. That is consistent rather than wrong: without page metadata
@@ -1597,7 +1613,18 @@
 +      "access", VIPS_ACCESS_SEQUENTIAL,
 +      NULL);
 +#endif
-@@ -173,0 +230,14 @@
+@@ -105,0 +165,10 @@
++  // APNG page options depend on the PNG library used to build libvips.
++  if (pngload_pages)
++    return vips_pngload_source(
++        VIPS_SOURCE(source), out,
++        "access", VIPS_ACCESS_SEQUENTIAL,
++        "page", lo.Page,
++        "n", lo.Pages,
++        "unlimited", lo.PngUnlimited,
++        NULL);
++
+@@ -173,0 +243,14 @@
 +  if (tiffload_unlimited)
 +    return vips_tiffload_source(
 +        VIPS_SOURCE(source), out,
@@ -1612,7 +1639,7 @@
 +  // a newer libvips are refused here. The alternative is what this replaced —
 +  // passing a property the loader does not have, which fails *every* TIFF with
 +  // "no property named `unlimited'".
-@@ -1379,0 +1450,379 @@
+@@ -1379,0 +1463,379 @@
 +
 +// vips_linear_go applies out = in * a + b to the colour bands only, leaving any
 +// alpha channel exactly as it was, and casts the result back to the input's band
@@ -2303,7 +2330,9 @@
 +
 --- upstream/vips/vips.h
 +++ internal/vips/vips.h
-@@ -27,0 +28,9 @@
+@@ -5 +4,0 @@
+-#include <vips/vips7compat.h>
+@@ -27,0 +27,9 @@
 +
 +// Reports whether an operation takes an argument of this name. Asks the
 +// operation class, so it is true of the library actually linked rather than of
@@ -2313,7 +2342,7 @@
 +// Reports whether this build's tiffload_source registers the `unlimited`
 +// property. Answered once at startup; see vips.c.
 +gboolean vips_tiffload_supports_unlimited();
-@@ -81,0 +91,8 @@
+@@ -81,0 +90,8 @@
 +int vips_linear_go(VipsImage *in, VipsImage **out, double a, double b);
 +int vips_round_corners_go(VipsImage *in, VipsImage **out, double radius);
 +int vips_rotate_go(VipsImage *in, VipsImage **out, double angle);

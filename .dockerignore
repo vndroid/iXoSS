@@ -23,11 +23,15 @@
 !packaging/harfbuzz/
 !packaging/harfbuzz/APKBUILD
 !packaging/harfbuzz/README.md
+!packaging/vips/
+!packaging/vips/APKBUILD
+!packaging/vips/README.md
 !tools/
 !tools/*.py
 !README.md
 !DIFF.md
 !compose.example.yaml
+!tools/build_vips.sh
 !tools/build_native.sh
 !tools/build_harfbuzz.sh
 # Verification may run against the same checkout before image creation.

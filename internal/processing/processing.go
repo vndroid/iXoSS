@@ -186,22 +186,9 @@ func (p *Processor) initialLoadImage(
 // this build of libvips cannot see, when the caller explicitly asked for a
 // format that could have carried it.
 //
-// APNG is the case that exists today. iXoSS's own header walk reads the acTL
-// chunk, so image/info reports the real frame count; no released libvips reads
-// APNG frames, so it loads the default image and reports one page. (APNG landed
-// in libvips master under an unreleased 8.19.0 heading, in the libpng path only
-// and behind PNG_APNG_SUPPORTED, so even that will depend on how the library was
-// built. The comparison below does not care.) The result was a silent flattening
-// of exactly the shape the frame cap's refusal removed:
-// ask for a three-frame APNG as WebP — a format that holds animation perfectly
-// well — and get a well-formed one-frame WebP back, while image/info goes on
-// saying three.
-//
-// The test is a comparison, not a list of formats and not a version check, so it
-// needs no maintenance. On the day libvips reads APNG, Pages() returns three,
-// the two numbers agree, and this stops firing by itself; any future container
-// where iXoSS's parser sees more frames than libvips does is covered by the
-// same line.
+// iXoSS reads the APNG frame count from acTL. A libvips build without
+// APNG support can load only the default image. Comparing frame counts
+// keeps that case distinct from builds that can load and convert the animation.
 //
 // Two things deliberately do not reach here:
 //

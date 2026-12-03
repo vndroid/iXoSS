@@ -240,12 +240,13 @@ vips_foreign_save_bmp_class_init(VipsForeignSaveBmpClass *class)
   object_class->description = "save bmp";
   object_class->build = vips_foreign_save_bmp_build;
 
-  // We do not support saving monochrome images yet (VIPS_FOREIGN_SAVEABLE_MONO)
-  // In v4 we will support it, so we leave it here commented out
+#if VIPS_MAJOR_VERSION > 8 || (VIPS_MAJOR_VERSION == 8 && VIPS_MINOR_VERSION >= 17)
   save_class->saveable =
-      VIPS_SAVEABLE_MONO | // latest vips: VIPS_FOREIGN_SAVEABLE_MONO
-      VIPS_SAVEABLE_RGB |  // latest vips: VIPS_FOREIGN_SAVEABLE_RGB
-      VIPS_SAVEABLE_RGBA;  // latest vips: VIPS_FOREIGN_SAVEABLE_ALPHA
+      VIPS_FOREIGN_SAVEABLE_MONO |
+      VIPS_FOREIGN_SAVEABLE_RGB | VIPS_FOREIGN_SAVEABLE_ALPHA;
+#else
+  save_class->saveable = VIPS_SAVEABLE_RGBA_ONLY;
+#endif
 
   save_class->format_table = bandfmt_bmp;
 }
