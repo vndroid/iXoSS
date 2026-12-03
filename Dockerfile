@@ -54,21 +54,19 @@ COPY --from=vips-native /vips-apks/ /apks/
 COPY --from=vips-native /vips-keys/ /keys/
 
 FROM golang:1.27-alpine3.23 AS build
-COPY --from=harfbuzz-native /harfbuzz-apks/ /tmp/harfbuzz-apks/
-COPY --from=native /native-apks/ /tmp/native-apks/
-COPY --from=native /native-keys/ /tmp/native-keys/
-COPY --from=harfbuzz-native /harfbuzz-keys/ /tmp/native-keys/
-COPY --from=vips-native /vips-keys/ /tmp/native-keys/
-COPY --from=vips-native /vips-apks/ /tmp/vips-apks/
-RUN cp /tmp/native-keys/*.pub /etc/apk/keys/ \
+# Use the signed packages directly from the export stage during installation.
+RUN --mount=type=bind,from=native-export,source=/apks,target=/tmp/native-apks \
+    --mount=type=bind,from=native-export,source=/keys,target=/tmp/native-keys \
+    cp /tmp/native-keys/*.pub /etc/apk/keys/ \
     && apk add --no-cache 'ca-certificates-bundle>=20261020-r0' \
         build-base pkgconf \
         /tmp/native-apks/libheif-[0-9]*.apk /tmp/native-apks/libheif-dev-*.apk \
-        /tmp/harfbuzz-apks/*.apk \
-        /tmp/vips-apks/vips-[0-9]*.apk /tmp/vips-apks/vips-dev-*.apk \
-        /tmp/vips-apks/vips-cpp-*.apk /tmp/vips-apks/vips-heif-*.apk /tmp/vips-apks/vips-jxl-*.apk \
-    && for key in /tmp/native-keys/*.pub; do rm "/etc/apk/keys/$(basename "$key")"; done \
-    && rm -rf /tmp/native-apks /tmp/native-keys /tmp/harfbuzz-apks /tmp/vips-apks
+        /tmp/native-apks/harfbuzz-[0-9]*.apk /tmp/native-apks/harfbuzz-dev-*.apk \
+        /tmp/native-apks/harfbuzz-cairo-*.apk /tmp/native-apks/harfbuzz-gobject-*.apk \
+        /tmp/native-apks/harfbuzz-icu-*.apk /tmp/native-apks/harfbuzz-subset-*.apk \
+        /tmp/native-apks/vips-[0-9]*.apk /tmp/native-apks/vips-dev-*.apk \
+        /tmp/native-apks/vips-cpp-*.apk /tmp/native-apks/vips-heif-*.apk /tmp/native-apks/vips-jxl-*.apk \
+    && for key in /tmp/native-keys/*.pub; do rm "/etc/apk/keys/$(basename "$key")"; done
 COPY --from=native /native-src/libheif.tar.gz /out/native-source/libheif.tar.gz
 COPY --from=harfbuzz-native /harfbuzz-src/harfbuzz.tar.xz /out/native-source/harfbuzz.tar.xz
 COPY --from=vips-native /vips-src/vips.tar.xz /out/native-source/vips.tar.xz
@@ -102,23 +100,17 @@ FROM scratch AS source-export
 COPY --from=build /out/source.tar.gz /ixoss-source.tar.gz
 
 FROM alpine:3.23 AS runtime
-COPY --from=harfbuzz-native /harfbuzz-apks/harfbuzz-[0-9]*.apk /tmp/harfbuzz-apks/
 ARG IXOSS_SOURCE_URL=""
 
-COPY --from=native /native-apks/libheif-[0-9]*.apk /tmp/native-apks/
-COPY --from=native /native-keys/ /tmp/native-keys/
-COPY --from=harfbuzz-native /harfbuzz-keys/ /tmp/native-keys/
-COPY --from=vips-native /vips-keys/ /tmp/native-keys/
-COPY --from=vips-native /vips-apks/vips-[0-9]*.apk /tmp/vips-apks/
-COPY --from=vips-native /vips-apks/vips-heif-*.apk /tmp/vips-apks/
-COPY --from=vips-native /vips-apks/vips-jxl-*.apk /tmp/vips-apks/
 # Trust this build's key only for installation; retain the normal Alpine keys.
-RUN cp /tmp/native-keys/*.pub /etc/apk/keys/ \
+RUN --mount=type=bind,from=native-export,source=/apks,target=/tmp/native-apks \
+    --mount=type=bind,from=native-export,source=/keys,target=/tmp/native-keys \
+    cp /tmp/native-keys/*.pub /etc/apk/keys/ \
     && apk add --no-cache 'ca-certificates-bundle>=20261020-r0' \
         'brotli>=1.2.1-r0' 'libexpat>=2.11.0-r0' font-wqy-zenhei \
-        /tmp/native-apks/libheif-[0-9]*.apk /tmp/harfbuzz-apks/harfbuzz-[0-9]*.apk /tmp/vips-apks/*.apk \
+        /tmp/native-apks/libheif-[0-9]*.apk /tmp/native-apks/harfbuzz-[0-9]*.apk \
+        /tmp/native-apks/vips-[0-9]*.apk /tmp/native-apks/vips-heif-*.apk /tmp/native-apks/vips-jxl-*.apk \
     && for key in /tmp/native-keys/*.pub; do rm "/etc/apk/keys/$(basename "$key")"; done \
-    && rm -rf /tmp/native-apks /tmp/native-keys /tmp/harfbuzz-apks /tmp/vips-apks \
     && addgroup -S -g 10001 ixoss \
     && adduser -S -D -H -u 10001 -G ixoss ixoss \
     && mkdir -p /srv/images /var/cache/ixoss \

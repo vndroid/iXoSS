@@ -13,10 +13,10 @@ packages follow the distribution's split layout and automatic dependencies.
 The isolated non-root `harfbuzz-native` SDK stage builds and signs the packages
 independently of libheif. A distinct per-build signing identity prevents key
 filename collisions. Only public keys and packages are exported; private keys
-stay in the native build stage. Go installs the matching development and
-companion packages. The final image installs only the core runtime package,
-with other shared-library dependencies resolved by APK. Temporary trust keys
-are removed after verified installation, without `--allow-untrusted`.
+stay in the native build stage. Go installs the matching development package
+and its required companion packages. The runtime installs the HarfBuzz core
+package. Both stages mount APKs and public keys for the installation step.
+APK verifies signatures, and the temporary trust keys are removed in that step.
 
 Export both native libraries' signed packages and public keys:
 
