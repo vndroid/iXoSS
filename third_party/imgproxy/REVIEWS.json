@@ -928,7 +928,7 @@
         "commit": "f62ffd293514606b9c91e551823f79cb27c98b17"
       },
       "date": "2026-11-27",
-      "scope": "All three upstream commits assessed. The IPTC length fix is ported; imgproxy-base v4.0.16 native updates are assessed and deliberately not built.",
+      "scope": "All three upstream commits assessed. The IPTC length fix is ported; imgproxy-base v4.0.16 native updates are assessed, and HarfBuzz 15.2.0 is now built.",
       "complete": true,
       "commits": [
         {
@@ -942,11 +942,15 @@
             "go.sum",
             "version/version.go"
           ],
-          "local_paths": [],
-          "status": "not_applicable",
-          "reason": "Release metadata, Go module updates for removed code (go-xmp v1.0.0 unchanged, the only direct iXoSS dependency; golang.org/x/net is not in the module graph) and imgproxy-base v4.0.16. Native updates are deliberately not built (decision 2026-11-27), not a claim that all are irrelevant. libffi 3.8.1: Alpine 3.23 already ships 3.8.2. dav1d 1.5.5: decodes AVIF sources; includes an AVX-512 out-of-bounds read on high bit depth, risk accepted while sources are operator-maintained. fontconfig 2.18.4: fixes concern font and cache data that come from the image, not from requests. HarfBuzz 15.2.0: crash fixes concern malformed fonts, which requests cannot supply. lychee is not part of this image. See CHANGE.md v4.0.25.",
+          "local_paths": [
+            "packaging/harfbuzz/APKBUILD"
+          ],
+          "status": "adapted",
+          "reason": "Release metadata, Go module updates for removed code (go-xmp v1.0.0 unchanged, the only direct iXoSS dependency; golang.org/x/net is not in the module graph) and imgproxy-base v4.0.16. The native updates were initially deferred on 2026-11-27. libffi 3.8.1: Alpine 3.23 already ships 3.8.2. dav1d 1.5.5: decodes AVIF sources; includes an AVX-512 out-of-bounds read on high bit depth, risk accepted while sources are operator-maintained. fontconfig 2.18.4: fixes concern font and cache data that come from the image, not from requests. HarfBuzz 15.2.0 now builds through the signed Alpine recipe and includes font handling and shaping fixes. lychee is not part of this image. See CHANGE.md v4.0.25.",
           "dependencies": [],
-          "evidence": []
+          "evidence": [
+            "The Alpine APKBUILD pins the official HarfBuzz 15.2.0 release archive by SHA-512."
+          ]
         },
         {
           "commit": "496141189406f39fc3b6b99bb4ead5fe06c1f951",

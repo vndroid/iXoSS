@@ -99,14 +99,14 @@ handled separately. Valid IPTC is unchanged. Failed requests were never cached,
 but results already cached from a *truncated* dataset keep the old metadata until
 evicted. Tests port the upstream parser cases and the `stripPS3` case.
 
-### imgproxy-base v4.0.16 (assessed, not built)
+### imgproxy-base v4.0.16 dependency review
 
 | Library | Alpine 3.23 / upstream | Assessment | Decision |
 | --- | --- | --- | --- |
 | libffi | 3.8.2 / 3.8.1 | Alpine is already newer | Nothing to do |
 | dav1d | 1.5.2 / 1.5.5 | Decodes every AVIF source. 1.5.5 fixes an out-of-bounds read in high bit depth AVX-512 code, plus allocation-failure paths | Risk accepted: source images are maintained by the operator |
 | fontconfig | 2.17.1 / 2.18.4 | An out-of-bounds access in `FcCharSetMerge` and an arbitrary free in cache validation; fonts and caches come from the image. Requests supply only a font family string and watermark text. Only the 2.18.4 notes were reviewed, not 2.17.1 to 2.18.3 | Not built |
-| HarfBuzz | 15.1.0 (built here) / 15.2.0 | Crash and hang fixes concern malformed fonts, which requests cannot supply; also shaping fixes that can change text rendering | Not built |
+| HarfBuzz | 15.1.0 at review / 15.2.0 | Shaping and font handling fixes, including FreeType and Cairo regressions | 15.2.0 now built as a signed APK |
 
 lychee is not part of this image. This follows release notes, not an exploit for
 each fix. Revisit dav1d if source images can come from untrusted parties, and all

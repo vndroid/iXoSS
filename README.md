@@ -808,7 +808,7 @@ Build the repository's [Dockerfile](Dockerfile), which uses Go 1.27 on Alpine
 3.23 for compilation and Alpine 3.23 for the runtime:
 
 Separate Alpine SDK stages build signed libvips 8.19.0, libheif 1.23.7 and
-HarfBuzz 15.1.0 APKs with abuild, automatic dependency metadata and upstream
+HarfBuzz 15.2.0 APKs with abuild, automatic dependency metadata and upstream
 tests. See the [libvips recipe](packaging/vips/README.md) for its package layout.
 The Go stage installs matching development packages; the runtime installs
 only the required runtime packages. Temporary build verification keys are
