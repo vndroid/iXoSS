@@ -1,8 +1,5 @@
-# Publishes a release when a vX.Y.Z tag is pushed: the same checks as CI, then
-# an image on the RELEASE channel in GHCR and the matching corresponding source
-# as a release asset. Everything is built and exercised before anything is
-# published, and the source goes up before the image that advertises it: the
-# image carries IXOSS_SOURCE_URL pointing at that asset (AGPL-3.0).
+# A vX.Y.Z tag runs CI, then builds and checks each release image by digest.
+# Publish both corresponding source archives before assigning the GHCR tags.
 name: release
 
 on:
@@ -12,97 +9,224 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
-  ci:
-    uses: ./.github/workflows/ci.yml
-
-  govulncheck:
-    uses: ./.github/workflows/govulncheck.yml
-
-  publish:
-    name: publish image and source
-    needs: [ci, govulncheck]
-    runs-on: ubuntu-26.04
-    timeout-minutes: 120
-
-    permissions:
-      contents: write
-      packages: write
-
+  prepare:
+    name: Check the release version
+    runs-on: ubuntu-slim
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      image: ${{ steps.release.outputs.image }}
+      image_tag: ${{ steps.release.outputs.image_tag }}
+      source_base: ${{ steps.release.outputs.source_base }}
     steps:
       - uses: actions/checkout@v7
 
-      - name: Check the tag against the version in the code
+      - name: Read the version and runtime Alpine tag
+        id: release
         run: |
           version="$(sed -n 's/^const Version = "\(.*\)"$/\1/p' cmd/ixoss/version.go)"
           if [ "v$version" != "$GITHUB_REF_NAME" ]; then
             echo "tag $GITHUB_REF_NAME does not match cmd/ixoss/version.go ($version)"
             exit 1
           fi
-          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          alpine_version="$(sed -nE 's/^FROM alpine:([0-9]+\.[0-9]+) AS runtime$/\1/p' Dockerfile)"
+          if [ -z "$alpine_version" ]; then
+            echo "could not determine the Alpine version of the Dockerfile runtime stage"
+            exit 1
+          fi
+          repository="$(printf '%s' "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')"
           {
-            echo "VERSION=$version"
-            echo "IMAGE=$image"
-            echo "SOURCE_URL=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/ixoss-source.tar.gz"
-          } >> "$GITHUB_ENV"
+            echo "version=$version"
+            echo "image=ghcr.io/$repository"
+            echo "image_tag=$version-alpine$alpine_version"
+            echo "source_base=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
+          } >> "$GITHUB_OUTPUT"
+
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  govulncheck:
+    uses: ./.github/workflows/govulncheck.yml
+
+  build:
+    name: Build and check linux/${{ matrix.arch }}
+    needs: [prepare, ci, govulncheck]
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+
+    permissions:
+      contents: read
+      packages: write
+
+    env:
+      IMAGE: ${{ needs.prepare.outputs.image }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+      PLATFORM: linux/${{ matrix.arch }}
+      SOURCE_NAME: ixoss-source-${{ matrix.arch }}.tar.gz
+      SOURCE_URL: ${{ needs.prepare.outputs.source_base }}/ixoss-source-${{ matrix.arch }}.tar.gz
+
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
 
       - name: Export the corresponding source
         run: |
-          docker build --pull --target source-export \
-            --output type=local,dest=dist .
-          (cd dist && sha256sum ixoss-source.tar.gz > ixoss-source.tar.gz.sha256)
+          docker buildx build --pull --platform "$PLATFORM" --target source-export \
+            --output "type=local,dest=$RUNNER_TEMP/release" .
+          cd "$RUNNER_TEMP/release"
+          mv ixoss-source.tar.gz "$SOURCE_NAME"
+          sha256sum "$SOURCE_NAME" > "$SOURCE_NAME.sha256"
 
-      # Reuses the build stages above, so the image and the source archive come
-      # from the same tree and the same builder.
-      - name: Build the release image
-        run: |
-          docker build \
-            --build-arg CHANNEL=RELEASE \
-            --build-arg REVISION="$GITHUB_SHA" \
-            --build-arg IXOSS_SOURCE_URL="$SOURCE_URL" \
-            --label org.opencontainers.image.source="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
-            --label org.opencontainers.image.version="$VERSION" \
-            --label org.opencontainers.image.revision="$GITHUB_SHA" \
-            --label org.opencontainers.image.licenses=AGPL-3.0-or-later \
-            -t "$IMAGE:$VERSION" -t "$IMAGE:latest" .
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
 
-      - name: Exercise the release image
+      # Use the same local builder for both targets so they share native build stages.
+      - name: Build and push the image by digest
+        id: image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: runtime
+          platforms: ${{ env.PLATFORM }}
+          build-args: |
+            CHANNEL=RELEASE
+            REVISION=${{ github.sha }}
+            IXOSS_SOURCE_URL=${{ env.SOURCE_URL }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.version=${{ env.VERSION }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.licenses=AGPL-3.0-or-later
+          provenance: false
+          sbom: false
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+
+      - name: Exercise the pushed image
+        env:
+          REF: ${{ env.IMAGE }}@${{ steps.image.outputs.digest }}
         run: |
-          info="$(docker run --rm "$IMAGE:$VERSION" --version)"
+          docker pull --platform "$PLATFORM" "$REF"
+          info="$(docker run --rm --platform "$PLATFORM" "$REF" --version)"
           echo "$info"
-          echo "$info" | grep -qF "iXoSS version $VERSION (RELEASE)"
-          echo "$info" | grep -qF "$GITHUB_SHA"
-          docker run -d --name smoke --cap-add SYS_NICE -p 127.0.0.1:8080:8080 "$IMAGE:$VERSION"
+          grep -Fx "iXoSS version $VERSION (RELEASE)" <<< "$info"
+          test "$(awk '$1 == "Revision:" { print $2 }' <<< "$info")" = "$GITHUB_SHA"
+          test "$(awk '$1 == "Platform:" { print $2 }' <<< "$info")" = "$PLATFORM"
+
+          docker run -d --platform "$PLATFORM" --name smoke --cap-add SYS_NICE \
+            -p 127.0.0.1:8080:8080 "$REF"
+          trap 'docker rm -f smoke' EXIT
           curl -fsS --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:8080/healthz
           curl -fsSI http://127.0.0.1:8080/healthz | grep -iF "$SOURCE_URL"
           docker logs smoke 2>&1 | grep -F 'formats="[jpg png webp gif avif heic jxl tiff bmp ico]"'
-          docker rm -f smoke
 
-      - name: Create the GitHub release
+      - name: Record the checked digest
+        env:
+          ARCH: ${{ matrix.arch }}
+          DIGEST: ${{ steps.image.outputs.digest }}
+        run: |
+          [[ "$DIGEST" =~ ^sha256:[[:xdigit:]]{64}$ ]]
+          printf '%s\n' "$DIGEST" > "$RUNNER_TEMP/release/$ARCH.digest"
+
+      - name: Upload source and verified digest
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-${{ matrix.arch }}
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  publish:
+    name: Publish source and multi-arch image tags
+    needs: [prepare, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      packages: write
+
+    env:
+      IMAGE: ${{ needs.prepare.outputs.image }}
+      IMAGE_TAG: ${{ needs.prepare.outputs.image_tag }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          pattern: release-*
+          merge-multiple: true
+
+      - name: Check the release inputs
+        working-directory: dist
+        run: |
+          for arch in amd64 arm64; do
+            digest="$(cat "$arch.digest")"
+            [[ "$digest" =~ ^sha256:[[:xdigit:]]{64}$ ]]
+            sha256sum --check "ixoss-source-$arch.tar.gz.sha256"
+          done
+          test "$(cat amd64.digest)" != "$(cat arm64.digest)"
+
+      - name: Publish the GitHub release with both source archives
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          cat > notes.md <<NOTES
-          ## Container image (linux/amd64)
+          # A retry after manifest publishing failed can reuse the same release.
+          if gh release view "$GITHUB_REF_NAME" --json isDraft --jq 'if .isDraft then empty else "published" end' |
+            grep -qx published; then
+            gh release download "$GITHUB_REF_NAME" --pattern 'ixoss-source-*.tar.gz*' \
+              --dir "$RUNNER_TEMP/published-source"
+            for arch in amd64 arm64; do
+              cmp "dist/ixoss-source-$arch.tar.gz.sha256" \
+                "$RUNNER_TEMP/published-source/ixoss-source-$arch.tar.gz.sha256"
+              (cd "$RUNNER_TEMP/published-source" && sha256sum --check "ixoss-source-$arch.tar.gz.sha256")
+            done
+            exit 0
+          fi
 
-              docker pull $IMAGE:$VERSION
+          cat > notes.md <<NOTES
+          ## Container image (linux/amd64 and linux/arm64)
+
+              docker pull $IMAGE:$IMAGE_TAG
 
           ## Corresponding source
 
-          \`ixoss-source.tar.gz\` is the complete corresponding source of this
-          build, including vendored Go modules and native library sources
+          Each image points to its architecture's source archive
+          (\`ixoss-source-amd64.tar.gz\` or \`ixoss-source-arm64.tar.gz\`).
+          Both archives include vendored Go modules and native library sources
           (AGPL-3.0). See [README]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/README.md)
           for usage and [DIFF]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/DIFF.md)
           for the differences from Alibaba Cloud OSS.
           NOTES
           gh release create "$GITHUB_REF_NAME" \
-            dist/ixoss-source.tar.gz dist/ixoss-source.tar.gz.sha256 \
+            dist/ixoss-source-*.tar.gz dist/ixoss-source-*.tar.gz.sha256 \
             --verify-tag --title "iXoSS $VERSION" --notes-file notes.md
 
-      - name: Push the image
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Publish the multi-arch image
+        working-directory: dist
         run: |
-          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker push "$IMAGE:$VERSION"
-          docker push "$IMAGE:latest"
+          docker buildx imagetools create \
+            --tag "$IMAGE:$IMAGE_TAG" --tag "$IMAGE:latest" \
+            "$IMAGE@$(cat amd64.digest)" "$IMAGE@$(cat arm64.digest)"
+          docker buildx imagetools inspect "$IMAGE:$IMAGE_TAG"
