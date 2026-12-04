@@ -9,10 +9,10 @@ for why those two go together.
 iXoSS is an independent project and is not affiliated with Alibaba Cloud. "OSS"
 refers only to the `x-oss-process` URL grammar it implements.
 
-Version: **0.1.0 (DEVELOPMENT)**. The project is in initial development;
-interfaces may change before 1.0.0. The first source release tag is `v0.1.0`;
-there was no earlier tagged 0.1.0 release. Release image builds can set
-`CHANNEL=RELEASE`; direct builds retain their development default.
+Version: **0.1.0**, the first release. The project is in initial development;
+interfaces may change before 1.0.0. Releases published by GitHub Actions report
+the `RELEASE` channel and ship as `ghcr.io/vndroid/ixoss:<version>`; builds you
+make yourself default to `DEVELOPMENT`. See [Releases](https://github.com/vndroid/iXoSS/releases).
 
 Status: **working.** `resize`, `crop`, `indexcrop`, `trim`, `rotate`,
 `auto-orient`, `blur`, `sharpen`, `pixelate`, `bright`, `contrast`, `circle`,
@@ -1256,6 +1256,14 @@ attribution, the file-by-file provenance and the third-party list.
 Modified imgproxy files carry individual modification notices. The original
 upstream NOTICE and additional Go/module/font license files are retained under
 `third_party/` and included in Docker images.
+
+Pushing a `vX.Y.Z` tag that matches `cmd/ixoss/version.go` runs the
+[release workflow](.github/workflows/release.yml): after the CI and govulncheck
+jobs pass, it builds the image on the `RELEASE` channel, attaches
+`ixoss-source.tar.gz` and its checksum to the GitHub release, and only then
+pushes `ghcr.io/vndroid/ixoss:<version>` and `:latest` (linux/amd64) with
+`IXOSS_SOURCE_URL` set to that asset. The rest of this section is for images
+you build and distribute yourself.
 
 The runtime Docker image does not include a source archive. Export the actual
 build source, build instructions and vendored Go dependency for each release:

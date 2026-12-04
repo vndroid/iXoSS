@@ -1,0 +1,108 @@
+# Publishes a release when a vX.Y.Z tag is pushed: the same checks as CI, then
+# an image on the RELEASE channel in GHCR and the matching corresponding source
+# as a release asset. Everything is built and exercised before anything is
+# published, and the source goes up before the image that advertises it: the
+# image carries IXOSS_SOURCE_URL pointing at that asset (AGPL-3.0).
+name: release
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  govulncheck:
+    uses: ./.github/workflows/govulncheck.yml
+
+  publish:
+    name: publish image and source
+    needs: [ci, govulncheck]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 120
+
+    permissions:
+      contents: write
+      packages: write
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check the tag against the version in the code
+        run: |
+          version="$(sed -n 's/^const Version = "\(.*\)"$/\1/p' cmd/ixoss/version.go)"
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "tag $GITHUB_REF_NAME does not match cmd/ixoss/version.go ($version)"
+            exit 1
+          fi
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          {
+            echo "VERSION=$version"
+            echo "IMAGE=$image"
+            echo "SOURCE_URL=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/ixoss-source.tar.gz"
+          } >> "$GITHUB_ENV"
+
+      - name: Export the corresponding source
+        run: |
+          docker build --pull --target source-export \
+            --output type=local,dest=dist .
+          (cd dist && sha256sum ixoss-source.tar.gz > ixoss-source.tar.gz.sha256)
+
+      # Reuses the build stages above, so the image and the source archive come
+      # from the same tree and the same builder.
+      - name: Build the release image
+        run: |
+          docker build \
+            --build-arg CHANNEL=RELEASE \
+            --build-arg REVISION="$GITHUB_SHA" \
+            --build-arg IXOSS_SOURCE_URL="$SOURCE_URL" \
+            --label org.opencontainers.image.source="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label org.opencontainers.image.version="$VERSION" \
+            --label org.opencontainers.image.revision="$GITHUB_SHA" \
+            --label org.opencontainers.image.licenses=AGPL-3.0-or-later \
+            -t "$IMAGE:$VERSION" -t "$IMAGE:latest" .
+
+      - name: Exercise the release image
+        run: |
+          info="$(docker run --rm "$IMAGE:$VERSION" --version)"
+          echo "$info"
+          echo "$info" | grep -qF "iXoSS version $VERSION (RELEASE)"
+          echo "$info" | grep -qF "$GITHUB_SHA"
+          docker run -d --name smoke --cap-add SYS_NICE -p 127.0.0.1:8080:8080 "$IMAGE:$VERSION"
+          curl -fsS --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:8080/healthz
+          curl -fsSI http://127.0.0.1:8080/healthz | grep -iF "$SOURCE_URL"
+          docker logs smoke 2>&1 | grep -F 'formats="[jpg png webp gif avif heic jxl tiff bmp ico]"'
+          docker rm -f smoke
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > notes.md <<NOTES
+          ## Container image (linux/amd64)
+
+              docker pull $IMAGE:$VERSION
+
+          ## Corresponding source
+
+          \`ixoss-source.tar.gz\` is the complete corresponding source of this
+          build, including vendored Go modules and native library sources
+          (AGPL-3.0). See [README]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/README.md)
+          for usage and [DIFF]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/DIFF.md)
+          for the differences from Alibaba Cloud OSS.
+          NOTES
+          gh release create "$GITHUB_REF_NAME" \
+            dist/ixoss-source.tar.gz dist/ixoss-source.tar.gz.sha256 \
+            --verify-tag --title "iXoSS $VERSION" --notes-file notes.md
+
+      - name: Push the image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE:$VERSION"
+          docker push "$IMAGE:latest"

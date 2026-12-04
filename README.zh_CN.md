@@ -17,6 +17,11 @@ iXoSS 是一个独立项目，与阿里云无关。"OSS"仅指其实现的 `x-os
 **从 OSS 迁移？** `DIFF.md` 是两者差异的完整清单：
 缺少什么、新增了什么、哪些数值是近似值而非精确匹配，以及限制在哪里。
 
+版本：**0.1.0**，首个正式版本。项目处于初始开发阶段，1.0.0 之前接口可能变化。
+通过 GitHub Actions 发布的版本标记为 `RELEASE` 渠道，镜像为
+`ghcr.io/vndroid/ixoss:<版本号>`；自行构建默认为 `DEVELOPMENT`。见
+[Releases](https://github.com/vndroid/iXoSS/releases)。
+
 ## 使用方法
 
 ```sh
@@ -1111,6 +1116,12 @@ libvips 是 LGPL-2.1 *或更新版本*，正是"或更新版本"使链接合法�
 
 修改过的 imgproxy 文件带有单独的修改声明。原始上游 NOTICE 和额外的
 Go/模块/字体许可证文件保留在 `third_party/` 下，并包含在 Docker 镜像中。
+
+推送与 `cmd/ixoss/version.go` 一致的 `vX.Y.Z` tag 会运行
+[发布工作流](.github/workflows/release.yml)：CI 和 govulncheck 通过后，以
+`RELEASE` 渠道构建镜像，把 `ixoss-source.tar.gz` 及其校验和附到 GitHub Release，
+之后才推送 `ghcr.io/vndroid/ixoss:<版本号>` 和 `:latest`（linux/amd64），镜像内的
+`IXOSS_SOURCE_URL` 指向该附件。本节其余内容适用于自行构建并分发的镜像。
 
 运行时 Docker 镜像不包含源代码归档。导出每个版本的实际构建源代码、
 构建说明和供应商 Go 依赖：
