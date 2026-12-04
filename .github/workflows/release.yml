@@ -185,19 +185,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          # A retry after manifest publishing failed can reuse the same release.
-          if gh release view "$GITHUB_REF_NAME" --json isDraft --jq 'if .isDraft then empty else "published" end' |
-            grep -qx published; then
-            gh release download "$GITHUB_REF_NAME" --pattern 'ixoss-source-*.tar.gz*' \
-              --dir "$RUNNER_TEMP/published-source"
-            for arch in amd64 arm64; do
-              cmp "dist/ixoss-source-$arch.tar.gz.sha256" \
-                "$RUNNER_TEMP/published-source/ixoss-source-$arch.tar.gz.sha256"
-              (cd "$RUNNER_TEMP/published-source" && sha256sum --check "ixoss-source-$arch.tar.gz.sha256")
-            done
-            exit 0
-          fi
-
           cat > notes.md <<NOTES
           ## Container image (linux/amd64 and linux/arm64)
 
@@ -212,9 +199,40 @@ jobs:
           for usage and [DIFF]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/DIFF.md)
           for the differences from Alibaba Cloud OSS.
           NOTES
-          gh release create "$GITHUB_REF_NAME" \
-            dist/ixoss-source-*.tar.gz dist/ixoss-source-*.tar.gz.sha256 \
-            --verify-tag --title "iXoSS $VERSION" --notes-file notes.md
+
+          sources=(dist/ixoss-source-*.tar.gz dist/ixoss-source-*.tar.gz.sha256)
+          if ! release="$(gh release view "$GITHUB_REF_NAME" --json isDraft,assets)"; then
+            gh release create "$GITHUB_REF_NAME" "${sources[@]}" \
+              --verify-tag --title "iXoSS $VERSION" --notes-file notes.md
+            exit 0
+          fi
+
+          # Resume interrupted uploads and keep source URLs used by earlier images.
+          assets="$(jq -r '.assets[].name' <<< "$release")"
+          missing=()
+          for file in "${sources[@]}"; do
+            name="${file##*/}"
+            if grep -Fxq "$name" <<< "$assets"; then
+              gh release download "$GITHUB_REF_NAME" --pattern "$name" \
+                --dir "$RUNNER_TEMP/published-source"
+              cmp "$file" "$RUNNER_TEMP/published-source/$name"
+            else
+              missing+=("$file")
+            fi
+          done
+          if (( ${#missing[@]} )); then
+            gh release upload "$GITHUB_REF_NAME" "${missing[@]}"
+          fi
+          if jq -e '.isDraft' <<< "$release" >/dev/null; then
+            gh release edit "$GITHUB_REF_NAME" --draft=false --notes-file notes.md
+          elif grep -Fxq 'ixoss-source.tar.gz' <<< "$assets"; then
+            cat >> notes.md <<LEGACY
+
+          The earlier single-platform image (\`$IMAGE:$VERSION\`) uses the retained
+          \`ixoss-source.tar.gz\` archive and its checksum.
+          LEGACY
+            gh release edit "$GITHUB_REF_NAME" --notes-file notes.md
+          fi
 
       - uses: docker/setup-buildx-action@v4
       - uses: docker/login-action@v4
