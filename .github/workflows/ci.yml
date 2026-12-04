@@ -21,6 +21,9 @@
 # by hand (workflow_dispatch) on such a branch when a GitHub run is wanted.
 # Fork pull requests stay on GitHub-hosted runners so outside code never runs
 # on private hardware.
+#
+# deploy/regression/remote.sh runs the same jobs on a self-hosted machine;
+# change it together with this file.
 name: CI
 
 on:

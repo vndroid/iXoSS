@@ -11,6 +11,9 @@
 # standard library it checks is the Go from golang:1.27-alpine3.23, the image
 # the release is built with. That tag floats to the newest 1.27.x, so a finding
 # here that a new patch release fixes clears on the next run by itself.
+#
+# deploy/regression/remote.sh runs the same jobs on a self-hosted machine;
+# change it together with this file.
 name: govulncheck
 
 on:

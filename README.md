@@ -1177,9 +1177,16 @@ CI (`.github/workflows/ci.yml`) builds and runs those tests on Alpine 3.23
 `staticcheck` against the same libvips headers, and adds a `gofmt` and
 `go mod tidy` check.
 `.github/workflows/govulncheck.yml` checks for reachable known vulnerabilities
-on every change and weekly, since a new advisory arrives without a push. A
+weekly and on every release, since a new advisory arrives without a push. A
 cgo project needs the build itself to be the test — "it compiles here" is a
 claim about one libvips, not about Go.
+
+CI runs on pushes to `main`, on pull requests from forks and on releases;
+pull requests from branches of this repository skip it. Run the same checks
+plus `govulncheck` on any machine with Docker before you push, as described in
+[deploy/regression](deploy/regression/README.md):
+
+    deploy/regression/run.sh <host>
 
 ## Not built yet
 

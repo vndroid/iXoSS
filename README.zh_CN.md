@@ -1045,9 +1045,15 @@ bright,20/contrast,20 [ 0,  83, 179, 255, 255]
 CI（`.github/workflows/ci.yml`）在 Alpine 3.23（`golang:1.27-alpine3.23`）上
 构建并运行这些测试，安装 `vips-heif` 和 `vips-jxl`，
 针对相同的 libvips 头运行 `staticcheck`，并添加 `gofmt` 和 `go mod tidy` 检查。
-`.github/workflows/govulncheck.yml` 在每次更改和每周检查可达的已知漏洞，
+`.github/workflows/govulncheck.yml` 每周和每次发布时检查可达的已知漏洞，
 因为新公告可能在没有推送的情况下到达。cgo 项目需要构建本身就是测试
 ——"在这里能编译"是关于一个 libvips 的声明，不是关于 Go 的。
+
+CI 在推送到 `main`、来自 fork 的 PR 和发布时运行；本仓库分支开的 PR 会跳过。
+推送前可以在任意装有 Docker 的机器上跑同样的检查（外加 `govulncheck`），见
+[deploy/regression](deploy/regression/README.zh_CN.md)：
+
+    deploy/regression/run.sh <host>
 
 ## 尚未构建
 
