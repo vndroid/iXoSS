@@ -14,6 +14,13 @@
 # security fixes; apk only moves Go when Alpine rebuilds the package (Alpine 3.23
 # still ships 1.25). The Docker build stage installs the signed native APKs
 # used by the runtime image, including libvips and its codec modules.
+#
+# When it runs: every push to main, pull requests from forks, and releases.
+# Pull requests from branches of this repository are regression-tested on the
+# maintainer's own machine first, so they skip the jobs here; run the workflow
+# by hand (workflow_dispatch) on such a branch when a GitHub run is wanted.
+# Fork pull requests stay on GitHub-hosted runners so outside code never runs
+# on private hardware.
 name: CI
 
 on:
@@ -27,9 +34,20 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels the run for the commit it replaced.
+# Other runs (main, releases, manual) get a group of their own and always
+# finish. The group name is literal rather than github.workflow, which names
+# the caller when this runs through workflow_call.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   alpine:
     name: build and test (Alpine 3.23)
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-26.04
 
     steps:
@@ -87,6 +105,9 @@ jobs:
   # fail in seconds rather than after an apk install.
   tidy:
     name: gofmt and go.mod
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-26.04
 
     steps:

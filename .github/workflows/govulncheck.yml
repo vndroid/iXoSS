@@ -1,7 +1,10 @@
 # Known vulnerabilities in the Go standard library and in the module graph,
-# filtered to the ones iXoSS's code can actually reach. It runs on a schedule
-# as well as on changes, because a new advisory against code that has not
-# changed is exactly the case a push-triggered check never sees.
+# filtered to the ones iXoSS's code can actually reach. Day-to-day changes are
+# scanned by the maintainer's own regression run before they are pushed, so
+# here it runs on a weekly schedule, on demand and from the release workflow
+# rather than on every push: the schedule is what catches a new advisory
+# against code that has not changed, and the release run checks the exact tag
+# that is published.
 #
 # It runs on Alpine for the same reason the build does: govulncheck type-checks
 # every package, the cgo ones included, so it needs the libvips headers, and the
@@ -11,9 +14,6 @@
 name: govulncheck
 
 on:
-  push:
-    branches: [main]
-  pull_request:
   schedule:
     - cron: '17 3 * * 1'
   workflow_dispatch:
