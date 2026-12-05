@@ -412,6 +412,7 @@ Docker 镜像使用 libvips 8.19.0 和支持 APNG 的 libpng，转换为 WebP �
 | `IXOSS_MAX_SOURCE_BYTES` | `104857600` | 拒绝更大的源文件 |
 | `IXOSS_PROCESS_TIMEOUT_MS` | `20000` | 每请求截止时间，包含排队和处理 |
 | `IXOSS_CACHE_CONTROL` | `public, max-age=300` | 成功响应的缓存策略 |
+| `IXOSS_CORS_ORIGINS` | *（未设置，关闭 CORS）* | 逗号分隔的 HTTP(S) 来源，或用 `*` 允许公开读取 |
 | `IXOSS_CACHE_MAX_BYTES` | `0` *（无限制）* | 超过此值时驱逐最近最少使用的条目 |
 | `IXOSS_CACHE_MAX_AGE_HOURS` | `0` *（无时间限制）* | 驱逐超过此时间未访问的条目 |
 | `IXOSS_CACHE_EVICT_INTERVAL_MIN` | `10` | 清扫频率 |
@@ -548,8 +549,8 @@ curl "http://localhost:8080/photo.jpg?x-oss-process=image/resize,w_800&x-ixoss-s
 
 链必须逐字节匹配，包括其自身参数的顺序，因为该字符串就是被签名的内容。
 
-签名不设内置有效期限。公开图片服务需要 CORS、防盗链或按客户端限流时，
-可在 CDN 或网关统一配置。iXoSS 另有处理并发和等待队列上限。
+签名不设内置有效期限。CDN 或网关可以配置防盗链和按客户端限流。
+iXoSS 另有处理并发和等待队列上限。
 
 两个值得知道的细节。`IXOSS_KEY` 和 `IXOSS_SALT` 是逗号分隔的列表，
 **任何**配置的配对都可以验证，因此可以在旧密钥退役之前部署新密钥。
@@ -558,6 +559,17 @@ curl "http://localhost:8080/photo.jpg?x-oss-process=image/resize,w_800&x-ixoss-s
 
 imgproxy 在 URL 路径中签名，因为其路径*就是*请求。iXoSS 的路径是对象键，
 没有其他含义，因此签名是查询参数而不是插入到真实文件名前面的段。
+
+### 跨来源图片请求
+
+公开服务可设置 `IXOSS_CORS_ORIGINS='*'`，也可指定来源，例如
+`https://www.example.com,https://app.example.com:8443`。来源由协议、主机和非默认端口组成。
+指定来源时用 `Vary: Origin` 区分共享缓存，通配符则使用固定响应头。
+
+浏览器可通过 GET 或 HEAD 读取图片和元数据，并通过 OPTIONS 预检范围请求和条件请求头。
+JavaScript 可读取 `Accept-Ranges`、`Content-Range`、`ETag` 和 `X-IXoSS-Cache`。
+该设置用于不带浏览器凭据的请求。启用签名时，图片 URL 仍需有效签名。
+探针、对应源码下载和独立指标监听器沿用原有行为。
 
 ## 为什么不直接运行 imgproxy
 

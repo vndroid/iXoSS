@@ -93,6 +93,8 @@ type Config struct {
 	ProcessTimeout time.Duration
 	// CacheControl is sent with successful image responses.
 	CacheControl string
+	// CORSOrigins is a comma-separated list of browser origins, or * for public reads.
+	CORSOrigins string
 	// SourceArchive is a trusted, operator-provided archive of this build's source.
 	// When set, SourceArchivePath serves it without an image-request signature.
 	SourceArchive string
@@ -178,6 +180,7 @@ type Server struct {
 	cache  *cache.Disk
 	proc   *processing.Processor
 	styles map[string]string
+	cors   corsPolicy
 
 	// sem bounds concurrent encodes. libvips is happy to use every core for one
 	// image; letting N requests each do that turns a small box into a queue with
@@ -206,6 +209,10 @@ type Server struct {
 // the same traversal and symlink checks on disk.
 func New(cfg Config, newProcessor func(auximageprovider.Provider) (*processing.Processor, error)) (*Server, error) {
 	if err := validateSourceOffer(cfg); err != nil {
+		return nil, err
+	}
+	cors, err := parseCORSOrigins(cfg.CORSOrigins)
+	if err != nil {
 		return nil, err
 	}
 	stop := make(chan struct{})
@@ -249,6 +256,7 @@ func New(cfg Config, newProcessor func(auximageprovider.Provider) (*processing.P
 		cache:      c,
 		proc:       proc,
 		styles:     styles,
+		cors:       cors,
 		sem:        make(chan struct{}, n),
 		watermarks: watermarks,
 		verifier:   verifier,
@@ -269,6 +277,11 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	s.setSourceOffer(w)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "no-store")
+	normalizedPath := collapseSlashes(r.URL.Path)
+	sourceArchive := s.cfg.SourceArchive != "" && normalizedPath == SourceArchivePath
+	if !isProbe(normalizedPath) && !sourceArchive && s.handleCORS(w, r) {
+		return
+	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
 		s.fail(w, r, http.StatusMethodNotAllowed, "MethodNotAllowed", "only GET and HEAD are supported")
@@ -277,13 +290,12 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 
 	// Probes are exempt from signing: they reveal nothing about the objects
 	// being served, and a load balancer has no key.
-	normalizedPath := collapseSlashes(r.URL.Path)
 	query, err := filterQuery(r.URL.RawQuery)
 	if err != nil {
 		s.fail(w, r, http.StatusBadRequest, "InvalidArgument", "invalid URL query")
 		return
 	}
-	if s.cfg.SourceArchive != "" && normalizedPath == SourceArchivePath {
+	if sourceArchive {
 		s.serveSourceArchive(w, r)
 		return
 	}

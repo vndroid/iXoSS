@@ -14,6 +14,7 @@ Operating the service: every request is logged, Prometheus metrics are available
 - Run `docker run --rm -it IMAGE sh` to open a debug shell. The image still starts `ixoss` by default and accepts `--version` directly.
 - Import `grafana/ixoss-overview.json` to monitor iXoSS traffic, latency, cache activity, processing saturation and libvips memory in Grafana.
 - Original images and unchanged shortcuts support byte-range GETs and `Last-Modified` revalidation. Generated images retain content-based ETags.
+- Set `IXOSS_CORS_ORIGINS` to explicit origins or `*` to enable cross-origin image reads, including preflights for range and conditional requests.
 
 ## Changed
 

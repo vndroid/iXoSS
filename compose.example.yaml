@@ -19,6 +19,8 @@ services:
       IXOSS_CACHE_MAX_AGE_HOURS: "168"
       IXOSS_CACHE_EVICT_INTERVAL_MIN: "10"
       IXOSS_BIND: 0.0.0.0:8080
+      # Enable browser access from any origin for public images.
+      # IXOSS_CORS_ORIGINS: "*"
       # Prometheus metrics on their own port. It has no authentication: expose
       # it only to your scraper, never next to the public port.
       # IXOSS_METRICS_BIND: 0.0.0.0:9090

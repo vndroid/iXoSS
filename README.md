@@ -485,6 +485,7 @@ unchanged:
 | `IXOSS_MAX_SOURCE_BYTES` | `104857600` | reject larger sources |
 | `IXOSS_PROCESS_TIMEOUT_MS` | `20000` | per-request deadline, covering the wait for a slot and the processing |
 | `IXOSS_CACHE_CONTROL` | `public, max-age=300` | successful response cache policy |
+| `IXOSS_CORS_ORIGINS` | *(unset — CORS off)* | comma-separated HTTP(S) origins, or `*` for public reads |
 | `IXOSS_CACHE_MAX_BYTES` | `0` *(unbounded)* | evict least-recently-used entries above this |
 | `IXOSS_CACHE_MAX_AGE_HOURS` | `0` *(no age bound)* | evict entries untouched for longer |
 | `IXOSS_CACHE_EVICT_INTERVAL_MIN` | `10` | how often to sweep |
@@ -641,9 +642,8 @@ curl "http://localhost:8080/photo.jpg?x-oss-process=image/resize,w_800&x-ixoss-s
 The chain has to match byte for byte, including the order of its own
 parameters, because that string is what was signed.
 
-Signatures have no built-in expiry. For a public image service, configure
-CORS, hotlink policy or per-client rate limits at the CDN or gateway when
-needed. iXoSS separately limits concurrent processing and its waiting queue.
+Signatures have no built-in expiry. A CDN or gateway can apply a hotlink policy
+or per-client rate limits. iXoSS caps concurrent processing and its waiting queue.
 
 Two details worth knowing. `IXOSS_KEY` and `IXOSS_SALT` are comma-separated
 lists, and **any** configured pair validates, so a new key can be rolled out
@@ -654,6 +654,20 @@ the real reason goes to the log at debug level, not to the client.
 imgproxy signs in the URL path, because its path *is* the request. iXoSS's path
 is the object key and nothing else, so the signature is a query parameter rather
 than a segment spliced in front of a real filename.
+
+### Cross-origin image requests
+
+Set `IXOSS_CORS_ORIGINS='*'` for a public service, or list specific origins
+such as `https://www.example.com,https://app.example.com:8443`. Use scheme,
+host and any non-default port. Requests from listed origins vary on `Origin`
+for shared caches. A wildcard sends a static header to keep cache sharing.
+
+Browsers can read image and metadata responses through GET or HEAD and can
+preflight range and conditional headers with OPTIONS. JavaScript can read
+`Accept-Ranges`, `Content-Range`, `ETag` and `X-IXoSS-Cache`. This is for
+requests without browser credentials. Image URLs still need valid signatures
+when signing is enabled. Probes, the corresponding-source download and the
+separate metrics listener keep their existing behavior.
 
 ## Why not just run imgproxy
 
