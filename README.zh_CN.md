@@ -624,7 +624,7 @@ libexpat，并自行构建修补后的 libheif 和 HarfBuzz。上游基础镜像
 internal/processing/     完整的管线
 internal/options/        用作管线 IR 的类型化选项包
 internal/security/       源图像限制（最大分辨率、最大帧数等）
-internal/vips/           libvips cgo 绑定（1,307 Go + 3,770 C）
+internal/vips/           libvips 的 cgo 绑定和 C 辅助代码，包括 BMP 与 ICO 编解码器
 internal/imagetype/      格式注册表和魔数字节检测
 internal/imagemeta/      IPTC 和 Photoshop 元数据块
 internal/auximageprovider/  水印源

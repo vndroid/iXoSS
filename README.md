@@ -727,7 +727,7 @@ and backported security fixes. This marker is separate from iXoSS's version.
 internal/processing/     the pipeline, in full
 internal/options/        typed option bag used as the pipeline's IR
 internal/security/       source-image limits (max resolution, max frames, ...)
-internal/vips/           libvips cgo bindings (1,307 Go + 3,770 C)
+internal/vips/           libvips cgo bindings and C helpers, including BMP and ICO codecs
 internal/imagetype/      format registry and magic-byte detection
 internal/imagemeta/      IPTC and Photoshop metadata blocks
 internal/auximageprovider/  watermark source
