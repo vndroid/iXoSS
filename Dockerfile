@@ -59,7 +59,7 @@ RUN --mount=type=bind,from=native-export,source=/apks,target=/tmp/native-apks \
     --mount=type=bind,from=native-export,source=/keys,target=/tmp/native-keys \
     cp /tmp/native-keys/*.pub /etc/apk/keys/ \
     && apk add --no-cache 'ca-certificates-bundle>=20261020-r0' \
-        build-base pkgconf \
+        build-base pkgconf tar gzip \
         /tmp/native-apks/libheif-[0-9]*.apk /tmp/native-apks/libheif-dev-*.apk \
         /tmp/native-apks/harfbuzz-[0-9]*.apk /tmp/native-apks/harfbuzz-dev-*.apk \
         /tmp/native-apks/harfbuzz-cairo-*.apk /tmp/native-apks/harfbuzz-gobject-*.apk \
@@ -80,13 +80,21 @@ COPY tools/ ./tools/
 COPY packaging/ ./packaging/
 COPY third_party/ ./third_party/
 COPY LICENSE LICENSE-imgproxy NOTICE README.md DIFF.md Dockerfile compose.example.yaml ./
-RUN go mod vendor \
+# The source archive is byte-for-byte reproducible: GNU tar with sorted
+# entries, fixed times, owners and modes, and gzip without a name or timestamp,
+# so every build of the same tree, on any architecture or runner, gives the
+# same archive. The release workflow relies on that.
+RUN set -o pipefail \
+    && go mod vendor \
     && mkdir -p /out/licenses \
     && cp /usr/local/go/LICENSE /out/licenses/LICENSE-Go \
     && cp /usr/local/go/PATENTS /out/licenses/PATENTS-Go \
     && cp -r /out/native-source ./native-source \
-    && tar -czf /out/source.tar.gz native-source cmd internal vendor tools packaging third_party \
-        go.mod go.sum LICENSE LICENSE-imgproxy NOTICE README.md DIFF.md Dockerfile compose.example.yaml
+    && tar --format=gnu --sort=name --mtime=@0 \
+        --owner=0 --group=0 --numeric-owner --mode=u+rwX,go=rX \
+        -cf - native-source cmd internal vendor tools packaging third_party \
+        go.mod go.sum LICENSE LICENSE-imgproxy NOTICE README.md DIFF.md Dockerfile compose.example.yaml \
+        | gzip -n > /out/source.tar.gz
 ARG CHANNEL=DEVELOPMENT
 ARG BUILD_DATE=""
 ARG REVISION=unknown
