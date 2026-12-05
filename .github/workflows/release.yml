@@ -1,5 +1,6 @@
 # A vX.Y.Z tag runs CI, then builds and checks each release image by digest.
-# Verify both builds have matching source and publish it before assigning GHCR tags.
+# Verify both builds produced the same source archive and publish it before
+# assigning GHCR tags.
 name: release
 
 on:
@@ -177,12 +178,20 @@ jobs:
             digest="$(cat "$arch.digest")"
             [[ "$digest" =~ ^sha256:[[:xdigit:]]{64}$ ]]
             sha256sum --check "ixoss-source-$arch.tar.gz.sha256"
-            mkdir -p "$RUNNER_TEMP/source-$arch"
-            tar -xzf "ixoss-source-$arch.tar.gz" -C "$RUNNER_TEMP/source-$arch"
           done
           test "$(cat amd64.digest)" != "$(cat arm64.digest)"
-          # Archive timestamps and entry order can differ between runners.
-          git diff --no-index --stat -- "$RUNNER_TEMP/source-amd64" "$RUNNER_TEMP/source-arm64"
+          # The Dockerfile builds the source archive reproducibly, so both
+          # architectures must produce the same bytes. If they do not, show
+          # which files differ before failing.
+          if ! cmp ixoss-source-amd64.tar.gz ixoss-source-arm64.tar.gz; then
+            for arch in amd64 arm64; do
+              mkdir -p "$RUNNER_TEMP/source-$arch"
+              tar -xzf "ixoss-source-$arch.tar.gz" -C "$RUNNER_TEMP/source-$arch"
+            done
+            git diff --no-index --stat -- "$RUNNER_TEMP/source-amd64" "$RUNNER_TEMP/source-arm64" || true
+            echo "the amd64 and arm64 source archives differ"
+            exit 1
+          fi
           cp ixoss-source-amd64.tar.gz ixoss-source.tar.gz
           sha256sum ixoss-source.tar.gz > ixoss-source.tar.gz.sha256
 
@@ -212,7 +221,9 @@ jobs:
             exit 0
           fi
 
-          # Resume interrupted uploads and keep source URLs used by earlier images.
+          # Resume interrupted uploads and keep source URLs used by earlier
+          # images. The archive is reproducible, so a full re-run of the same
+          # tag produces the same bytes and passes the comparison below.
           assets="$(jq -r '.assets[].name' <<< "$release")"
           missing=()
           for file in "${sources[@]}"; do

@@ -1269,8 +1269,9 @@ Pushing a `vX.Y.Z` tag that matches `cmd/ixoss/version.go` runs the
 [release workflow](.github/workflows/release.yml): after the CI and govulncheck
 jobs pass, native runners build the `RELEASE` image for `linux/amd64` and
 `linux/arm64`. Each runner pushes and checks its image by digest. The workflow
-checks that the source files from both builds match, then publishes one
-`ixoss-source.tar.gz` archive and its checksum on the GitHub release. Both
+checks that both builds produced the same source archive, byte for byte (the
+Dockerfile builds it reproducibly), then publishes that one
+`ixoss-source.tar.gz` and its checksum on the GitHub release. Both
 images use the same `IXOSS_SOURCE_URL`. The workflow then publishes one image
 index for both platforms under
 `ghcr.io/vndroid/ixoss:<app-version>-alpine<alpine-version>` (for example,
