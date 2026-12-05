@@ -9,7 +9,7 @@ import (
 
 func TestVersionInfoPlainAndColored(t *testing.T) {
 	plain := versionInfo(false)
-	if !strings.HasPrefix(plain, "iXoSS version 0.1.0 (DEVELOPMENT)\n") || strings.Contains(plain, "\x1b") {
+	if !strings.HasPrefix(plain, "iXoSS version 0.2.0 (DEVELOPMENT)\n") || strings.Contains(plain, "\x1b") {
 		t.Fatalf("unexpected plain version: %q", plain)
 	}
 	colored := versionInfo(true)
