@@ -1126,8 +1126,9 @@ Go/模块/字体许可证文件保留在 `third_party/` 下，并包含在 Docke
 推送与 `cmd/ixoss/version.go` 一致的 `vX.Y.Z` tag 会运行
 [发布工作流](.github/workflows/release.yml)。CI 和 govulncheck 通过后，原生 runner
 分别构建 `linux/amd64` 和 `linux/arm64` 的 `RELEASE` 镜像，按 digest 推送并验证。
-GitHub Release 随后附上 `ixoss-source-amd64.tar.gz`、`ixoss-source-arm64.tar.gz`
-及其校验和。每个镜像的 `IXOSS_SOURCE_URL` 指向对应源码包。最后将两个架构合并为
+发布流程确认两次构建导出的源码内容一致后，向 GitHub Release 上传一份
+`ixoss-source.tar.gz` 及其校验和。两个镜像的 `IXOSS_SOURCE_URL` 指向同一附件。
+最后将两个架构合并为
 同一个镜像索引，发布到 `ghcr.io/vndroid/ixoss:<应用版本>-alpine<Alpine 版本>`（例如
 `ghcr.io/vndroid/ixoss:0.1.0-alpine3.23`）和 `:latest`。本节其余内容适用于自行构建
 并分发的镜像。

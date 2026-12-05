@@ -1,5 +1,5 @@
 # A vX.Y.Z tag runs CI, then builds and checks each release image by digest.
-# Publish both corresponding source archives before assigning the GHCR tags.
+# Verify both builds have matching source and publish it before assigning GHCR tags.
 name: release
 
 on:
@@ -21,7 +21,7 @@ jobs:
       version: ${{ steps.release.outputs.version }}
       image: ${{ steps.release.outputs.image }}
       image_tag: ${{ steps.release.outputs.image_tag }}
-      source_base: ${{ steps.release.outputs.source_base }}
+      source_url: ${{ steps.release.outputs.source_url }}
     steps:
       - uses: actions/checkout@v7
 
@@ -43,7 +43,7 @@ jobs:
             echo "version=$version"
             echo "image=ghcr.io/$repository"
             echo "image_tag=$version-alpine$alpine_version"
-            echo "source_base=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
+            echo "source_url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/ixoss-source.tar.gz"
           } >> "$GITHUB_OUTPUT"
 
   ci:
@@ -74,7 +74,7 @@ jobs:
       VERSION: ${{ needs.prepare.outputs.version }}
       PLATFORM: linux/${{ matrix.arch }}
       SOURCE_NAME: ixoss-source-${{ matrix.arch }}.tar.gz
-      SOURCE_URL: ${{ needs.prepare.outputs.source_base }}/ixoss-source-${{ matrix.arch }}.tar.gz
+      SOURCE_URL: ${{ needs.prepare.outputs.source_url }}
 
     steps:
       - uses: actions/checkout@v7
@@ -170,17 +170,23 @@ jobs:
           pattern: release-*
           merge-multiple: true
 
-      - name: Check the release inputs
+      - name: Check the digests and prepare the shared source archive
         working-directory: dist
         run: |
           for arch in amd64 arm64; do
             digest="$(cat "$arch.digest")"
             [[ "$digest" =~ ^sha256:[[:xdigit:]]{64}$ ]]
             sha256sum --check "ixoss-source-$arch.tar.gz.sha256"
+            mkdir -p "$RUNNER_TEMP/source-$arch"
+            tar -xzf "ixoss-source-$arch.tar.gz" -C "$RUNNER_TEMP/source-$arch"
           done
           test "$(cat amd64.digest)" != "$(cat arm64.digest)"
+          # Archive timestamps and entry order can differ between runners.
+          git diff --no-index --stat -- "$RUNNER_TEMP/source-amd64" "$RUNNER_TEMP/source-arm64"
+          cp ixoss-source-amd64.tar.gz ixoss-source.tar.gz
+          sha256sum ixoss-source.tar.gz > ixoss-source.tar.gz.sha256
 
-      - name: Publish the GitHub release with both source archives
+      - name: Publish the GitHub release with the shared source archive
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -192,15 +198,14 @@ jobs:
 
           ## Corresponding source
 
-          Each image points to its architecture's source archive
-          (\`ixoss-source-amd64.tar.gz\` or \`ixoss-source-arm64.tar.gz\`).
-          Both archives include vendored Go modules and native library sources
+          Both architectures use \`ixoss-source.tar.gz\` for their corresponding source.
+          The archive includes vendored Go modules and native library sources
           (AGPL-3.0). See [README]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/README.md)
           for usage and [DIFF]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/DIFF.md)
           for the differences from Alibaba Cloud OSS.
           NOTES
 
-          sources=(dist/ixoss-source-*.tar.gz dist/ixoss-source-*.tar.gz.sha256)
+          sources=(dist/ixoss-source.tar.gz dist/ixoss-source.tar.gz.sha256)
           if ! release="$(gh release view "$GITHUB_REF_NAME" --json isDraft,assets)"; then
             gh release create "$GITHUB_REF_NAME" "${sources[@]}" \
               --verify-tag --title "iXoSS $VERSION" --notes-file notes.md
@@ -225,13 +230,6 @@ jobs:
           fi
           if jq -e '.isDraft' <<< "$release" >/dev/null; then
             gh release edit "$GITHUB_REF_NAME" --draft=false --notes-file notes.md
-          elif grep -Fxq 'ixoss-source.tar.gz' <<< "$assets"; then
-            cat >> notes.md <<LEGACY
-
-          The earlier single-platform image (\`$IMAGE:$VERSION\`) uses the retained
-          \`ixoss-source.tar.gz\` archive and its checksum.
-          LEGACY
-            gh release edit "$GITHUB_REF_NAME" --notes-file notes.md
           fi
 
       - uses: docker/setup-buildx-action@v4

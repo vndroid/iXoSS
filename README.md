@@ -1268,10 +1268,11 @@ upstream NOTICE and additional Go/module/font license files are retained under
 Pushing a `vX.Y.Z` tag that matches `cmd/ixoss/version.go` runs the
 [release workflow](.github/workflows/release.yml): after the CI and govulncheck
 jobs pass, native runners build the `RELEASE` image for `linux/amd64` and
-`linux/arm64`. Each runner pushes and checks its image by digest. The GitHub
-release then publishes `ixoss-source-amd64.tar.gz`, `ixoss-source-arm64.tar.gz`
-and their checksums. Each image's `IXOSS_SOURCE_URL` points to its matching
-archive. The workflow then publishes one image index for both platforms under
+`linux/arm64`. Each runner pushes and checks its image by digest. The workflow
+checks that the source files from both builds match, then publishes one
+`ixoss-source.tar.gz` archive and its checksum on the GitHub release. Both
+images use the same `IXOSS_SOURCE_URL`. The workflow then publishes one image
+index for both platforms under
 `ghcr.io/vndroid/ixoss:<app-version>-alpine<alpine-version>` (for example,
 `ghcr.io/vndroid/ixoss:0.1.0-alpine3.23`) and `:latest`. The rest of this section
 is for images you build and distribute yourself.
