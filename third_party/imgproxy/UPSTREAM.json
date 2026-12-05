@@ -59,21 +59,21 @@
   "files": [
     {
       "path": "internal/auximageprovider/provider.go",
-      "local_sha256": "3d0f7ca8ad38b1dd870abeedf3adeed14a4e738ebf007d75965d56211a841952",
+      "local_sha256": "b765652005795f9e3aa73aeb364649514de7bf067b1cccb73ea085464059db03",
       "upstream_path": "auximageprovider/provider.go",
       "upstream_sha256": "f4b7d7c206826eed6db604e007f048f8d2c37a708dda524b7a79424f10774397",
       "comparison": "modified"
     },
     {
       "path": "internal/auximageprovider/static_config.go",
-      "local_sha256": "379f5305685a9ead8698461852f8d8db6202e15ce702726e8d6ae12ae07fffdd",
+      "local_sha256": "82150eedf7e26d839fd14c2b93aba531031cada927e217b80dfe2b280ec576d1",
       "upstream_path": "auximageprovider/static_config.go",
       "upstream_sha256": "61c56cf196c60910a3a0a2b81302201cfc69d9bc8ae8fa6426983d3b3a54d8e9",
       "comparison": "modified"
     },
     {
       "path": "internal/auximageprovider/static_provider.go",
-      "local_sha256": "df342fc45f9098dcd5784668d14da677b195453eb0663c3ce812465682cacc33",
+      "local_sha256": "42e43e7b62ea6db3658ecd16c54dee2f22e3528755a519f0786c42351ca40d53",
       "upstream_path": "auximageprovider/static_provider.go",
       "upstream_sha256": "ae9e65c8e8851f859970373cd80daff50762819791e28c03a3e0ed8daec6cdcb",
       "comparison": "modified"
@@ -248,7 +248,7 @@
     },
     {
       "path": "internal/options/keys/keys.go",
-      "local_sha256": "962f876faad4802bb94394b33d93137e5f7843c5f99f0536f6464e431fa6cc00",
+      "local_sha256": "12dab649a6ac08be065573c19964ddecea765832ff5ef1de98dcba6c93c42a26",
       "upstream_path": "options/keys/keys.go",
       "upstream_sha256": "7aa6b9e8c751a8514c2de6d862f7aba9105a41af0056d453878c3495608e847e",
       "comparison": "modified"
@@ -469,14 +469,14 @@
     },
     {
       "path": "internal/security/checker.go",
-      "local_sha256": "c8b970203b8702b0ed1155aef51b398d4ebc563af7ef15537761a9ba7ab8484e",
+      "local_sha256": "0c577f7ff5ad1ae16b5cff3278d6b451cf95ee197041a4893d474140f5f41c02",
       "upstream_path": "security/checker.go",
       "upstream_sha256": "f69551fc363d62bf31481f1906219472cfe15223bf7e7642fe12101a82f8dd94",
       "comparison": "modified"
     },
     {
       "path": "internal/security/config.go",
-      "local_sha256": "410852430f0e600f3cc13bbeb1f65c49c865edf8b1876621b925ac2346aaa25d",
+      "local_sha256": "2feddec76ba1932f890188f76247b436a88ae52d163ea3de9ee63955269de893",
       "upstream_path": "security/config.go",
       "upstream_sha256": "f3e874fe68fede4bbe825a137ef8de8c05622f8bb89919abdb925166560fbf8f",
       "comparison": "modified"
@@ -727,5 +727,5 @@
       "sha256": "b6c3b704f1b320add27ab41da2a954805a8cf4ff1509c5fd5b7397ef7595e951"
     }
   ],
-  "port_diff_sha256": "fa98ffbac9c01afbf9f7c1be758da0fe188ddcf720316df69358e7492057666d"
+  "port_diff_sha256": "f53bce53a4dd0123b5cbb1cffc7a9aaffec39bcb1dedcdd52af09f6193f723c7"
 }

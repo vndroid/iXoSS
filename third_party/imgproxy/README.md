@@ -64,7 +64,7 @@ The 35 modified files fall into these groups; the per-file list is in the lock:
 | processing (9 files), options/keys | OSS-specific operations/options, arbitrary rotation, brightness/contrast, rounded shapes, output format/animation handling, removal of SVG processing, local timeout API and error handling |
 | vips (13 files) | Additional C operations, runtime encoder/load-option probes, per-request save overrides, decoupling from upstream imagedata/options, configuration/error adaptation, libvips saver compatibility, ICO buffer cleanup, the RLE8 padding bound and the v4.0.21 and v4.0.22 BMP/ICO loader fixes |
 | security (4 files) | IXOSS configuration and limit validation, original-header checks, signing helper and adapted errors |
-| auximageprovider (3 files) | Close interface, local-only watermark source and IXOSS configuration |
+| auximageprovider (3 files) | Close interface, startup-loaded fixed watermarks with bounded HTTP(S) reads, and removal of inactive fallback configuration |
 | env (3 files), imagetype/type | Removal of cloud-config support, IXOSS prefix handling, master logging/type changes and the v4.0.24 wildcard fix |
 | imagemeta/iptc | The v4.0.25 dataset length check |
 

@@ -16,6 +16,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/vndroid/iXoSS/internal/auximageprovider"
 	"github.com/vndroid/iXoSS/internal/imagedata"
 	"github.com/vndroid/iXoSS/internal/imageinfo"
 	"github.com/vndroid/iXoSS/internal/imagetype"
@@ -29,10 +30,8 @@ import (
 
 // watermarkProvider supplies the watermark image the pipeline composites.
 //
-// imgproxy's provider is configured once at startup and returns the same image
-// for every request. OSS names the watermark per request — an object key, a line
-// of text, or both side by side — so this one reads what the parser left in the
-// options bag and builds the image.
+// A fixed watermark is loaded once at startup. An explicit OSS watermark
+// uses the object key or text supplied by the request instead.
 //
 // An object key is fetched from the same source the request itself is served
 // from: the same traversal and symlink checks apply to watermarks.
@@ -79,6 +78,7 @@ type watermarkProvider struct {
 	mu        sync.Mutex
 	loaded    map[string]*cachedWatermark
 	usedBytes int64
+	fixed     imagedata.ImageData // guarded by mu, with the same budget as loaded
 
 	// flight coalesces concurrent first-time builds of the same watermark.
 	flight singleflight.Group
@@ -131,6 +131,30 @@ func newWatermarkProvider(src source.Source, cfg Config) *watermarkProvider {
 	}
 }
 
+func (p *watermarkProvider) loadFixed(c auximageprovider.StaticConfig) (string, error) {
+	b, err := auximageprovider.ReadStaticWatermark(c, p.maxBytes)
+	if err != nil || len(b) == 0 {
+		return "", err
+	}
+	if err := p.checkResolution(b); err != nil {
+		return "", err
+	}
+	d, err := imagedata.NewFromBytes(b)
+	if err != nil {
+		return "", err
+	}
+	defer d.Close()
+	// Verify the loader accepts the configured file before starting to serve.
+	img := new(vips.Image)
+	defer img.Clear()
+	if err := img.Load(d, 1, 0, 1); err != nil {
+		return "", err
+	}
+	p.fixed = d.Ref()
+	p.usedBytes += int64(len(b))
+	return fmt.Sprintf("%x", sha256.Sum256(b)), nil
+}
+
 // watermarkSpec is the request's watermark, read out of the options bag.
 type watermarkSpec struct {
 	path string
@@ -181,8 +205,12 @@ func (s watermarkSpec) cacheKey() string {
 func (p *watermarkProvider) Get(ctx context.Context, o *options.Options) (imagedata.ImageData, http.Header, error) {
 	spec := readWatermarkSpec(o)
 	if spec.path == "" && spec.text == "" {
-		// No watermark requested. The pipeline treats a nil image as "skip".
-		return nil, nil, nil
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		if p.fixed == nil {
+			return nil, nil, nil
+		}
+		return p.fixed.Ref(), nil, nil
 	}
 
 	key := spec.cacheKey()
@@ -268,6 +296,10 @@ func (p *watermarkProvider) store(key string, d imagedata.ImageData) {
 	}
 
 	p.evictLocked(size)
+	if size > p.cacheBytes-p.usedBytes {
+		d.Close()
+		return
+	}
 
 	entry := &cachedWatermark{data: d, size: size, used: now}
 	p.loaded[key] = entry
@@ -697,6 +729,12 @@ func (p *watermarkProvider) Close() error {
 	defer p.mu.Unlock()
 	for k := range p.loaded {
 		p.removeLocked(k)
+	}
+	if p.fixed != nil {
+		err := p.fixed.Close()
+		p.fixed = nil
+		p.usedBytes = 0
+		return err
 	}
 	return nil
 }

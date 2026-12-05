@@ -86,6 +86,9 @@ func run() error {
 	if root == "" {
 		return errors.New("IXOSS_ROOT is required: the directory images are served from")
 	}
+	if _, set := os.LookupEnv("IXOSS_MAX_SRC_FILE_SIZE"); set {
+		slog.Warn("IXOSS_MAX_SRC_FILE_SIZE is deprecated and ignored; use IXOSS_MAX_SOURCE_BYTES")
+	}
 
 	vc := vips.NewDefaultConfig()
 	if _, err := vips.LoadConfigFromEnv(&vc); err != nil {
@@ -117,6 +120,9 @@ func run() error {
 		return err
 	}
 	hc := httpserver.NewDefaultConfig()
+	if _, err := auximageprovider.LoadWatermarkStaticConfigFromEnv(&hc.FixedWatermark); err != nil {
+		return err
+	}
 	hc.AllowOriginalPassthrough = !pc.StripMetadata && !pc.StripColorProfile
 	variant, err := cacheVariant(pc, vc)
 	if err != nil {

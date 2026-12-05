@@ -410,6 +410,9 @@ Docker 镜像使用 libvips 8.19.0 和支持 APNG 的 libpng，转换为 WebP �
 | `IXOSS_CONCURRENCY` | `GOMAXPROCS` | 同时编码数，也是同时读入内存的完整源文件数 |
 | `IXOSS_MAX_QUEUE` | `256` | 等待名额的请求数上限；`0` 表示不限 |
 | `IXOSS_MAX_SOURCE_BYTES` | `104857600` | 拒绝更大的源文件 |
+| `IXOSS_WATERMARK_DATA` | *（未设置）* | Base64 编码的固定水印图片 |
+| `IXOSS_WATERMARK_PATH` | *（未设置）* | 启动时加载的本地固定水印文件 |
+| `IXOSS_WATERMARK_URL` | *（未设置）* | 启动时只获取一次的 HTTP(S) URL |
 | `IXOSS_PROCESS_TIMEOUT_MS` | `20000` | 每请求截止时间，包含排队和处理 |
 | `IXOSS_CACHE_CONTROL` | `public, max-age=300` | 成功响应的缓存策略 |
 | `IXOSS_CORS_ORIGINS` | *（未设置，关闭 CORS）* | 逗号分隔的 HTTP(S) 来源，或用 `*` 允许公开读取 |
@@ -477,6 +480,14 @@ libvips 内存指标和 `ixoss_build_info`。探针请求不计数。
 
 ### 水印限制
 
+设置 `IXOSS_WATERMARK_DATA`、`IXOSS_WATERMARK_PATH` 或 `IXOSS_WATERMARK_URL`
+中的一项，可为处理后的图片添加固定水印。水印按比例缩放至输出宽高各 25% 的范围内，
+放在右下角。请求显式指定水印时优先使用该水印，原图下载和元数据查询不受影响。
+
+固定水印在启动时加载，使用相同的文件大小、像素和缓存内存限制。URL 的超时为 10 秒，
+不跟随重定向。重启后才会重新加载。更换水印会更新受影响输出的服务端缓存键。如需在
+CDN 缓存到期前看到变化，请另行清除相应的 CDN 缓存。
+
 水印是合成到图像上的装饰，它有自己的预算而不是源图像的预算。
 三个限制，因为它们阻止三种不同的问题：
 
@@ -509,8 +520,9 @@ libvips 内存指标和 `ixoss_build_info`。探针请求不计数。
 对同一水印的并发首次请求会合并为一次获取，
 因此冷缓存和流量突发只花费一次下载而不是每次请求一次。
 
-imgproxy 文档中作为 `IMGPROXY_*` 的每个 `IXOSS_*` 变量，
-用于处理和安全层的，同样适用；只有前缀变了。
+使用 `IXOSS_MAX_SOURCE_BYTES` 限制处理时的源文件大小。旧变量
+`IXOSS_MAX_SRC_FILE_SIZE` 已弃用，设置后会提示并忽略。源文件不可用时，
+iXoSS 保留原有错误响应；需要占位图时可由客户端或 CDN 提供。
 
 ### 请求签名
 

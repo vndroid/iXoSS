@@ -1,80 +1,179 @@
 --- upstream/auximageprovider/provider.go
 +++ internal/auximageprovider/provider.go
+@@ -15 +15 @@
+-// on options. It is used to retrieve WatermarkImage and FallbackImage.
++// on options. The processing pipeline uses it to retrieve watermarks.
 @@ -17,0 +18,3 @@
 +
 +	// Close releases the image data held by the provider.
 +	Close() error
 --- upstream/auximageprovider/static_config.go
 +++ internal/auximageprovider/static_config.go
-@@ -9,3 +9,3 @@
+@@ -3,0 +4 @@
++	"errors"
+@@ -9,7 +10,3 @@
 -	IMGPROXY_WATERMARK_DATA = env.String("IMGPROXY_WATERMARK_DATA")
 -	IMGPROXY_WATERMARK_PATH = env.ExistingFilePath("IMGPROXY_WATERMARK_PATH")
 -	IMGPROXY_WATERMARK_URL  = env.String("IMGPROXY_WATERMARK_URL")
-+	IXOSS_WATERMARK_DATA = env.String("IXOSS_WATERMARK_DATA")
-+	IXOSS_WATERMARK_PATH = env.ExistingFilePath("IXOSS_WATERMARK_PATH")
-+	IXOSS_WATERMARK_URL  = env.String("IXOSS_WATERMARK_URL")
-@@ -13,3 +13,3 @@
+-
 -	IMGPROXY_FALLBACK_IMAGE_DATA = env.String("IMGPROXY_FALLBACK_IMAGE_DATA")
 -	IMGPROXY_FALLBACK_IMAGE_PATH = env.ExistingFilePath("IMGPROXY_FALLBACK_IMAGE_PATH")
 -	IMGPROXY_FALLBACK_IMAGE_URL  = env.String("IMGPROXY_FALLBACK_IMAGE_URL")
-+	IXOSS_FALLBACK_IMAGE_DATA = env.String("IXOSS_FALLBACK_IMAGE_DATA")
-+	IXOSS_FALLBACK_IMAGE_PATH = env.ExistingFilePath("IXOSS_FALLBACK_IMAGE_PATH")
-+	IXOSS_FALLBACK_IMAGE_URL  = env.String("IXOSS_FALLBACK_IMAGE_URL")
-@@ -38,3 +38,3 @@
++	IXOSS_WATERMARK_DATA = env.String("IXOSS_WATERMARK_DATA")
++	IXOSS_WATERMARK_PATH = env.ExistingFilePath("IXOSS_WATERMARK_PATH")
++	IXOSS_WATERMARK_URL  = env.String("IXOSS_WATERMARK_URL")
+@@ -38,5 +35,5 @@
 -	IMGPROXY_WATERMARK_DATA.Parse(&c.Base64Data)
 -	IMGPROXY_WATERMARK_PATH.Parse(&c.Path)
 -	IMGPROXY_WATERMARK_URL.Parse(&c.URL)
-+	IXOSS_WATERMARK_DATA.Parse(&c.Base64Data)
-+	IXOSS_WATERMARK_PATH.Parse(&c.Path)
-+	IXOSS_WATERMARK_URL.Parse(&c.URL)
-@@ -49,3 +49,3 @@
+-
+-	return c, nil
++	return c, errors.Join(
++		IXOSS_WATERMARK_DATA.Parse(&c.Base64Data),
++		IXOSS_WATERMARK_PATH.Parse(&c.Path),
++		IXOSS_WATERMARK_URL.Parse(&c.URL),
++	)
+@@ -44,11 +40,0 @@
+-
+-// LoadFallbackStaticConfigFromEnv loads the fallback configuration from the environment
+-func LoadFallbackStaticConfigFromEnv(c *StaticConfig) (*StaticConfig, error) {
+-	c = ensure.Ensure(c, NewDefaultStaticConfig)
+-
 -	IMGPROXY_FALLBACK_IMAGE_DATA.Parse(&c.Base64Data)
 -	IMGPROXY_FALLBACK_IMAGE_PATH.Parse(&c.Path)
 -	IMGPROXY_FALLBACK_IMAGE_URL.Parse(&c.URL)
-+	IXOSS_FALLBACK_IMAGE_DATA.Parse(&c.Base64Data)
-+	IXOSS_FALLBACK_IMAGE_PATH.Parse(&c.Path)
-+	IXOSS_FALLBACK_IMAGE_URL.Parse(&c.URL)
+-
+-	return c, nil
+-}
 --- upstream/auximageprovider/static_provider.go
 +++ internal/auximageprovider/static_provider.go
-@@ -4,0 +5 @@
+@@ -4 +4,5 @@
+-	"context"
++	"encoding/base64"
 +	"errors"
-@@ -20,2 +21,3 @@
++	"fmt"
++	"io"
++	"math"
+@@ -6,3 +10,4 @@
+-
+-	"github.com/imgproxy/imgproxy/v4/imagedata"
+-	"github.com/imgproxy/imgproxy/v4/options"
++	"net/url"
++	"os"
++	"strings"
++	"time"
+@@ -11,36 +16,9 @@
+-// staticProvider is a simple implementation of ImageProvider, which returns
+-// a static saved image data and headers.
+-type staticProvider struct {
+-	data    imagedata.ImageData
+-	headers http.Header
+-}
+-
+-// Get returns the static image data and headers stored in the provider.
+-func (s *staticProvider) Get(_ context.Context, _ *options.Options) (imagedata.ImageData, http.Header, error) {
 -	// We return a nopCloser to prevent the caller from closing the shared image data.
 -	return imagedata.NopCloser(s.data), s.headers.Clone(), nil
-+	// Ref() increments the ref count so the caller can Close() independently
-+	// without releasing the shared underlying data.
-+	return s.data.Ref(), s.headers.Clone(), nil
-@@ -24 +26,11 @@
+-}
+-
 -// NewStaticProvider creates a new ImageProvider from either a base64 string, file path, or URL
-+// Close releases the static image data held by the provider.
-+func (s *staticProvider) Close() error {
-+	return s.data.Close()
-+}
-+
-+// NewStaticProvider creates a Provider from either a base64 blob or a file path.
-+//
-+// imgproxy also accepts a URL here and downloads the watermark over HTTP, which
-+// is what drags its imagedata.Factory — and behind it the whole fetcher and
-+// storage tree, with the AWS, Azure, GCS and Swift SDKs — into the graph.
-+// iXoSS serves images off local disk, so a watermark comes from local disk too.
-@@ -26 +38 @@
+-func NewStaticProvider(
 -	ctx context.Context,
-+	_ context.Context,
-@@ -28,2 +40 @@
+-	c *StaticConfig,
 -	desc string,
 -	idf *imagedata.Factory,
-+	_ string,
-@@ -39 +50 @@
+-) (Provider, error) {
+-	var (
+-		data    imagedata.ImageData
+-		headers = make(http.Header)
+-		err     error
+-	)
+-
+-	switch {
+-	case len(c.Base64Data) > 0:
 -		data, err = idf.NewFromBase64(c.Base64Data)
-+		data, err = imagedata.NewFromBase64(c.Base64Data)
-@@ -41 +52 @@
+-	case len(c.Path) > 0:
 -		data, err = idf.NewFromPath(c.Path)
-+		data, err = imagedata.NewFromFile(c.Path)
-@@ -43,3 +54 @@
+-	case len(c.URL) > 0:
 -		data, headers, err = idf.DownloadSync(
 -			ctx, c.URL, desc, imagedata.DownloadOptions{},
 -		)
-+		return nil, errors.New("auximageprovider: loading an auxiliary image from a URL is not supported; use a local path")
+-	default:
++// ReadStaticWatermark loads a single operator-configured watermark at startup.
++func ReadStaticWatermark(c StaticConfig, maxBytes int64) ([]byte, error) {
++	configured := 0
++	for _, value := range []string{c.Base64Data, c.Path, c.URL} {
++		if value != "" {
++			configured++
++		}
++	}
++	if configured == 0 {
+@@ -48,0 +27,3 @@
++	if configured > 1 {
++		return nil, errors.New("set only one of IXOSS_WATERMARK_DATA, IXOSS_WATERMARK_PATH and IXOSS_WATERMARK_URL")
++	}
+@@ -49,0 +31 @@
++	r, err := openStaticWatermark(c)
+@@ -52,0 +35 @@
++	defer r.Close()
+@@ -54,4 +37,11 @@
+-	return &staticProvider{
+-		data:    data,
+-		headers: headers,
+-	}, nil
++	b, err := io.ReadAll(io.LimitReader(r, min(maxBytes, math.MaxInt64-1)+1))
++	if err != nil {
++		return nil, fmt.Errorf("read fixed watermark: %w", err)
++	}
++	if int64(len(b)) > maxBytes {
++		return nil, fmt.Errorf("fixed watermark exceeds %d bytes", maxBytes)
++	}
++	if len(b) == 0 {
++		return nil, errors.New("fixed watermark is empty")
++	}
++	return b, nil
+@@ -58,0 +49,41 @@
++
++func openStaticWatermark(c StaticConfig) (io.ReadCloser, error) {
++	switch {
++	case c.Base64Data != "":
++		return io.NopCloser(base64.NewDecoder(base64.StdEncoding, strings.NewReader(c.Base64Data))), nil
++	case c.Path != "":
++		info, err := os.Stat(c.Path)
++		if err != nil {
++			return nil, err
++		}
++		if !info.Mode().IsRegular() {
++			return nil, errors.New("IXOSS_WATERMARK_PATH must name a regular file")
++		}
++		return os.Open(c.Path)
++	default:
++		u, err := url.Parse(c.URL)
++		if err != nil || (u.Scheme != "http" && u.Scheme != "https") ||
++			u.Hostname() == "" || u.User != nil || u.Fragment != "" {
++			return nil, errors.New("IXOSS_WATERMARK_URL must be an absolute HTTP(S) URL without credentials or a fragment")
++		}
++		client := http.Client{
++			Timeout: 10 * time.Second,
++			CheckRedirect: func(*http.Request, []*http.Request) error {
++				return http.ErrUseLastResponse
++			},
++		}
++		resp, err := client.Get(u.String())
++		if err != nil {
++			var requestErr *url.Error
++			if errors.As(err, &requestErr) {
++				err = requestErr.Err
++			}
++			return nil, fmt.Errorf("fetch fixed watermark: %w", err)
++		}
++		if resp.StatusCode != http.StatusOK {
++			resp.Body.Close()
++			return nil, fmt.Errorf("fixed watermark URL returned HTTP %d", resp.StatusCode)
++		}
++		return resp.Body, nil
++	}
++}
 --- upstream/env/desc.go
 +++ internal/env/desc.go
 @@ -37,0 +38,9 @@
@@ -188,6 +287,8 @@
 +	// pipeline. CircleRadius additionally squares the image first.
 +	CircleRadius         = "circle.radius"
 +	RoundedCornersRadius = "rounded_corners.radius"
+@@ -101 +122,0 @@
+-	MaxSrcFileSize              = "max_src_file_size"
 --- /dev/null
 +++ internal/processing/adjust.go
 @@ -0,0 +1,32 @@
@@ -804,7 +905,13 @@
 +		imgdata, err := img.Save(format, quality, ov)
 --- upstream/security/checker.go
 +++ internal/security/checker.go
-@@ -51,0 +52,24 @@
+@@ -29,5 +28,0 @@
+-// MaxSrcFileSize returns the maximum allowed source file size
+-func (s *Checker) MaxSrcFileSize(o *options.Options) int {
+-	return o.GetInt(keys.MaxSrcFileSize, s.config.MaxSrcFileSize)
+-}
+-
+@@ -51,0 +47,24 @@
 +// CheckAnimationFrames refuses a source with more frames than the cap allows.
 +//
 +// Separate from CheckDimensions for two reasons. It has to run *before* the
@@ -829,13 +936,13 @@
 +	return nil
 +}
 +
-@@ -59 +83 @@
+@@ -59 +78 @@
 -		if width*height > maxFrameRes {
 +		if exceedsPixelLimit(width, height, 1, maxFrameRes) {
-@@ -65 +89 @@
+@@ -65 +84 @@
 -	if width*height*frames > s.MaxSrcResolution(o) {
 +	if exceedsPixelLimit(width, height, frames, s.MaxSrcResolution(o)) {
-@@ -70,0 +95,12 @@
+@@ -70,0 +90,12 @@
 +
 +// Compare by division before multiplication: dimensions and frame counts come
 +// from untrusted headers, and a wrapped product could pass the pixel budget.
@@ -862,18 +969,17 @@
 +	IXOSS_SALT               = env.HexSlice("IXOSS_SALT")
 +	IXOSS_SIGNATURE_SIZE     = env.Int("IXOSS_SIGNATURE_SIZE")
 +	IXOSS_TRUSTED_SIGNATURES = env.StringSlice("IXOSS_TRUSTED_SIGNATURES")
-@@ -19,5 +17,5 @@
+@@ -19,5 +17,4 @@
 -	IMGPROXY_MAX_SRC_RESOLUTION             = env.MegaInt("IMGPROXY_MAX_SRC_RESOLUTION")
 -	IMGPROXY_MAX_SRC_FILE_SIZE              = env.Int("IMGPROXY_MAX_SRC_FILE_SIZE")
 -	IMGPROXY_MAX_ANIMATION_FRAMES           = env.Int("IMGPROXY_MAX_ANIMATION_FRAMES")
 -	IMGPROXY_MAX_ANIMATION_FRAME_RESOLUTION = env.MegaInt("IMGPROXY_MAX_ANIMATION_FRAME_RESOLUTION")
 -	IMGPROXY_MAX_RESULT_DIMENSION           = env.Int("IMGPROXY_MAX_RESULT_DIMENSION")
 +	IXOSS_MAX_SRC_RESOLUTION             = env.MegaInt("IXOSS_MAX_SRC_RESOLUTION")
-+	IXOSS_MAX_SRC_FILE_SIZE              = env.Int("IXOSS_MAX_SRC_FILE_SIZE")
 +	IXOSS_MAX_ANIMATION_FRAMES           = env.Int("IXOSS_MAX_ANIMATION_FRAMES")
 +	IXOSS_MAX_ANIMATION_FRAME_RESOLUTION = env.MegaInt("IXOSS_MAX_ANIMATION_FRAME_RESOLUTION")
 +	IXOSS_MAX_RESULT_DIMENSION           = env.Int("IXOSS_MAX_RESULT_DIMENSION")
-@@ -28,5 +26,4 @@
+@@ -28,5 +25,4 @@
 -	AllowedSources    []*regexp.Regexp // List of allowed source URL patterns (empty = allow all)
 -	Keys              [][]byte         // List of the HMAC keys
 -	Salts             [][]byte         // List of the HMAC salts
@@ -883,7 +989,10 @@
 +	Salts             [][]byte // List of the HMAC salts
 +	SignatureSize     int      // Size of the HMAC signature in bytes
 +	TrustedSignatures []string // List of trusted signature sources
-@@ -40,0 +38,41 @@
+@@ -35 +30,0 @@
+-	MaxSrcFileSize              int // Maximum allowed source image file size in bytes
+@@ -39,0 +35,41 @@
++
 +// DefaultMaxAnimationFrames is the frame cap, and the one place iXoSS departs
 +// from imgproxy's defaults on purpose.
 +//
@@ -924,51 +1033,50 @@
 +// Lower it if the deployment does not need OSS's ceiling; 50_000_000 was the
 +// previous default and is a comfortable fit for a small instance.
 +const DefaultMaxSrcResolution = 250_000_000
-+
-@@ -46 +84 @@
+@@ -46,3 +82,2 @@
 -		MaxSrcResolution:            50_000_000,
-+		MaxSrcResolution:            DefaultMaxSrcResolution,
-@@ -48 +86 @@
+-		MaxSrcFileSize:              0,
 -		MaxAnimationFrames:          1,
++		MaxSrcResolution:            DefaultMaxSrcResolution,
 +		MaxAnimationFrames:          DefaultMaxAnimationFrames,
-@@ -59,3 +97,2 @@
+@@ -59,3 +94,2 @@
 -		IMGPROXY_ALLOWED_SOURCES.Parse(&c.AllowedSources),
 -		IMGPROXY_SIGNATURE_SIZE.Parse(&c.SignatureSize),
 -		IMGPROXY_TRUSTED_SIGNATURES.Parse(&c.TrustedSignatures),
 +		IXOSS_SIGNATURE_SIZE.Parse(&c.SignatureSize),
 +		IXOSS_TRUSTED_SIGNATURES.Parse(&c.TrustedSignatures),
-@@ -63,5 +100,5 @@
+@@ -63,5 +97,4 @@
 -		IMGPROXY_MAX_SRC_RESOLUTION.Parse(&c.MaxSrcResolution),
 -		IMGPROXY_MAX_SRC_FILE_SIZE.Parse(&c.MaxSrcFileSize),
 -		IMGPROXY_MAX_ANIMATION_FRAMES.Parse(&c.MaxAnimationFrames),
 -		IMGPROXY_MAX_ANIMATION_FRAME_RESOLUTION.Parse(&c.MaxAnimationFrameResolution),
 -		IMGPROXY_MAX_RESULT_DIMENSION.Parse(&c.MaxResultDimension),
 +		IXOSS_MAX_SRC_RESOLUTION.Parse(&c.MaxSrcResolution),
-+		IXOSS_MAX_SRC_FILE_SIZE.Parse(&c.MaxSrcFileSize),
 +		IXOSS_MAX_ANIMATION_FRAMES.Parse(&c.MaxAnimationFrames),
 +		IXOSS_MAX_ANIMATION_FRAME_RESOLUTION.Parse(&c.MaxAnimationFrameResolution),
 +		IXOSS_MAX_RESULT_DIMENSION.Parse(&c.MaxResultDimension),
-@@ -69,2 +106,2 @@
+@@ -69,2 +102,2 @@
 -		IMGPROXY_KEY.Parse(&c.Keys),
 -		IMGPROXY_SALT.Parse(&c.Salts),
 +		IXOSS_KEY.Parse(&c.Keys),
 +		IXOSS_SALT.Parse(&c.Salts),
-@@ -79 +116 @@
+@@ -79,5 +112 @@
 -		return IMGPROXY_MAX_SRC_RESOLUTION.ErrorZeroOrNegative()
-+		return IXOSS_MAX_SRC_RESOLUTION.ErrorZeroOrNegative()
-@@ -83 +120 @@
+-	}
+-
+-	if c.MaxSrcFileSize < 0 {
 -		return IMGPROXY_MAX_SRC_FILE_SIZE.ErrorNegative()
-+		return IXOSS_MAX_SRC_FILE_SIZE.ErrorNegative()
-@@ -87 +124 @@
++		return IXOSS_MAX_SRC_RESOLUTION.ErrorZeroOrNegative()
+@@ -87 +116 @@
 -		return IMGPROXY_MAX_ANIMATION_FRAMES.ErrorZeroOrNegative()
 +		return IXOSS_MAX_ANIMATION_FRAMES.ErrorZeroOrNegative()
-@@ -98 +135 @@
+@@ -98 +127 @@
 -		IMGPROXY_KEY.Warn("No keys defined, signature checking is disabled")
 +		IXOSS_KEY.Warn("No keys defined, signature checking is disabled")
-@@ -102 +139 @@
+@@ -102 +131 @@
 -		IMGPROXY_SALT.Warn("No salts defined, signature checking is disabled")
 +		IXOSS_SALT.Warn("No salts defined, signature checking is disabled")
-@@ -106 +143 @@
+@@ -106 +135 @@
 -		return IMGPROXY_SIGNATURE_SIZE.Errorf("invalid size")
 +		return IXOSS_SIGNATURE_SIZE.Errorf("invalid size")
 --- upstream/security/errors.go

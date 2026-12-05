@@ -19,7 +19,6 @@ var (
 	IXOSS_TRUSTED_SIGNATURES = env.StringSlice("IXOSS_TRUSTED_SIGNATURES")
 
 	IXOSS_MAX_SRC_RESOLUTION             = env.MegaInt("IXOSS_MAX_SRC_RESOLUTION")
-	IXOSS_MAX_SRC_FILE_SIZE              = env.Int("IXOSS_MAX_SRC_FILE_SIZE")
 	IXOSS_MAX_ANIMATION_FRAMES           = env.Int("IXOSS_MAX_ANIMATION_FRAMES")
 	IXOSS_MAX_ANIMATION_FRAME_RESOLUTION = env.MegaInt("IXOSS_MAX_ANIMATION_FRAME_RESOLUTION")
 	IXOSS_MAX_RESULT_DIMENSION           = env.Int("IXOSS_MAX_RESULT_DIMENSION")
@@ -33,7 +32,6 @@ type Config struct {
 	TrustedSignatures []string // List of trusted signature sources
 
 	MaxSrcResolution            int // Maximum allowed source image resolution
-	MaxSrcFileSize              int // Maximum allowed source image file size in bytes
 	MaxAnimationFrames          int // Maximum allowed animation frames
 	MaxAnimationFrameResolution int // Maximum allowed resolution per animation frame
 	MaxResultDimension          int // Maximum allowed result image dimension (width or height)
@@ -86,7 +84,6 @@ func NewDefaultConfig() Config {
 		SignatureSize: 32,
 
 		MaxSrcResolution:            DefaultMaxSrcResolution,
-		MaxSrcFileSize:              0,
 		MaxAnimationFrames:          DefaultMaxAnimationFrames,
 		MaxAnimationFrameResolution: 0,
 		MaxResultDimension:          0,
@@ -102,7 +99,6 @@ func LoadConfigFromEnv(c *Config) (*Config, error) {
 		IXOSS_TRUSTED_SIGNATURES.Parse(&c.TrustedSignatures),
 
 		IXOSS_MAX_SRC_RESOLUTION.Parse(&c.MaxSrcResolution),
-		IXOSS_MAX_SRC_FILE_SIZE.Parse(&c.MaxSrcFileSize),
 		IXOSS_MAX_ANIMATION_FRAMES.Parse(&c.MaxAnimationFrames),
 		IXOSS_MAX_ANIMATION_FRAME_RESOLUTION.Parse(&c.MaxAnimationFrameResolution),
 		IXOSS_MAX_RESULT_DIMENSION.Parse(&c.MaxResultDimension),
@@ -118,10 +114,6 @@ func LoadConfigFromEnv(c *Config) (*Config, error) {
 func (c *Config) Validate() error {
 	if c.MaxSrcResolution <= 0 {
 		return IXOSS_MAX_SRC_RESOLUTION.ErrorZeroOrNegative()
-	}
-
-	if c.MaxSrcFileSize < 0 {
-		return IXOSS_MAX_SRC_FILE_SIZE.ErrorNegative()
 	}
 
 	if c.MaxAnimationFrames <= 0 {

@@ -16,7 +16,7 @@ import (
 )
 
 // Provider is an interface that provides image data and headers based
-// on options. It is used to retrieve WatermarkImage and FallbackImage.
+// on options. The processing pipeline uses it to retrieve watermarks.
 type Provider interface {
 	Get(ctx context.Context, opts *options.Options) (imagedata.ImageData, http.Header, error)
 

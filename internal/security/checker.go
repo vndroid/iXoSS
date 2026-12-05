@@ -30,11 +30,6 @@ func (s *Checker) MaxSrcResolution(o *options.Options) int {
 	return o.GetInt(keys.MaxSrcResolution, s.config.MaxSrcResolution)
 }
 
-// MaxSrcFileSize returns the maximum allowed source file size
-func (s *Checker) MaxSrcFileSize(o *options.Options) int {
-	return o.GetInt(keys.MaxSrcFileSize, s.config.MaxSrcFileSize)
-}
-
 // MaxAnimationFrames returns the maximum allowed animation frames
 func (s *Checker) MaxAnimationFrames(o *options.Options) int {
 	return o.GetInt(keys.MaxAnimationFrames, s.config.MaxAnimationFrames)

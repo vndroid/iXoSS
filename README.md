@@ -483,6 +483,9 @@ unchanged:
 | `IXOSS_CONCURRENCY` | `GOMAXPROCS` | simultaneous encodes, and whole sources held in memory |
 | `IXOSS_MAX_QUEUE` | `256` | requests waiting for one of those slots; `0` removes the bound |
 | `IXOSS_MAX_SOURCE_BYTES` | `104857600` | reject larger sources |
+| `IXOSS_WATERMARK_DATA` | *(unset)* | base64-encoded fixed watermark image |
+| `IXOSS_WATERMARK_PATH` | *(unset)* | local fixed watermark file at startup |
+| `IXOSS_WATERMARK_URL` | *(unset)* | HTTP(S) URL fetched once at startup |
 | `IXOSS_PROCESS_TIMEOUT_MS` | `20000` | per-request deadline, covering the wait for a slot and the processing |
 | `IXOSS_CACHE_CONTROL` | `public, max-age=300` | successful response cache policy |
 | `IXOSS_CORS_ORIGINS` | *(unset — CORS off)* | comma-separated HTTP(S) origins, or `*` for public reads |
@@ -561,6 +564,18 @@ configured without either.
 
 ### Watermark limits
 
+Set one of `IXOSS_WATERMARK_DATA`, `IXOSS_WATERMARK_PATH` or
+`IXOSS_WATERMARK_URL` to apply a fixed image watermark to transformed output.
+The default watermark fits within 25% of the output width and height and sits
+in the bottom-right corner. A request's explicit watermark takes precedence.
+Original downloads and metadata requests are unaffected.
+
+The fixed watermark is loaded at startup under the same size, pixel and
+memory limits as request watermarks. The URL has a 10-second timeout and does
+not follow redirects. Restart to reload it. A new watermark changes the server
+cache key for affected transforms. Invalidate existing CDN copies separately
+if the change needs to appear before their cache lifetime ends.
+
 A watermark is a decoration composited onto an image, and it gets its own
 budgets rather than the source image's. Three of them, because they stop three
 different things:
@@ -599,8 +614,10 @@ Concurrent first-time requests for the same watermark are collapsed into one
 fetch, so a cold cache and a burst of traffic cost one download rather than one
 per request.
 
-Every `IXOSS_*` variable imgproxy documents as `IMGPROXY_*` for the processing
-and security layers also applies; the prefix is the only change.
+Use `IXOSS_MAX_SOURCE_BYTES` to limit source bytes used for processing.
+`IXOSS_MAX_SRC_FILE_SIZE` is deprecated and ignored. iXoSS returns the
+original error when a source is unavailable. Use your client or CDN to serve
+a placeholder when needed.
 
 ### Request signing
 

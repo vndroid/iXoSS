@@ -124,7 +124,6 @@ const (
 	ReturnAttachment = "return_attachment"
 
 	MaxSrcResolution            = "max_src_resolution"
-	MaxSrcFileSize              = "max_src_file_size"
 	MaxAnimationFrames          = "max_animation_frames"
 	MaxAnimationFrameResolution = "max_animation_frame_resolution"
 	MaxResultDimension          = "max_result_dimension"

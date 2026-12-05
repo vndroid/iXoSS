@@ -5,67 +5,89 @@
 package auximageprovider
 
 import (
-	"context"
+	"encoding/base64"
 	"errors"
+	"fmt"
+	"io"
+	"math"
 	"net/http"
-
-	"github.com/vndroid/iXoSS/internal/imagedata"
-	"github.com/vndroid/iXoSS/internal/options"
+	"net/url"
+	"os"
+	"strings"
+	"time"
 )
 
-// staticProvider is a simple implementation of ImageProvider, which returns
-// a static saved image data and headers.
-type staticProvider struct {
-	data    imagedata.ImageData
-	headers http.Header
-}
-
-// Get returns the static image data and headers stored in the provider.
-func (s *staticProvider) Get(_ context.Context, _ *options.Options) (imagedata.ImageData, http.Header, error) {
-	// Ref() increments the ref count so the caller can Close() independently
-	// without releasing the shared underlying data.
-	return s.data.Ref(), s.headers.Clone(), nil
-}
-
-// Close releases the static image data held by the provider.
-func (s *staticProvider) Close() error {
-	return s.data.Close()
-}
-
-// NewStaticProvider creates a Provider from either a base64 blob or a file path.
-//
-// imgproxy also accepts a URL here and downloads the watermark over HTTP, which
-// is what drags its imagedata.Factory — and behind it the whole fetcher and
-// storage tree, with the AWS, Azure, GCS and Swift SDKs — into the graph.
-// iXoSS serves images off local disk, so a watermark comes from local disk too.
-func NewStaticProvider(
-	_ context.Context,
-	c *StaticConfig,
-	_ string,
-) (Provider, error) {
-	var (
-		data    imagedata.ImageData
-		headers = make(http.Header)
-		err     error
-	)
-
-	switch {
-	case len(c.Base64Data) > 0:
-		data, err = imagedata.NewFromBase64(c.Base64Data)
-	case len(c.Path) > 0:
-		data, err = imagedata.NewFromFile(c.Path)
-	case len(c.URL) > 0:
-		return nil, errors.New("auximageprovider: loading an auxiliary image from a URL is not supported; use a local path")
-	default:
+// ReadStaticWatermark loads a single operator-configured watermark at startup.
+func ReadStaticWatermark(c StaticConfig, maxBytes int64) ([]byte, error) {
+	configured := 0
+	for _, value := range []string{c.Base64Data, c.Path, c.URL} {
+		if value != "" {
+			configured++
+		}
+	}
+	if configured == 0 {
 		return nil, nil
 	}
+	if configured > 1 {
+		return nil, errors.New("set only one of IXOSS_WATERMARK_DATA, IXOSS_WATERMARK_PATH and IXOSS_WATERMARK_URL")
+	}
 
+	r, err := openStaticWatermark(c)
 	if err != nil {
 		return nil, err
 	}
+	defer r.Close()
 
-	return &staticProvider{
-		data:    data,
-		headers: headers,
-	}, nil
+	b, err := io.ReadAll(io.LimitReader(r, min(maxBytes, math.MaxInt64-1)+1))
+	if err != nil {
+		return nil, fmt.Errorf("read fixed watermark: %w", err)
+	}
+	if int64(len(b)) > maxBytes {
+		return nil, fmt.Errorf("fixed watermark exceeds %d bytes", maxBytes)
+	}
+	if len(b) == 0 {
+		return nil, errors.New("fixed watermark is empty")
+	}
+	return b, nil
+}
+
+func openStaticWatermark(c StaticConfig) (io.ReadCloser, error) {
+	switch {
+	case c.Base64Data != "":
+		return io.NopCloser(base64.NewDecoder(base64.StdEncoding, strings.NewReader(c.Base64Data))), nil
+	case c.Path != "":
+		info, err := os.Stat(c.Path)
+		if err != nil {
+			return nil, err
+		}
+		if !info.Mode().IsRegular() {
+			return nil, errors.New("IXOSS_WATERMARK_PATH must name a regular file")
+		}
+		return os.Open(c.Path)
+	default:
+		u, err := url.Parse(c.URL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") ||
+			u.Hostname() == "" || u.User != nil || u.Fragment != "" {
+			return nil, errors.New("IXOSS_WATERMARK_URL must be an absolute HTTP(S) URL without credentials or a fragment")
+		}
+		client := http.Client{
+			Timeout: 10 * time.Second,
+			CheckRedirect: func(*http.Request, []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
+		}
+		resp, err := client.Get(u.String())
+		if err != nil {
+			var requestErr *url.Error
+			if errors.As(err, &requestErr) {
+				err = requestErr.Err
+			}
+			return nil, fmt.Errorf("fetch fixed watermark: %w", err)
+		}
+		if resp.StatusCode != http.StatusOK {
+			resp.Body.Close()
+			return nil, fmt.Errorf("fixed watermark URL returned HTTP %d", resp.StatusCode)
+		}
+		return resp.Body, nil
+	}
 }

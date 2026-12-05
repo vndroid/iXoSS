@@ -15,6 +15,7 @@ Operating the service: every request is logged, Prometheus metrics are available
 - Import `grafana/ixoss-overview.json` to monitor iXoSS traffic, latency, cache activity, processing saturation and libvips memory in Grafana.
 - Original images and unchanged shortcuts support byte-range GETs and `Last-Modified` revalidation. Generated images retain content-based ETags.
 - Set `IXOSS_CORS_ORIGINS` to explicit origins or `*` to enable cross-origin image reads, including preflights for range and conditional requests.
+- Set one of `IXOSS_WATERMARK_DATA`, `IXOSS_WATERMARK_PATH`, or `IXOSS_WATERMARK_URL` to add a default fixed watermark to transformed images.
 
 ## Changed
 
@@ -24,3 +25,4 @@ Operating the service: every request is logged, Prometheus metrics are available
 
 - Log volume grows with traffic now that access logging is on by default.
 - Point readiness checks at `/readyz`; keep liveness checks on `/healthz`.
+- Replace `IXOSS_MAX_SRC_FILE_SIZE` with `IXOSS_MAX_SOURCE_BYTES`. The old setting is ignored and logs a warning when set.

@@ -20,6 +20,7 @@ import (
 	"net/http"
 	"net/url"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -80,6 +81,8 @@ type Config struct {
 	MaxWatermarkResolution int
 	// WatermarkCacheBytes bounds every retained watermark added together.
 	WatermarkCacheBytes int64
+	// FixedWatermark supplies a startup-loaded default for transformed images.
+	FixedWatermark auximageprovider.StaticConfig
 	// Concurrency caps simultaneous image processing. Zero means GOMAXPROCS.
 	Concurrency int
 	// AccessLog writes one log line per request.
@@ -192,7 +195,8 @@ type Server struct {
 
 	// watermarks is handed to the processor at construction time; it reads the
 	// requested object key out of each request's options.
-	watermarks *watermarkProvider
+	watermarks           *watermarkProvider
+	fixedWatermarkDigest string
 
 	// verifier is nil unless a key and salt are configured, so the check costs
 	// one nil comparison on the unsigned deployment.
@@ -227,14 +231,20 @@ func New(cfg Config, newProcessor func(auximageprovider.Provider) (*processing.P
 	}
 
 	watermarks := newWatermarkProvider(src, cfg)
+	fixedDigest, err := watermarks.loadFixed(cfg.FixedWatermark)
+	if err != nil {
+		return nil, fmt.Errorf("load fixed watermark: %w", err)
+	}
 	proc, err := newProcessor(watermarks)
 	if err != nil {
+		watermarks.Close()
 		return nil, err
 	}
 
 	var c *cache.Disk
 	if cfg.CacheDir != "" {
 		if c, err = cache.NewDisk(cfg.CacheDir); err != nil {
+			watermarks.Close()
 			return nil, err
 		}
 		c.StartEvictor(cfg.Evict, stop)
@@ -251,16 +261,17 @@ func New(cfg Config, newProcessor func(auximageprovider.Provider) (*processing.P
 	}
 
 	return &Server{
-		cfg:        cfg,
-		src:        src,
-		cache:      c,
-		proc:       proc,
-		styles:     styles,
-		cors:       cors,
-		sem:        make(chan struct{}, n),
-		watermarks: watermarks,
-		verifier:   verifier,
-		stop:       stop,
+		cfg:                  cfg,
+		src:                  src,
+		cache:                c,
+		proc:                 proc,
+		styles:               styles,
+		cors:                 cors,
+		sem:                  make(chan struct{}, n),
+		watermarks:           watermarks,
+		fixedWatermarkDigest: fixedDigest,
+		verifier:             verifier,
+		stop:                 stop,
 	}, nil
 }
 
@@ -815,7 +826,12 @@ func (s *Server) serveProcessed(w http.ResponseWriter, r *http.Request, chain *o
 		varyOnAccept(w)
 	}
 
-	key := s.cacheKey(info, "processed-v2\x00"+s.cfg.CacheVariant+"\x00"+raw+"\x00"+accept)
+	variant := s.cfg.CacheVariant
+	fixed := s.usesFixedWatermark(chain)
+	if fixed {
+		variant += "\x00fixed-watermark-v1:" + s.fixedWatermarkDigest
+	}
+	key := s.cacheKey(info, "processed-v2\x00"+variant+"\x00"+raw+"\x00"+accept)
 
 	if s.cache != nil {
 		if e, err := s.cache.Get(key); err == nil {
@@ -826,7 +842,7 @@ func (s *Server) serveProcessed(w http.ResponseWriter, r *http.Request, chain *o
 			slog.Warn("cache read failed", "error", err)
 		}
 	}
-	if s.cfg.AllowOriginalPassthrough && chain.CanPassthrough() && s.tryServeOriginal(w, r, chain, negotiated) {
+	if !fixed && s.cfg.AllowOriginalPassthrough && chain.CanPassthrough() && s.tryServeOriginal(w, r, chain, negotiated) {
 		return
 	}
 	if err := chain.CheckEncoders(); err != nil {
@@ -1033,6 +1049,11 @@ func (s *Server) process(ctx context.Context, urlPath string, chain *ossprocess.
 	if chain.IsAutoFormat() {
 		setAutoFormat(o, src.Format(), negotiated)
 	}
+	if s.usesFixedWatermark(chain) {
+		o.Set(keys.WatermarkOpacity, 1.0)
+		o.Set(keys.WatermarkPosition, processing.GravitySouthEast)
+		o.Set(keys.WatermarkScale, 0.25)
+	}
 
 	res, err := s.proc.ProcessImage(ctx, src, o)
 	if err != nil {
@@ -1045,6 +1066,12 @@ func (s *Server) process(ctx context.Context, urlPath string, chain *ossprocess.
 	out := append([]byte(nil), imagedata.Bytes(res.OutData)...)
 
 	return &processed{data: out, mime: res.OutData.Format().Mime()}, nil
+}
+
+func (s *Server) usesFixedWatermark(chain *ossprocess.Chain) bool {
+	return s.fixedWatermarkDigest != "" && !slices.ContainsFunc(chain.Actions, func(action ossprocess.Action) bool {
+		return action.Name == "watermark"
+	})
 }
 
 // setAutoFormat resolves format,auto for one request. The processed HEAD calls
