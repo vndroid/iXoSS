@@ -88,9 +88,8 @@ func TestOpenRejectsEscapes(t *testing.T) {
 	}
 }
 
-// Dot-only segments are refused even when they would stay under the root, in
-// every spelling that survives to the filesystem (imgproxy 47634b8f). urlPath
-// is what net/http hands over, already decoded once.
+// Dot-only segments are refused even when they would stay under the root
+// (imgproxy 47634b8f). urlPath is what net/http hands over, already decoded.
 func TestDotOnlySegmentsRejected(t *testing.T) {
 	root, _ := newRoot(t)
 	if err := os.WriteFile(filepath.Join(root, "sub", "..b.txt"), []byte("x"), 0o644); err != nil {
@@ -106,9 +105,6 @@ func TestDotOnlySegmentsRejected(t *testing.T) {
 		"sub/../ok.txt",
 		"/sub/..",
 		"/sub/.../nested.txt",
-		"/sub/%2e%2e/ok.txt",
-		"/sub/%2E./ok.txt",
-		"/sub/%2F..%2Fok.txt",
 	} {
 		if _, err := l.Stat(context.Background(), p); !errors.Is(err, ErrOutsideRoot) {
 			t.Errorf("Stat(%q): got %v, want ErrOutsideRoot", p, err)
@@ -180,5 +176,25 @@ func TestNewLocalRejectsFile(t *testing.T) {
 	root, _ := newRoot(t)
 	if _, err := NewLocal(filepath.Join(root, "ok.txt")); err == nil {
 		t.Fatal("NewLocal accepted a regular file as the root")
+	}
+}
+
+// urlPath arrives decoded. A percent sequence left in it is part of the name.
+func TestPercentInFileNameIsLiteral(t *testing.T) {
+	root, _ := newRoot(t)
+	if err := os.WriteFile(filepath.Join(root, "a%20b.txt"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	l, err := NewLocal(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.Stat(context.Background(), "/a%20b.txt"); err != nil {
+		t.Errorf("literal percent name: %v", err)
+	}
+	for _, p := range []string{"/a b.txt", "/sub/%2e%2e/ok.txt", "/sub%2Fnested.txt"} {
+		if _, err := l.Stat(context.Background(), p); !errors.Is(err, ErrNotFound) {
+			t.Errorf("Stat(%q): got %v, want ErrNotFound", p, err)
+		}
 	}
 }

@@ -3,7 +3,6 @@ package source
 import (
 	"context"
 	"fmt"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -109,20 +108,17 @@ func (l *Local) Open(_ context.Context, urlPath string) (*Object, error) {
 	}, f, f), nil
 }
 
-// resolve maps a URL path to an absolute path guaranteed to sit under the root.
+// resolve maps a decoded URL path to an absolute path guaranteed to sit under
+// the root. net/http has already decoded it; decoding again would make a file
+// named "a%20b.png" unreachable.
 func (l *Local) resolve(urlPath string) (string, error) {
-	// A path that fails to unescape is a client error, not a 500.
-	if u, err := url.PathUnescape(urlPath); err == nil {
-		urlPath = u
-	}
-
 	// A NUL byte truncates the name in the syscall layer of some systems.
 	if strings.ContainsRune(urlPath, 0) {
 		return "", ErrOutsideRoot
 	}
 
-	// Refused after the unescape above, so every spelling that would reach the
-	// filesystem is covered. Collapsing them instead would stay under the root
+	// The path is already in the form that would reach the filesystem, so every
+	// spelling of ".." in the URL is covered. Collapsing them instead would stay under the root
 	// but let "/public/../private/x" slip past a proxy or CDN that only allows
 	// the "/public/" prefix (imgproxy 47634b8f).
 	if hasDotOnlySegment(urlPath) {
