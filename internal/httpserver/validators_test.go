@@ -3,6 +3,7 @@ package httpserver
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -139,6 +140,85 @@ func TestConditionalColdHeadDoesNotEncode(t *testing.T) {
 		if w.Code != tc.status || w.Header().Get("ETag") != "" || w.Header().Get("Content-Length") != "" || w.Body.Len() != 0 {
 			t.Fatalf("cold HEAD: %d %v %s", w.Code, w.Header(), w.Body)
 		}
+	}
+}
+
+func TestOriginalRangesAndModificationDates(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "photo.jpg")
+	data := testJPEG(t, 8, 6, 0)
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	mtime := time.Date(2026, 1, 1, 0, 0, 0, 123, time.UTC)
+	if err := os.Chtimes(path, mtime, mtime); err != nil {
+		t.Fatal(err)
+	}
+	s := newLimitedServer(t, root, 1<<20)
+	s.cfg.AllowOriginalPassthrough = true
+	s.cfg.CacheControl = NewDefaultConfig().CacheControl
+	modified := mtime.Format(http.TimeFormat)
+	partial := fmt.Sprintf("bytes 2-6/%d", len(data))
+	for _, target := range []string{"/photo.jpg", "/photo.jpg?x-oss-process=image/resize,w_8"} {
+		t.Run(target, func(t *testing.T) {
+			tag := get(s, target).Header().Get("ETag")
+			if !strings.HasPrefix(tag, `W/"`) {
+				t.Fatalf("expected weak original ETag, got %q", tag)
+			}
+			for _, tc := range []struct {
+				name, method, byteRange, ifRange, since, contentRange string
+				ifNoneMatch                                           []string
+				status                                                int
+				body                                                  []byte
+			}{
+				{name: "partial", byteRange: "bytes=2-6", contentRange: partial, status: 206, body: data[2:7]},
+				{name: "case insensitive unit", byteRange: "BYTES=2-6", contentRange: partial, status: 206, body: data[2:7]},
+				{name: "unknown unit", byteRange: "pages=2-6", status: 200, body: data},
+				{name: "suffix", byteRange: "bytes=-5", contentRange: fmt.Sprintf("bytes %d-%d/%d", len(data)-5, len(data)-1, len(data)), status: 206, body: data[len(data)-5:]},
+				{name: "head ignores range", method: http.MethodHead, byteRange: "bytes=2-6", status: 200},
+				{name: "matching date range", byteRange: "bytes=2-6", ifRange: modified, contentRange: partial, status: 206, body: data[2:7]},
+				{name: "old date range", byteRange: "bytes=2-6", ifRange: mtime.Add(-time.Second).Format(http.TimeFormat), status: 200, body: data},
+				{name: "weak tag range", byteRange: "bytes=2-6", ifRange: tag, status: 200, body: data},
+				{name: "not modified", byteRange: "bytes=2-6", since: modified, status: 304},
+				{name: "tag precedes date", since: modified, ifNoneMatch: []string{`"different"`}, status: 200, body: data},
+				{name: "repeated tag headers", byteRange: "bytes=2-6", ifNoneMatch: []string{`"different"`, tag}, status: 304},
+				{name: "unsatisfiable", byteRange: fmt.Sprintf("bytes=%d-", len(data)), contentRange: fmt.Sprintf("bytes */%d", len(data)), status: 416, body: []byte(`{"Code":"InvalidRange","Message":"requested range is not satisfiable"}`)},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					r := httptest.NewRequest(tc.method, target, nil)
+					r.Header.Set("Range", tc.byteRange)
+					r.Header.Set("If-Range", tc.ifRange)
+					r.Header.Set("If-Modified-Since", tc.since)
+					for _, value := range tc.ifNoneMatch {
+						r.Header.Add("If-None-Match", value)
+					}
+					w := httptest.NewRecorder()
+					s.ServeHTTP(w, r)
+					if w.Code != tc.status || w.Header().Get("Content-Range") != tc.contentRange || !bytes.Equal(w.Body.Bytes(), tc.body) {
+						t.Fatalf("status=%d headers=%v, body length=%d; want status=%d range=%q body length=%d", w.Code, w.Header(), w.Body.Len(), tc.status, tc.contentRange, len(tc.body))
+					}
+					if tc.status == http.StatusRequestedRangeNotSatisfiable {
+						if w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("Content-Type") != "application/json" || w.Header().Get("ETag") != "" {
+							t.Fatalf("incorrect error policy: %v", w.Header())
+						}
+						return
+					}
+					if w.Header().Get("ETag") != tag || w.Header().Get("X-IXoSS-Cache") != "BYPASS" {
+						t.Fatalf("original response lost its validators or cache status: %v", w.Header())
+					}
+					if tc.status == http.StatusNotModified {
+						return
+					}
+					size := len(tc.body)
+					if tc.method == http.MethodHead {
+						size = len(data)
+					}
+					if w.Header().Get("Last-Modified") != modified || w.Header().Get("Accept-Ranges") != "bytes" || w.Header().Get("Content-Length") != fmt.Sprint(size) {
+						t.Fatalf("incorrect representation headers: %v", w.Header())
+					}
+				})
+			}
+		})
 	}
 }
 

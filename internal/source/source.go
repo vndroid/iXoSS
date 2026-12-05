@@ -54,22 +54,24 @@ type Info struct {
 
 // Object is an open source object: its identity plus a readable body.
 //
-// The body is read forward only. Peek is the exception, and the reason the type
-// exists rather than being a plain io.ReadCloser: the header walk needs to look
-// at the first 64 KiB and then, sometimes, hand the whole object to libvips
-// starting from byte zero. Peek leaves the bytes in the buffer so ReadAll still
-// sees them.
+// Sequential reads use a buffer so Peek can inspect the header without
+// consuming it. Section provides a separate seekable view for serving files.
 type Object struct {
 	Info
 
 	br     *bufio.Reader
+	reader io.ReaderAt
 	closer io.Closer
 }
 
-func newObject(info Info, r io.Reader, closer io.Closer) *Object {
+func newObject(info Info, r interface {
+	io.Reader
+	io.ReaderAt
+}, closer io.Closer) *Object {
 	return &Object{
 		Info:   info,
 		br:     bufio.NewReaderSize(r, HeaderWindow),
+		reader: r,
 		closer: closer,
 	}
 }
@@ -92,9 +94,8 @@ func (o *Object) Peek(n int) ([]byte, error) {
 
 func (o *Object) Read(p []byte) (int, error) { return o.br.Read(p) }
 
-// WriteTo streams the remaining body, so passing an object through to a client
-// does not buffer it.
-func (o *Object) WriteTo(w io.Writer) (int64, error) { return o.br.WriteTo(w) }
+// Section starts at byte zero and is bounded by the size recorded at open.
+func (o *Object) Section() *io.SectionReader { return io.NewSectionReader(o.reader, 0, o.Size) }
 
 // ReadAll reads the whole body into memory, refusing at limit bytes.
 //

@@ -166,7 +166,7 @@ The envelope matches OSS's shape — `{"Code": "...", "Message": "..."}` with th
 same JSON layout — so a client written against OSS parses iXoSS's failures. The
 `Code` strings themselves have **not** been cross-checked against OSS's list;
 iXoSS emits `NoSuchKey`, `InvalidArgument`, `InvalidImage`, `SourceTooLarge`,
-`AccessDenied`, `MethodNotAllowed`, `RequestTimeout`, `ServiceUnavailable` and
+`AccessDenied`, `InvalidRange`, `PreconditionFailed`, `MethodNotAllowed`, `RequestTimeout`, `ServiceUnavailable` and
 `InternalError`. `ServiceUnavailable` is a `503` with `Retry-After` when no
 processing slot can be had.
 

@@ -122,10 +122,14 @@ func TestChangedRequestsStillProcessAndCache(t *testing.T) {
 		for _, wantCache := range []string{"MISS", "HIT"} {
 			r := httptest.NewRequest(http.MethodGet, "/photo.jpg?x-oss-process="+chain, nil)
 			r.Header.Set("Accept", "image/webp")
+			r.Header.Set("Range", "bytes=2-6")
 			w := httptest.NewRecorder()
 			s.ServeHTTP(w, r)
 			if w.Code != http.StatusOK || w.Header().Get("X-IXoSS-Cache") != wantCache || strings.HasPrefix(w.Header().Get("ETag"), "W/") {
 				t.Fatalf("%s: status=%d headers=%v", chain, w.Code, w.Header())
+			}
+			if w.Header().Get("Content-Range") != "" || w.Header().Get("Last-Modified") != "" {
+				t.Fatalf("%s: transformed response included original-only headers: %v", chain, w.Header())
 			}
 			img, _, err := image.Decode(bytes.NewReader(w.Body.Bytes()))
 			// image/webp has no stdlib decoder; format detection still confirms it.

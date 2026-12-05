@@ -76,6 +76,12 @@ GET 和 HEAD 接受 `If-None-Match`（包括弱标签、列表和 `*`），
 在条件响应之前执行。`304` 保留 ETag、缓存策略，以及对于 `format,auto`
 的 `Vary: Accept`。
 
+原图和原样直出响应根据源文件修改时间发送 `Last-Modified`，并在没有
+`If-None-Match` 时检查 `If-Modified-Since`。它们声明 `Accept-Ranges: bytes`。
+GET 的有效字节范围返回 `206 Partial Content`，超出文件范围则返回 `416` 和
+`Content-Range: bytes */<大小>`。HEAD 忽略 Range，`If-Range` 使用弱 ETag 时
+返回完整内容。生成的响应仍采用内容 ETag，GET 返回完整内容。
+
 需要处理且缓存未命中的 HEAD 请求仍然很轻量：
 它不编码图像，也不生成 ETag 和输出长度。只有 `If-None-Match: *`
 才能在现有源检查之后产生 `304`。缓存的 HEAD 使用与 GET 相同的内容 ETag。
@@ -508,8 +514,9 @@ imgproxy 文档中作为 `IMGPROXY_*` 的每个 `IXOSS_*` 变量，
 ### 请求签名
 
 默认关闭。设置 **`IXOSS_KEY`** 和 **`IXOSS_SALT`**（十六进制编码）后，
-除 `/healthz` 外的每个请求都必须携带有效的 `x-ixoss-signature`，
+图片请求必须携带有效的 `x-ixoss-signature`，
 否则返回 `403` 和 `{"Code":"AccessDenied","Message":"Forbidden"}`。
+存活探针、就绪探针和已配置的对应源码下载免签名。
 任一未设置时，不检查任何内容，服务器在启动时说明一次。
 
 未签名的实例允许任何能访问端口的人变换 `IXOSS_ROOT` 下的任何对象。
@@ -540,6 +547,9 @@ curl "http://localhost:8080/photo.jpg?x-oss-process=image/resize,w_800&x-ixoss-s
 ```
 
 链必须逐字节匹配，包括其自身参数的顺序，因为该字符串就是被签名的内容。
+
+签名不设内置有效期限。公开图片服务需要 CORS、防盗链或按客户端限流时，
+可在 CDN 或网关统一配置。iXoSS 另有处理并发和等待队列上限。
 
 两个值得知道的细节。`IXOSS_KEY` 和 `IXOSS_SALT` 是逗号分隔的列表，
 **任何**配置的配对都可以验证，因此可以在旧密钥退役之前部署新密钥。

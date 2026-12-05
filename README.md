@@ -96,6 +96,14 @@ return a bodyless `304` when the selected representation matches. Authorization,
 parameter validation and resource checks happen before conditional responses.
 `304` retains the ETag, cache policy and, for `format,auto`, `Vary: Accept`.
 
+Original files and original-byte shortcuts include `Last-Modified` from the
+source file and honor `If-Modified-Since` when `If-None-Match` is absent.
+They advertise `Accept-Ranges: bytes`. A satisfiable byte range on GET
+returns `206 Partial Content`. A range outside the file returns `416` with
+`Content-Range: bytes */<size>`. HEAD ignores the Range header, and a weak
+ETag in `If-Range` falls back to the full response. Generated representations
+continue to use their content ETags and return full bodies for GET requests.
+
 A HEAD request that requires processing and misses the cache remains cheap:
 it does not encode an image and omits the ETag and output length. Only `If-None-Match: *` can produce a `304`
 in that case after the existing source checks. Cached HEAD uses the same
@@ -595,10 +603,11 @@ and security layers also applies; the prefix is the only change.
 
 ### Request signing
 
-Off by default. Set **both** `IXOSS_KEY` and `IXOSS_SALT` (hex-encoded) and
-every request except `/healthz` must carry a valid `x-ixoss-signature`, or it
-gets `403` with `{"Code":"AccessDenied","Message":"Forbidden"}`. With either one
-unset, nothing is checked and the server says so once at startup.
+Off by default. Set **both** `IXOSS_KEY` and `IXOSS_SALT` (hex-encoded) to require
+a valid `x-ixoss-signature` on image requests. Rejected signatures receive
+`403` with `{"Code":"AccessDenied","Message":"Forbidden"}`. The health and
+readiness probes and the configured corresponding-source download are exempt.
+With either variable unset, signing is disabled and the server logs this at startup.
 
 An unsigned instance lets anyone who can reach the port transform any object
 under `IXOSS_ROOT`. Configure signing when access needs to be restricted.
@@ -631,6 +640,10 @@ curl "http://localhost:8080/photo.jpg?x-oss-process=image/resize,w_800&x-ixoss-s
 
 The chain has to match byte for byte, including the order of its own
 parameters, because that string is what was signed.
+
+Signatures have no built-in expiry. For a public image service, configure
+CORS, hotlink policy or per-client rate limits at the CDN or gateway when
+needed. iXoSS separately limits concurrent processing and its waiting queue.
 
 Two details worth knowing. `IXOSS_KEY` and `IXOSS_SALT` are comma-separated
 lists, and **any** configured pair validates, so a new key can be rolled out

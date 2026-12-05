@@ -16,7 +16,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -452,27 +451,78 @@ func (s *Server) serveOriginal(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, http.StatusUnsupportedMediaType, "InvalidArgument", "source is not a supported image")
 		return
 	}
-	s.writeOriginal(w, r, &obj.Info, mime, obj)
+	s.writeOriginal(w, r, obj, mime)
 }
 
 // writeOriginal shares headers and conditional requests between the original
 // endpoint and resize/format requests that can transmit the source unchanged.
-func (s *Server) writeOriginal(w http.ResponseWriter, r *http.Request, info *source.Info, mime string, body io.WriterTo) {
+func (s *Server) writeOriginal(w http.ResponseWriter, r *http.Request, obj *source.Object, mime string) {
 	w.Header().Set("X-IXoSS-Cache", "BYPASS")
 	w.Header().Set("Content-Type", mime)
-	w.Header().Set("Content-Length", strconv.FormatInt(info.Size, 10))
 	w.Header().Set("Cache-Control", s.cfg.CacheControl)
-	// File identity is a weak validator, not a digest of the response bytes.
-	etag := `W/"` + s.cacheKey(info, "original").Hash() + `"`
-	if notModified(w, r, etag) {
+	// File identity is a weak validator. ServeContent uses strong comparison for If-Range.
+	w.Header().Set("ETag", `W/"`+s.cacheKey(&obj.Info, "original").Hash()+`"`)
+	tags := r.Header.Values("If-None-Match")
+	rangeHeader := r.Header.Get("Range")
+	unit, ranges, hasUnit := strings.Cut(rangeHeader, "=")
+	if r.Method == http.MethodHead || hasUnit && !strings.EqualFold(unit, "bytes") {
+		rangeHeader = ""
+	} else if hasUnit {
+		rangeHeader = "bytes=" + ranges
+	}
+	if rangeHeader != r.Header.Get("Range") || len(tags) > 1 {
+		r = r.Clone(r.Context())
+		// Range applies only to GET and unsupported units are ignored.
+		if rangeHeader == "" {
+			r.Header.Del("Range")
+		} else {
+			r.Header.Set("Range", rangeHeader)
+		}
+		// Combine list fields for ServeContent.
+		if len(tags) > 1 {
+			r.Header.Set("If-None-Match", strings.Join(tags, ","))
+		}
+	}
+	modTime := time.Unix(0, obj.ModTime)
+	if modTime.After(time.Now()) {
+		// Avoid advertising a future modification date for a clock-skewed file.
+		modTime = time.Time{}
+	}
+	response := &originalResponse{ResponseWriter: w, server: s, request: r}
+	http.ServeContent(response, r, "", modTime, obj.Section())
+}
+
+// originalResponse keeps the service's JSON error and cache policy for failed
+// preconditions and invalid ranges. ServeContent supplies Content-Range on 416.
+type originalResponse struct {
+	http.ResponseWriter
+	server  *Server
+	request *http.Request
+	failed  bool
+}
+
+func (w *originalResponse) WriteHeader(status int) {
+	var code, message string
+	switch status {
+	case http.StatusRequestedRangeNotSatisfiable:
+		code, message = "InvalidRange", "requested range is not satisfiable"
+	case http.StatusPreconditionFailed:
+		code, message = "PreconditionFailed", "request precondition failed"
+	default:
+		w.ResponseWriter.WriteHeader(status)
 		return
 	}
-	if r.Method == http.MethodHead {
-		return
+	w.failed = true
+	w.Header().Del("Last-Modified")
+	w.Header().Del("X-IXoSS-Cache")
+	w.server.fail(w.ResponseWriter, w.request, status, code, message)
+}
+
+func (w *originalResponse) Write(p []byte) (int, error) {
+	if w.failed {
+		return len(p), nil
 	}
-	if _, err := body.WriteTo(w); err != nil {
-		slog.Debug("write failed", "path", r.URL.Path, "error", err)
-	}
+	return w.ResponseWriter.Write(p)
 }
 
 // --------------------------------------------------------------- average-hue

@@ -3,7 +3,6 @@ package httpserver
 import (
 	"bytes"
 	"errors"
-	"io"
 	"net/http"
 
 	"github.com/vndroid/iXoSS/internal/imagedata"
@@ -38,7 +37,7 @@ func (s *Server) tryServeOriginal(w http.ResponseWriter, r *http.Request, chain 
 		return false
 	}
 	var width, height int
-	var body io.WriterTo = obj
+	body := obj
 	info, _ := imageinfo.Read(bytes.NewReader(header), obj.Size)
 	if info != nil {
 		width, height = info.ImageWidth, info.ImageHeight
@@ -82,7 +81,7 @@ func (s *Server) tryServeOriginal(w http.ResponseWriter, r *http.Request, chain 
 			return true
 		}
 	}
-	s.writeOriginal(w, r, &obj.Info, format.Mime(), body)
+	s.writeOriginal(w, r, body, format.Mime())
 	return true
 }
 

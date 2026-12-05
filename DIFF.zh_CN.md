@@ -154,7 +154,7 @@ level=INFO msg="encodable formats" formats="[jpg png webp gif avif jxl tiff bmp 
 ——因此针对 OSS 编写的客户端可以解析 iXoSS 的失败。
 `Code` 字符串本身**没有**与 OSS 的列表进行交叉检查；
 iXoSS 发出 `NoSuchKey`、`InvalidArgument`、`InvalidImage`、`SourceTooLarge`、
-`AccessDenied`、`MethodNotAllowed`、`RequestTimeout`、`ServiceUnavailable` 和
+`AccessDenied`、`InvalidRange`、`PreconditionFailed`、`MethodNotAllowed`、`RequestTimeout`、`ServiceUnavailable` 和
 `InternalError`。拿不到处理名额时返回 `503 ServiceUnavailable` 并带 `Retry-After`。
 
 逃逸根目录的路径、指定目录的路径或不存在的路径都返回相同的 `404 NoSuchKey`，
