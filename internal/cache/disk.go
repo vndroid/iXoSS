@@ -41,6 +41,18 @@ func NewDisk(root string) (*Disk, error) {
 	return &Disk{root: root}, nil
 }
 
+// Writable reports whether a new entry could be written now, which a full or
+// read-only disk would prevent while reads kept working.
+func (d *Disk) Writable() error {
+	f, err := os.CreateTemp(d.root, ".ready-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	_, err = f.Write([]byte{0})
+	return errors.Join(err, f.Close())
+}
+
 // Key identifies one cache entry.
 //
 // SourcePath, SourceSize and SourceMod identify a local file.

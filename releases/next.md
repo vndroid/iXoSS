@@ -1,5 +1,22 @@
 ## Highlights
 
+Operating the service: every request is logged, Prometheus metrics are available on their own port, and a readiness probe reports whether traffic should be sent.
+
 ## Breaking changes
 
+- `GET /readyz` is now the readiness probe, so an object named `readyz` at the top of `IXOSS_ROOT` can no longer be served. Rename such an object.
+
+## Added
+
+- Access logs include the `x-oss-process` query value and omit all other query parameters, including `x-ixoss-signature`. `IXOSS_ACCESS_LOG=false` turns access logs off.
+- `GET /readyz` answers `503` when libvips, `IXOSS_ROOT` or `IXOSS_CACHE_DIR` is unusable. It needs no signature.
+- `IXOSS_METRICS_BIND` serves Prometheus metrics at `/metrics` on a separate listener. It is off by default and has no authentication.
+
+## Changed
+
+- Startup warns when `IXOSS_CACHE_DIR` is set without `IXOSS_CACHE_MAX_BYTES` or `IXOSS_CACHE_MAX_AGE_HOURS`, since nothing is then evicted.
+
 ## Upgrade notes
+
+- Log volume grows with traffic now that access logging is on by default.
+- Point readiness checks at `/readyz`; keep liveness checks on `/healthz`.

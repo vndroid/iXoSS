@@ -83,6 +83,10 @@ type Config struct {
 	WatermarkCacheBytes int64
 	// Concurrency caps simultaneous image processing. Zero means GOMAXPROCS.
 	Concurrency int
+	// AccessLog writes one log line per request.
+	AccessLog bool
+	// Version and Revision identify the build in the metrics.
+	Version, Revision string
 	// MaxQueue caps requests waiting for a processing slot; more are answered
 	// 503. Zero or less leaves the queue unbounded.
 	MaxQueue int
@@ -156,6 +160,7 @@ const (
 // NewDefaultConfig returns usable defaults.
 func NewDefaultConfig() Config {
 	return Config{
+		AccessLog:      true,
 		MaxQueue:       DefaultMaxQueue,
 		MaxSourceBytes: 100 << 20,
 		ProcessTimeout: 20 * time.Second,
@@ -178,9 +183,10 @@ type Server struct {
 	// sem bounds concurrent encodes. libvips is happy to use every core for one
 	// image; letting N requests each do that turns a small box into a queue with
 	// extra steps.
-	sem    chan struct{}
-	queued atomic.Int64 // requests waiting for sem
-	flight singleflight.Group
+	sem     chan struct{}
+	queued  atomic.Int64 // requests waiting for sem
+	metrics metrics
+	flight  singleflight.Group
 
 	// watermarks is handed to the processor at construction time; it reads the
 	// requested object key out of each request's options.
@@ -260,7 +266,7 @@ func (s *Server) Close() error {
 	return s.watermarks.Close()
 }
 
-func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	s.setSourceOffer(w)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "no-store")
@@ -270,8 +276,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// /healthz is exempt: it reports whether libvips is alive and reveals nothing
-	// about the objects being served, and a load balancer has no key.
+	// Probes are exempt from signing: they reveal nothing about the objects
+	// being served, and a load balancer has no key.
 	normalizedPath := collapseSlashes(r.URL.Path)
 	query, err := filterQuery(r.URL.RawQuery)
 	if err != nil {
@@ -282,7 +288,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.serveSourceArchive(w, r)
 		return
 	}
-	if normalizedPath != "/healthz" {
+	if !isProbe(normalizedPath) {
 		if err := s.verifySignature(r); err != nil {
 			s.failSignature(w, r, err)
 			return
@@ -290,7 +296,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	var chain *ossprocess.Chain
 	var effective string
-	if normalizedPath != "/healthz" {
+	if !isProbe(normalizedPath) {
 		raw := r.URL.Query().Get(ossprocess.QueryKey)
 		// Signatures cover the public alias, not the configured expansion. Keep the
 		// effective chain separate so a style edit changes the cache key on restart.
@@ -317,8 +323,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusPermanentRedirect)
 		return
 	}
-	if normalizedPath == "/healthz" {
+	switch normalizedPath {
+	case healthPath:
 		s.health(w)
+		return
+	case readyPath:
+		s.ready(w)
 		return
 	}
 
@@ -787,6 +797,7 @@ func (s *Server) serveProcessed(w http.ResponseWriter, r *http.Request, chain *o
 	if s.cache != nil && !shared {
 		if err := s.cache.Put(key, out.data); err != nil {
 			// Serving is not blocked by a cache write failure.
+			s.metrics.cacheWriteErrors.Add(1)
 			slog.Warn("cache write failed", "error", err)
 		}
 	}
@@ -932,6 +943,7 @@ func (s *Server) process(ctx context.Context, urlPath string, chain *ossprocess.
 		return nil, err
 	}
 	defer s.release()
+	defer func(held time.Time) { s.metrics.processingTime.observe(time.Since(held)) }(time.Now())
 
 	b, err := s.fetchAll(ctx, urlPath, s.cfg.MaxSourceBytes)
 	if err != nil {

@@ -2,7 +2,9 @@ package source
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -48,6 +50,20 @@ func NewLocal(root string) (*Local, error) {
 
 // Root is the resolved root directory.
 func (l *Local) Root() string { return l.root }
+
+// Ready reports whether the root can still be listed: an unmounted or removed
+// directory otherwise shows up only as every object being missing.
+func (l *Local) Ready() error {
+	d, err := os.Open(l.root)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	if _, err := d.Readdirnames(1); err != nil && !errors.Is(err, io.EOF) {
+		return err
+	}
+	return nil
+}
 
 // Describe implements Source.
 func (l *Local) Describe() string { return l.root }

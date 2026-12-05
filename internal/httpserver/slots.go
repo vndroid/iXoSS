@@ -25,12 +25,17 @@ func (s *Server) acquire(ctx context.Context) error {
 	}
 	defer s.queued.Add(-1)
 	if n := s.queued.Add(1); s.cfg.MaxQueue > 0 && n > int64(s.cfg.MaxQueue) {
+		s.metrics.rejectedFull.Add(1)
 		return errBusy
 	}
 	select {
 	case s.sem <- struct{}{}:
 		return nil
 	case <-ctx.Done():
+		// A client that simply left was not turned away.
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			s.metrics.rejectedTimeout.Add(1)
+		}
 		return errBusy
 	}
 }

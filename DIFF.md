@@ -31,6 +31,8 @@ through `IXOSS_STYLES` rather than the OSS console.
 | `format,f_png` | The `key_value` spelling is accepted alongside OSS's bare `format,png`. |
 | `x-ixoss-signature` | Optional HMAC request signing, off unless `IXOSS_KEY` and `IXOSS_SALT` are both set. See README. |
 | `GET /healthz` | Liveness probe; exempt from signing. |
+| `GET /readyz` | Readiness probe: libvips, source directory and cache directory; exempt from signing. |
+| `IXOSS_METRICS_BIND` | Optional Prometheus metrics on a separate listener. |
 
 ## Format conversion
 

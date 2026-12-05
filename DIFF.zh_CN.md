@@ -29,6 +29,8 @@ OSS 自己列表中的每个操作都已实现：`resize`、`crop`、`indexcrop`
 | `format,f_png` | `key_value` 拼写与 OSS 的裸 `format,png` 一起被接受。 |
 | `x-ixoss-signature` | 可选的 HMAC 请求签名，除非同时设置 `IXOSS_KEY` 和 `IXOSS_SALT`，否则关闭。参见 README。 |
 | `GET /healthz` | 存活探针；免签名。 |
+| `GET /readyz` | 就绪探针：libvips、源目录和缓存目录；免签名。 |
+| `IXOSS_METRICS_BIND` | 可选，在独立监听地址提供 Prometheus 指标。 |
 
 ## 格式转换
 

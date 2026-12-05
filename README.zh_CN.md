@@ -37,7 +37,8 @@ GET /photo.jpg?x-oss-process=image/format,avif
 GET /photo.jpg?x-oss-process=image/resize,w_800
 GET /photo.jpg?x-oss-process=image/resize,m_fill,w_200,h_200/quality,q_80/format,avif
 GET /photo.jpg?x-oss-process=image/info           JSON 元数据
-GET /healthz
+GET /healthz                                      存活探针
+GET /readyz                                       就绪探针
 ```
 
 路径中包含重复斜杠的请求会收到 `308` 重定向到规范化 URL：`//` 变为 `/`，
@@ -418,6 +419,8 @@ Docker 镜像使用 libvips 8.19.0 和支持 APNG 的 libpng，转换为 WebP �
 | `IXOSS_SIGNATURE_SIZE` | `32` | 保留的 HMAC 字节数，1..32 |
 | `IXOSS_TRUSTED_SIGNATURES` | *（未设置）* | 原样接受的签名字符串 |
 | `IXOSS_LOG_LEVEL` | `info` | debug / info / warn / error |
+| `IXOSS_ACCESS_LOG` | `true` | 每个请求写一行日志 |
+| `IXOSS_METRICS_BIND` | *（未设置）* | `/metrics` 的独立监听地址；不设置则不提供指标 |
 
 源文件在取得名额后才读入内存，排队中的请求开销很小。队列已满或截止时间内没有
 空闲名额时返回 `503 ServiceUnavailable` 并带 `Retry-After`；处理本身超时返回
@@ -440,6 +443,30 @@ Docker 镜像使用 libvips 8.19.0 和支持 APNG 的 libpng，转换为 WebP �
 外部 CDN 或浏览器仍然可以在同一 URL 下保留旧响应，
 直到其缓存有效期到期。更改定义时使用版本化的样式名
 （例如 `thumb-v2`）或清除外部缓存。
+
+### 运维
+
+**访问日志。** 每个请求写一行 `msg=request`，包含方法、路径、状态码、响应字节数、
+耗时、对端地址、`x-oss-process` 值和缓存状态。`forwarded_for` 原样记录
+`X-Forwarded-For`，`client_gone` 表示客户端已断开。其他查询参数（包括
+`x-ixoss-signature`）都不记录。探针请求只在 `debug` 级别记录。
+
+**探针。** `GET /healthz` 为存活探针：libvips 可用。`GET /readyz` 为就绪探针：
+libvips 可用、`IXOSS_ROOT` 可列目录、启用缓存时 `IXOSS_CACHE_DIR` 可写入文件。
+失败返回 `503`，正文为 `not ready:` 加 `libvips`、`source` 或 `cache`，原因写入
+日志。两者都免签名，因此根目录下名为 `healthz`、`readyz` 的对象无法访问。探针检查
+目录是否可访问，无法确认该目录是否挂载了预期的文件系统。
+
+**指标。** 设置 `IXOSS_METRICS_BIND`（如 `127.0.0.1:9090`）后，仅在该地址的
+`/metrics` 提供 Prometheus 文本格式。该端口没有鉴权，不要对外开放。指标包括
+`ixoss_http_requests_total{method,code}`、`ixoss_cache_responses_total{status}`、
+请求与处理耗时直方图、`ixoss_processing_slots`、
+`ixoss_processing_slots_in_use`、`ixoss_processing_queue_length`、
+`ixoss_processing_rejections_total{reason}`、`ixoss_cache_write_errors_total`、
+libvips 内存指标和 `ixoss_build_info`。探针请求不计数。
+
+**缓存容量。** 只有设置 `IXOSS_CACHE_MAX_BYTES` 或 `IXOSS_CACHE_MAX_AGE_HOURS`
+才会淘汰；配置了缓存目录却两者都未设置时，启动会给出警告。
 
 ### 水印限制
 

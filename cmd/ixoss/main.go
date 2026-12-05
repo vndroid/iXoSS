@@ -135,6 +135,8 @@ func run() error {
 	hc.PassthroughNonImages = envBool("IXOSS_PASSTHROUGH_NON_IMAGES", false)
 	hc.Concurrency = envInt("IXOSS_CONCURRENCY", runtime.GOMAXPROCS(0))
 	hc.MaxQueue = envInt("IXOSS_MAX_QUEUE", hc.MaxQueue)
+	hc.AccessLog = envBool("IXOSS_ACCESS_LOG", hc.AccessLog)
+	hc.Version, hc.Revision = Version, buildRevision()
 	hc.MaxSourceBytes = int64(envInt("IXOSS_MAX_SOURCE_BYTES", int(hc.MaxSourceBytes)))
 	hc.ProcessTimeout = time.Duration(envInt("IXOSS_PROCESS_TIMEOUT_MS", int(hc.ProcessTimeout/time.Millisecond))) * time.Millisecond
 	hc.CacheControl = env("IXOSS_CACHE_CONTROL", hc.CacheControl)
@@ -151,6 +153,9 @@ func run() error {
 	if hc.CacheDir == "" {
 		slog.Warn("IXOSS_CACHE_DIR is unset: every request re-encodes its image. " +
 			"One AVIF encode of a 2400x1350 frame costs roughly 150ms of CPU.")
+	} else if hc.Evict.MaxBytes <= 0 && hc.Evict.MaxAge <= 0 {
+		slog.Warn("IXOSS_CACHE_MAX_BYTES and IXOSS_CACHE_MAX_AGE_HOURS are unset: " +
+			"nothing is ever evicted, so the cache grows until the disk is full.")
 	}
 
 	if !checker.SignatureEnabled() {
@@ -174,7 +179,29 @@ func run() error {
 		IdleTimeout:       60 * time.Second,
 	}
 
-	errCh := make(chan error, 1)
+	// Metrics get a listener of their own, so that publishing the image port
+	// never publishes them with it.
+	metricsAddr := env("IXOSS_METRICS_BIND", "")
+	var metricsSrv *http.Server
+	if metricsAddr != "" {
+		metricsSrv = &http.Server{
+			Addr:              metricsAddr,
+			Handler:           srv.MetricsHandler(),
+			ReadHeaderTimeout: 10 * time.Second,
+			WriteTimeout:      10 * time.Second,
+			IdleTimeout:       60 * time.Second,
+		}
+	}
+
+	errCh := make(chan error, 2)
+	if metricsSrv != nil {
+		go func() {
+			slog.Info("serving metrics", "addr", metricsAddr, "path", httpserver.MetricsPath)
+			if err := metricsSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				errCh <- fmt.Errorf("metrics listener: %w", err)
+			}
+		}()
+	}
 	go func() {
 		slog.Info("listening",
 			"addr", addr,
@@ -196,7 +223,12 @@ func run() error {
 		slog.Info("shutting down")
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
-		return httpSrv.Shutdown(ctx)
+		err := httpSrv.Shutdown(ctx)
+		// Last, so the drain above can still be scraped.
+		if metricsSrv != nil {
+			err = errors.Join(err, metricsSrv.Shutdown(ctx))
+		}
+		return err
 	}
 }
 

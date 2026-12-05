@@ -52,7 +52,8 @@ GET /photo.jpg?x-oss-process=image/format,avif
 GET /photo.jpg?x-oss-process=image/resize,w_800
 GET /photo.jpg?x-oss-process=image/resize,m_fill,w_200,h_200/quality,q_80/format,avif
 GET /photo.jpg?x-oss-process=image/info           JSON metadata
-GET /healthz
+GET /healthz                                      liveness
+GET /readyz                                       readiness
 ```
 
 Requests with repeated path slashes receive a `308` redirect to a canonical
@@ -489,6 +490,8 @@ unchanged:
 | `IXOSS_SIGNATURE_SIZE` | `32` | bytes of the HMAC kept, 1..32 |
 | `IXOSS_TRUSTED_SIGNATURES` | *(unset)* | signature strings accepted verbatim |
 | `IXOSS_LOG_LEVEL` | `info` | debug / info / warn / error |
+| `IXOSS_ACCESS_LOG` | `true` | one log line per request |
+| `IXOSS_METRICS_BIND` | *(unset)* | separate listen address for `/metrics`; unset serves no metrics |
 
 A source is read into memory only after a slot is held, so waiting requests cost
 little. A request is answered `503 ServiceUnavailable` with `Retry-After` when
@@ -515,6 +518,37 @@ URL requests.
 An external CDN or browser can still hold the old response under the same URL,
 until its cache lifetime expires. Use versioned style names
 (for example `thumb-v2`) or purge external caches when changing a definition.
+
+### Operating
+
+**Access log.** Each request writes one `msg=request` line with the method,
+path, status, body bytes, duration, peer address, the `x-oss-process` value and
+the cache status. `forwarded_for` repeats the `X-Forwarded-For` header as
+received, and `client_gone` marks a client that hung up. No other query
+parameter is logged, including `x-ixoss-signature`. Probe requests are logged
+only at `debug`.
+
+**Probes.** `GET /healthz` is liveness: libvips answers. `GET /readyz` is
+readiness: libvips answers, `IXOSS_ROOT` can be listed and, when caching, a file
+can be written to `IXOSS_CACHE_DIR`. A failure is `503` with `not ready:` and
+one of `libvips`, `source` or `cache`; the cause is logged. Both are exempt from
+signing, so an object named `healthz` or `readyz` at the root cannot be served.
+The probe checks directory access. It cannot verify that the intended filesystem is mounted.
+
+**Metrics.** Set `IXOSS_METRICS_BIND`, for example `127.0.0.1:9090`, to serve
+Prometheus text format at `/metrics` on that address only. It has no
+authentication; do not publish it. Series include
+`ixoss_http_requests_total{method,code}`,
+`ixoss_cache_responses_total{status}`, request and processing duration
+histograms, `ixoss_processing_slots`, `ixoss_processing_slots_in_use`,
+`ixoss_processing_queue_length`,
+`ixoss_processing_rejections_total{reason}`,
+`ixoss_cache_write_errors_total`, libvips memory gauges and `ixoss_build_info`.
+Probe requests are not counted.
+
+**Cache size.** Nothing is evicted unless `IXOSS_CACHE_MAX_BYTES` or
+`IXOSS_CACHE_MAX_AGE_HOURS` is set; startup warns when a cache directory is
+configured without either.
 
 ### Watermark limits
 
