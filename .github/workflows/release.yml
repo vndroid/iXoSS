@@ -21,6 +21,7 @@ jobs:
     outputs:
       version: ${{ steps.release.outputs.version }}
       image: ${{ steps.release.outputs.image }}
+      package: ${{ steps.release.outputs.package }}
       image_tag: ${{ steps.release.outputs.image_tag }}
       source_url: ${{ steps.release.outputs.source_url }}
     steps:
@@ -43,6 +44,7 @@ jobs:
           {
             echo "version=$version"
             echo "image=ghcr.io/$repository"
+            echo "package=${repository#*/}"
             echo "image_tag=$version-alpine$alpine_version"
             echo "source_url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/ixoss-source.tar.gz"
           } >> "$GITHUB_OUTPUT"
@@ -257,3 +259,24 @@ jobs:
             --tag "$IMAGE:$IMAGE_TAG" --tag "$IMAGE:latest" \
             "$IMAGE@$(cat amd64.digest)" "$IMAGE@$(cat arm64.digest)"
           docker buildx imagetools inspect "$IMAGE:$IMAGE_TAG"
+
+  # Remove untagged GHCR versions that no tagged image references: the
+  # per-architecture digests of failed or re-run releases. The action follows
+  # multi-arch indexes, so the platform images behind a tag are kept.
+  cleanup:
+    name: Clean up untagged images
+    needs: [prepare, publish]
+    runs-on: ubuntu-slim
+    permissions:
+      packages: write
+    steps:
+      - uses: dataaxiom/ghcr-cleanup-action@v1
+        with:
+          delete-untagged: true
+          # Leave a grace period for digests pushed by a release still running.
+          older-than: 1 day
+          # Check afterwards that every remaining multi-arch image is complete.
+          validate: true
+          owner: ${{ github.repository_owner }}
+          package: ${{ needs.prepare.outputs.package }}
+          token: ${{ github.token }}

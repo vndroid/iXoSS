@@ -1275,7 +1275,9 @@ Dockerfile builds it reproducibly), then publishes that one
 images use the same `IXOSS_SOURCE_URL`. The workflow then publishes one image
 index for both platforms under
 `ghcr.io/vndroid/ixoss:<app-version>-alpine<alpine-version>` (for example,
-`ghcr.io/vndroid/ixoss:0.1.0-alpine3.23`) and `:latest`. The rest of this section
+`ghcr.io/vndroid/ixoss:0.1.0-alpine3.23`) and `:latest`, and removes untagged
+GHCR versions older than a day that no tagged image references, such as the
+digests of a failed run. The rest of this section
 is for images you build and distribute yourself.
 
 The runtime Docker image does not include a source archive. Export the actual

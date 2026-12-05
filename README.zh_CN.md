@@ -1130,7 +1130,9 @@ Dockerfile 以可复现的方式打包源码，发布流程确认两次构建导
 相同后，向 GitHub Release 上传这一份 `ixoss-source.tar.gz` 及其校验和。两个镜像的 `IXOSS_SOURCE_URL` 指向同一附件。
 最后将两个架构合并为
 同一个镜像索引，发布到 `ghcr.io/vndroid/ixoss:<应用版本>-alpine<Alpine 版本>`（例如
-`ghcr.io/vndroid/ixoss:0.1.0-alpine3.23`）和 `:latest`。本节其余内容适用于自行构建
+`ghcr.io/vndroid/ixoss:0.1.0-alpine3.23`）和 `:latest`，并删除 GHCR 上超过一天、
+未打标签且没有被任何已打标签镜像引用的版本（例如失败运行留下的 digest）。
+本节其余内容适用于自行构建
 并分发的镜像。
 
 运行时 Docker 镜像不包含源代码归档。导出每个版本的实际构建源代码、
