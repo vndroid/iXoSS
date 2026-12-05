@@ -16,8 +16,15 @@ import (
 	"errors"
 )
 
-// ErrTimeout reports that the request deadline passed mid-processing.
-var ErrTimeout = errors.New("processing timed out")
+// ErrTimeout reports that the request deadline passed mid-processing. It
+// matches context.DeadlineExceeded, which is what the HTTP layer turns into a
+// 504.
+var ErrTimeout error = timeoutError{}
+
+type timeoutError struct{}
+
+func (timeoutError) Error() string        { return "processing timed out" }
+func (timeoutError) Is(target error) bool { return target == context.DeadlineExceeded }
 
 // Check returns ErrTimeout if ctx is done, nil otherwise. The pipeline calls it
 // between stages so a slow image gives up instead of holding a worker.

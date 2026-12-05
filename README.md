@@ -67,9 +67,12 @@ repeated slashes collapsed, so they remain valid after the redirect. Re-sign
 older URLs whose signatures were generated from paths containing repeated
 slashes.
 
-A path segment made only of two or more dots, such as `..` or `...`, is refused
-with `404 NoSuchKey`, however it is percent-encoded; watermark object keys follow
-the same rule. It is not collapsed, so a proxy that only allows `/public/` cannot
+The request path is percent-decoded exactly once: `a%2520b.jpg` names the file
+`a%20b.jpg`. Watermark object keys are not percent-decoded at all.
+
+A decoded path segment made only of two or more dots, such as `..`, `%2e%2e` or
+`...`, is refused with `404 NoSuchKey`; watermark object keys follow the same
+rule. It is not collapsed, so a proxy that only allows `/public/` cannot
 be bypassed with `/public/../private/`. A single `.` and names that merely
 contain dots, such as `..photo.jpg`, are served normally.
 
@@ -468,9 +471,10 @@ unchanged:
 | `IXOSS_STYLES` | *(unset)* | JSON file mapping style names to `image/...` chains; loaded and validated at startup |
 | `IXOSS_PASSTHROUGH_NON_IMAGES` | `false` | allow the original-object endpoint to serve bytes that are not a registered image type; otherwise return `415` |
 | `IXOSS_BIND` | `:8080` | listen address |
-| `IXOSS_CONCURRENCY` | `GOMAXPROCS` | simultaneous encodes |
+| `IXOSS_CONCURRENCY` | `GOMAXPROCS` | simultaneous encodes, and whole sources held in memory |
+| `IXOSS_MAX_QUEUE` | `256` | requests waiting for one of those slots; `0` removes the bound |
 | `IXOSS_MAX_SOURCE_BYTES` | `104857600` | reject larger sources |
-| `IXOSS_PROCESS_TIMEOUT_MS` | `20000` | per-request processing deadline |
+| `IXOSS_PROCESS_TIMEOUT_MS` | `20000` | per-request deadline, covering the wait for a slot and the processing |
 | `IXOSS_CACHE_CONTROL` | `public, max-age=300` | successful response cache policy |
 | `IXOSS_CACHE_MAX_BYTES` | `0` *(unbounded)* | evict least-recently-used entries above this |
 | `IXOSS_CACHE_MAX_AGE_HOURS` | `0` *(no age bound)* | evict entries untouched for longer |
@@ -485,6 +489,13 @@ unchanged:
 | `IXOSS_SIGNATURE_SIZE` | `32` | bytes of the HMAC kept, 1..32 |
 | `IXOSS_TRUSTED_SIGNATURES` | *(unset)* | signature strings accepted verbatim |
 | `IXOSS_LOG_LEVEL` | `info` | debug / info / warn / error |
+
+A source is read into memory only after a slot is held, so waiting requests cost
+little. A request is answered `503 ServiceUnavailable` with `Retry-After` when
+the queue is full or no slot frees up before the deadline, and `504
+RequestTimeout` when processing itself runs past it. Identical requests share one
+piece of work, which is abandoned only when every client waiting for it has gone.
+Cache hits, original files and header-only `info` need no slot.
 
 `IXOSS_ROOT` is required and must name an existing directory.
 

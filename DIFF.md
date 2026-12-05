@@ -101,7 +101,8 @@ The pixel budget matches OSS deliberately; the rest are iXoSS's own.
 | Source file size | — | 100 MiB | `IXOSS_MAX_SOURCE_BYTES` |
 | Watermark pixels | not documented | 8 MP | `IXOSS_MAX_WATERMARK_RESOLUTION` |
 | Watermark file size | not documented | 16 MiB | `IXOSS_MAX_WATERMARK_BYTES` |
-| Per-request processing time | — | 20 s | `IXOSS_PROCESS_TIMEOUT_MS` |
+| Per-request processing time, queueing included | — | 20 s | `IXOSS_PROCESS_TIMEOUT_MS` |
+| Requests queued for a processing slot | — | 256 | `IXOSS_MAX_QUEUE` |
 
 A watermark gets its own budgets rather than the source image's, and they are
 much tighter: 8 MP against the source's 250 MP. A watermark is a decoration
@@ -163,7 +164,9 @@ The envelope matches OSS's shape — `{"Code": "...", "Message": "..."}` with th
 same JSON layout — so a client written against OSS parses iXoSS's failures. The
 `Code` strings themselves have **not** been cross-checked against OSS's list;
 iXoSS emits `NoSuchKey`, `InvalidArgument`, `InvalidImage`, `SourceTooLarge`,
-`AccessDenied`, `MethodNotAllowed`, `RequestTimeout` and `InternalError`.
+`AccessDenied`, `MethodNotAllowed`, `RequestTimeout`, `ServiceUnavailable` and
+`InternalError`. `ServiceUnavailable` is a `503` with `Retry-After` when no
+processing slot can be had.
 
 A path that escapes the root, names a directory, or does not exist all return the
 same `404 NoSuchKey`, deliberately: distinguishing them maps the filesystem for

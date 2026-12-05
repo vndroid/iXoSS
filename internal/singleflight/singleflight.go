@@ -10,6 +10,7 @@
 package singleflight
 
 import (
+	"context"
 	"fmt"
 	"runtime/debug"
 	"sync"
@@ -33,6 +34,11 @@ type call struct {
 	val  any
 	err  error
 	dups int
+
+	// waiters counts the callers whose context is still live; cancel ends the
+	// work's context once none is left. waiters is guarded by Group.mu.
+	waiters int
+	cancel  context.CancelFunc
 }
 
 // Group collapses duplicate calls.
@@ -45,20 +51,38 @@ type Group struct {
 // returns its result. shared reports whether the result came from another
 // caller's execution.
 func (g *Group) Do(key string, fn func() (any, error)) (v any, err error, shared bool) {
+	return g.DoContext(context.Background(), key,
+		func(context.Context) (any, error) { return fn() })
+}
+
+// DoContext is Do for work that can be cancelled. fn's context carries ctx's
+// values but belongs to the flight, not to the caller that started it: one
+// client hanging up must not fail everyone waiting on the same result. It is
+// cancelled only once every caller's context is done, and from then on the key
+// starts a new flight.
+//
+// A caller whose context ends keeps waiting for the flight to finish; the one
+// running fn has no choice, and the others get the same behaviour.
+func (g *Group) DoContext(ctx context.Context, key string, fn func(context.Context) (any, error)) (v any, err error, shared bool) {
 	g.mu.Lock()
 	if g.m == nil {
 		g.m = make(map[string]*call)
 	}
 	if c, ok := g.m[key]; ok {
 		c.dups++
+		c.waiters++
 		g.mu.Unlock()
+		stop := context.AfterFunc(ctx, func() { g.leave(key, c) })
+		defer stop()
 		c.wg.Wait()
 		return c.val, c.err, true
 	}
-	c := new(call)
+	work, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	c := &call{waiters: 1, cancel: cancel}
 	c.wg.Add(1)
 	g.m[key] = c
 	g.mu.Unlock()
+	stop := context.AfterFunc(ctx, func() { g.leave(key, c) })
 
 	// A panic must become one shared error. Merely releasing the waiters with a
 	// nil value would make every caller panic again on its result assertion.
@@ -68,12 +92,34 @@ func (g *Group) Do(key string, fn func() (any, error)) (v any, err error, shared
 			c.err = PanicError{Value: p, Stack: debug.Stack()}
 			v, err = nil, c.err
 		}
+		stop()
 		g.mu.Lock()
-		delete(g.m, key)
+		g.forget(key, c)
 		g.mu.Unlock()
+		cancel()
 		c.wg.Done()
 	}()
 
-	c.val, c.err = fn()
+	c.val, c.err = fn(work)
 	return c.val, c.err, false
+}
+
+// leave records that one caller of c gave up.
+func (g *Group) leave(key string, c *call) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	c.waiters--
+	if c.waiters == 0 {
+		// Nobody wants the result. Forget the flight before cancelling it, so a
+		// caller arriving now does not inherit the cancellation.
+		g.forget(key, c)
+		c.cancel()
+	}
+}
+
+// forget removes c, unless a newer flight already took the key. g.mu is held.
+func (g *Group) forget(key string, c *call) {
+	if g.m[key] == c {
+		delete(g.m, key)
+	}
 }

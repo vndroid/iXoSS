@@ -49,8 +49,11 @@ GET /healthz
 签名覆盖的是重复斜杠已折叠的路径，因此重定向后签名仍然有效。
 对于签名基于包含重复斜杠路径生成的旧 URL，需要重新签名。
 
-只由两个或更多点号组成的路径段（如 `..`、`...`）一律返回 `404 NoSuchKey`，无论如何
-百分号编码；水印对象键遵循同一规则。这类路径不会被折叠，因此只放行 `/public/` 的
+请求路径只做一次百分号解码：`a%2520b.jpg` 指向文件 `a%20b.jpg`。水印对象键
+不做百分号解码。
+
+解码后只由两个或更多点号组成的路径段（如 `..`、`%2e%2e`、`...`）返回
+`404 NoSuchKey`；水印对象键遵循同一规则。这类路径不会被折叠，因此只放行 `/public/` 的
 代理无法被 `/public/../private/` 绕过。单个 `.` 和仅仅包含点号的文件名（如
 `..photo.jpg`）照常提供。
 
@@ -397,9 +400,10 @@ Docker 镜像使用 libvips 8.19.0 和支持 APNG 的 libpng，转换为 WebP �
 | `IXOSS_STYLES` | *（未设置）* | 将样式名映射到 `image/...` 链的 JSON 文件；启动时加载和验证 |
 | `IXOSS_PASSTHROUGH_NON_IMAGES` | `false` | 允许原始对象端点提供非注册图像类型的字节；否则返回 `415` |
 | `IXOSS_BIND` | `:8080` | 监听地址 |
-| `IXOSS_CONCURRENCY` | `GOMAXPROCS` | 同时编码数 |
+| `IXOSS_CONCURRENCY` | `GOMAXPROCS` | 同时编码数，也是同时读入内存的完整源文件数 |
+| `IXOSS_MAX_QUEUE` | `256` | 等待名额的请求数上限；`0` 表示不限 |
 | `IXOSS_MAX_SOURCE_BYTES` | `104857600` | 拒绝更大的源文件 |
-| `IXOSS_PROCESS_TIMEOUT_MS` | `20000` | 每请求处理截止时间 |
+| `IXOSS_PROCESS_TIMEOUT_MS` | `20000` | 每请求截止时间，包含排队和处理 |
 | `IXOSS_CACHE_CONTROL` | `public, max-age=300` | 成功响应的缓存策略 |
 | `IXOSS_CACHE_MAX_BYTES` | `0` *（无限制）* | 超过此值时驱逐最近最少使用的条目 |
 | `IXOSS_CACHE_MAX_AGE_HOURS` | `0` *（无时间限制）* | 驱逐超过此时间未访问的条目 |
@@ -414,6 +418,11 @@ Docker 镜像使用 libvips 8.19.0 和支持 APNG 的 libpng，转换为 WebP �
 | `IXOSS_SIGNATURE_SIZE` | `32` | 保留的 HMAC 字节数，1..32 |
 | `IXOSS_TRUSTED_SIGNATURES` | *（未设置）* | 原样接受的签名字符串 |
 | `IXOSS_LOG_LEVEL` | `info` | debug / info / warn / error |
+
+源文件在取得名额后才读入内存，排队中的请求开销很小。队列已满或截止时间内没有
+空闲名额时返回 `503 ServiceUnavailable` 并带 `Retry-After`；处理本身超时返回
+`504 RequestTimeout`。相同的请求共享一次处理，只有当所有等待它的客户端都断开时
+才放弃。缓存命中、原图和只读文件头的 `info` 不需要名额。
 
 `IXOSS_ROOT` 是必需的，必须指定一个已存在的目录。
 

@@ -97,7 +97,8 @@ iXoSS 是自托管的，因此这些是配置而不是平台策略。
 | 源文件大小 | — | 100 MiB | `IXOSS_MAX_SOURCE_BYTES` |
 | 水印像素数 | 未文档化 | 8 MP | `IXOSS_MAX_WATERMARK_RESOLUTION` |
 | 水印文件大小 | 未文档化 | 16 MiB | `IXOSS_MAX_WATERMARK_BYTES` |
-| 每请求处理时间 | — | 20 秒 | `IXOSS_PROCESS_TIMEOUT_MS` |
+| 每请求处理时间（含排队） | — | 20 秒 | `IXOSS_PROCESS_TIMEOUT_MS` |
+| 等待处理名额的请求数 | — | 256 | `IXOSS_MAX_QUEUE` |
 
 水印有自己的预算，而不是源图像的预算，而且严格得多：8 MP 对比源的 250 MP。
 水印是合成到图像上的装饰，源上限对于装饰来说太宽松了——
@@ -151,7 +152,8 @@ level=INFO msg="encodable formats" formats="[jpg png webp gif avif jxl tiff bmp 
 ——因此针对 OSS 编写的客户端可以解析 iXoSS 的失败。
 `Code` 字符串本身**没有**与 OSS 的列表进行交叉检查；
 iXoSS 发出 `NoSuchKey`、`InvalidArgument`、`InvalidImage`、`SourceTooLarge`、
-`AccessDenied`、`MethodNotAllowed`、`RequestTimeout` 和 `InternalError`。
+`AccessDenied`、`MethodNotAllowed`、`RequestTimeout`、`ServiceUnavailable` 和
+`InternalError`。拿不到处理名额时返回 `503 ServiceUnavailable` 并带 `Retry-After`。
 
 逃逸根目录的路径、指定目录的路径或不存在的路径都返回相同的 `404 NoSuchKey`，
 这是有意的：区分它们会为探测者绘制文件系统地图。包含 `..` 这类纯点号路径段的

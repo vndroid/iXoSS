@@ -2,6 +2,7 @@ package httpserver
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"net/http"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/vndroid/iXoSS/internal/imagetype"
 	"github.com/vndroid/iXoSS/internal/options"
 	"github.com/vndroid/iXoSS/internal/ossprocess"
+	"github.com/vndroid/iXoSS/internal/source"
 )
 
 // tryServeOriginal runs only after a disk cache miss. Returning false leaves
@@ -44,21 +46,31 @@ func (s *Server) tryServeOriginal(w http.ResponseWriter, r *http.Request, chain 
 	if chain.NeedsSourceSize() && (width <= 0 || height <= 0) {
 		// Formats without a header parser need a metadata load, not a transcode.
 		// Keep the original bytes for transmission because ReadAll consumes obj.
-		data, err := readAll(obj, s.cfg.MaxSourceBytes)
-		if err != nil {
-			s.failFetch(w, r, err)
+		if err := s.acquireWithin(r.Context()); err != nil {
+			s.failBusy(w, r)
 			return true
 		}
-		src, err := imagedata.NewFromBytes(data)
+		width, height, err = s.measure(obj)
 		if err != nil {
+			var big errSourceTooLarge
+			if errors.As(err, &big) {
+				s.failTooLarge(w, r, big)
+				return true
+			}
 			return false
 		}
-		defer src.Close()
-		width, height, err = s.sourceSize(data, src)
+		// Measuring consumed the object. Reopen rather than keep the bytes in
+		// memory while a client downloads them without holding a slot.
+		again, err := s.src.Open(r.Context(), r.URL.Path)
 		if err != nil {
+			s.failSource(w, r, err)
+			return true
+		}
+		defer again.Close()
+		if again.Size != obj.Size || again.ModTime != obj.ModTime {
 			return false
 		}
-		body = bytes.NewReader(data)
+		body = again
 	}
 	if !chain.MatchesOriginal(width, height, format, negotiated) {
 		return false
@@ -72,4 +84,20 @@ func (s *Server) tryServeOriginal(w http.ResponseWriter, r *http.Request, chain 
 	}
 	s.writeOriginal(w, r, &obj.Info, format.Mime(), body)
 	return true
+}
+
+// measure reads obj for its dimensions and releases the processing slot the
+// caller acquired.
+func (s *Server) measure(obj *source.Object) (int, int, error) {
+	defer s.release()
+	data, err := readAll(obj, s.cfg.MaxSourceBytes)
+	if err != nil {
+		return 0, 0, err
+	}
+	src, err := imagedata.NewFromBytes(data)
+	if err != nil {
+		return 0, 0, err
+	}
+	defer src.Close()
+	return s.sourceSize(data, src)
 }

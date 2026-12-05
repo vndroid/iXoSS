@@ -23,6 +23,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/vndroid/iXoSS/internal/auximageprovider"
@@ -82,6 +83,9 @@ type Config struct {
 	WatermarkCacheBytes int64
 	// Concurrency caps simultaneous image processing. Zero means GOMAXPROCS.
 	Concurrency int
+	// MaxQueue caps requests waiting for a processing slot; more are answered
+	// 503. Zero or less leaves the queue unbounded.
+	MaxQueue int
 	// ProcessTimeout bounds one transcode, not counting the local file read.
 	ProcessTimeout time.Duration
 	// CacheControl is sent with successful image responses.
@@ -152,6 +156,7 @@ const (
 // NewDefaultConfig returns usable defaults.
 func NewDefaultConfig() Config {
 	return Config{
+		MaxQueue:       DefaultMaxQueue,
 		MaxSourceBytes: 100 << 20,
 		ProcessTimeout: 20 * time.Second,
 		CacheControl:   "public, max-age=300",
@@ -174,6 +179,7 @@ type Server struct {
 	// image; letting N requests each do that turns a small box into a queue with
 	// extra steps.
 	sem    chan struct{}
+	queued atomic.Int64 // requests waiting for sem
 	flight singleflight.Group
 
 	// watermarks is handed to the processor at construction time; it reads the
@@ -472,15 +478,19 @@ func (s *Server) serveAverageHue(w http.ResponseWriter, r *http.Request) {
 	// The decode below reads the whole object into memory, so this endpoint is
 	// bounded by the same limit as a transform. It used to have no bound at all,
 	// which made it the cheapest way to ask the process to allocate 2 GB.
-	b, err := s.fetchAll(r.Context(), r.URL.Path, s.cfg.MaxSourceBytes)
+	obj, err := s.src.Open(r.Context(), r.URL.Path)
 	if err != nil {
-		s.failFetch(w, r, err)
+		s.failSource(w, r, err)
+		return
+	}
+	defer obj.Close()
+	if overLimit(obj.Size, s.cfg.MaxSourceBytes) {
+		s.failTooLarge(w, r, errSourceTooLarge{size: obj.Size, limit: s.cfg.MaxSourceBytes})
 		return
 	}
 
-	hue, err := s.averageHue(b)
-	if err != nil {
-		s.fail(w, r, http.StatusUnprocessableEntity, "InvalidImage", "the image could not be read")
+	hue, ok := s.hueOf(w, r, obj)
+	if !ok {
 		return
 	}
 
@@ -498,11 +508,31 @@ func (s *Server) serveAverageHue(w http.ResponseWriter, r *http.Request) {
 	w.Write([]byte(body))
 }
 
-// averageHue decodes one frame and returns its mean colour.
-func (s *Server) averageHue(b []byte) (color.RGB, error) {
-	s.acquire()
+// hueOf reads and decodes obj while holding a processing slot, which is given
+// back before the answer is written. It reports false after writing a failure.
+func (s *Server) hueOf(w http.ResponseWriter, r *http.Request, obj *source.Object) (color.RGB, bool) {
+	if err := s.acquireWithin(r.Context()); err != nil {
+		s.failBusy(w, r)
+		return color.RGB{}, false
+	}
 	defer s.release()
 
+	b, err := readAll(obj, s.cfg.MaxSourceBytes)
+	if err != nil {
+		s.failFetch(w, r, err)
+		return color.RGB{}, false
+	}
+	hue, err := s.averageHue(b)
+	if err != nil {
+		s.fail(w, r, http.StatusUnprocessableEntity, "InvalidImage", "the image could not be read")
+		return color.RGB{}, false
+	}
+	return hue, true
+}
+
+// averageHue decodes one frame and returns its mean colour. The caller holds a
+// processing slot.
+func (s *Server) averageHue(b []byte) (color.RGB, error) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	defer vips.Cleanup()
@@ -573,7 +603,7 @@ func (s *Server) serveInfo(w http.ResponseWriter, r *http.Request) {
 	needsGeometry := errors.As(err, &unsupported) || errors.Is(err, imageinfo.ErrHeaderTooShort)
 
 	if needsGeometry || !info.FrameCountKnown {
-		refined, rerr := s.infoViaVips(obj, info)
+		refined, rerr := s.infoViaVips(r.Context(), obj, info)
 		switch {
 		case rerr == nil:
 			info, err = refined, nil
@@ -589,6 +619,10 @@ func (s *Server) serveInfo(w http.ResponseWriter, r *http.Request) {
 	var big errSourceTooLarge
 	if errors.As(err, &big) {
 		s.failTooLarge(w, r, big)
+		return
+	}
+	if errors.Is(err, errBusy) {
+		s.failBusy(w, r)
 		return
 	}
 	if err != nil {
@@ -623,12 +657,17 @@ func (s *Server) serveInfo(w http.ResponseWriter, r *http.Request) {
 // bytes — so they are never touched here.
 //
 // This reads the open file under MaxSourceBytes when its header is insufficient.
-func (s *Server) infoViaVips(obj *source.Object, partial *imageinfo.Info) (*imageinfo.Info, error) {
+func (s *Server) infoViaVips(ctx context.Context, obj *source.Object, partial *imageinfo.Info) (*imageinfo.Info, error) {
 	limit := s.cfg.MaxSourceBytes
 
 	if overLimit(obj.Size, limit) {
 		return nil, errSourceTooLarge{size: obj.Size, limit: limit}
 	}
+
+	if err := s.acquireWithin(ctx); err != nil {
+		return nil, err
+	}
+	defer s.release()
 
 	b, err := readAll(obj, limit)
 	if err != nil {
@@ -640,9 +679,6 @@ func (s *Server) infoViaVips(obj *source.Object, partial *imageinfo.Info) (*imag
 		return nil, err
 	}
 	defer data.Close()
-
-	s.acquire()
-	defer s.release()
 
 	img := new(vips.Image)
 	defer img.Clear()
@@ -732,8 +768,10 @@ func (s *Server) serveProcessed(w http.ResponseWriter, r *http.Request, chain *o
 
 	// Collapse duplicate work: a page referencing the same transform twelve
 	// times should cost one encode, not twelve.
-	res, err, shared := s.flight.Do(key.Hash(), func() (any, error) {
-		return s.process(r.Context(), r.URL.Path, chain, negotiated)
+	// The work runs on the flight's context, not this request's: it is cancelled
+	// only when every request waiting for it has gone.
+	res, err, shared := s.flight.DoContext(r.Context(), key.Hash(), func(ctx context.Context) (any, error) {
+		return s.process(ctx, r.URL.Path, chain, negotiated)
 	})
 	if err != nil {
 		s.failProcess(w, r, err)
@@ -883,6 +921,18 @@ type processed struct {
 //
 // ProcessTimeout bounds the encode after the local file has been read.
 func (s *Server) process(ctx context.Context, urlPath string, chain *ossprocess.Chain, negotiated imagetype.Type) (*processed, error) {
+	// The deadline covers the wait for a slot as well as the work, and nothing
+	// is read until the slot is held.
+	if s.cfg.ProcessTimeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, s.cfg.ProcessTimeout)
+		defer cancel()
+	}
+	if err := s.acquire(ctx); err != nil {
+		return nil, err
+	}
+	defer s.release()
+
 	b, err := s.fetchAll(ctx, urlPath, s.cfg.MaxSourceBytes)
 	if err != nil {
 		return nil, err
@@ -902,12 +952,6 @@ func (s *Server) process(ctx context.Context, urlPath string, chain *ossprocess.
 		}
 	}
 
-	if s.cfg.ProcessTimeout > 0 {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, s.cfg.ProcessTimeout)
-		defer cancel()
-	}
-
 	o := options.New()
 	if err := chain.Apply(o, srcW, srcH, src.Format()); err != nil {
 		return nil, err
@@ -915,9 +959,6 @@ func (s *Server) process(ctx context.Context, urlPath string, chain *ossprocess.
 	if chain.IsAutoFormat() {
 		setAutoFormat(o, src.Format(), negotiated)
 	}
-
-	s.acquire()
-	defer s.release()
 
 	res, err := s.proc.ProcessImage(ctx, src, o)
 	if err != nil {
@@ -949,6 +990,7 @@ func setAutoFormat(o *options.Options, source, negotiated imagetype.Type) {
 
 // sourceSize reads the source's pixel dimensions as cheaply as the format
 // allows: a header parse for JPEG/PNG/GIF/WebP, a libvips header load otherwise.
+// The caller holds a processing slot.
 func (s *Server) sourceSize(b []byte, data imagedata.ImageData) (int, int, error) {
 	info, err := imageinfo.Read(bytes.NewReader(b), int64(len(b)))
 
@@ -959,9 +1001,6 @@ func (s *Server) sourceSize(b []byte, data imagedata.ImageData) (int, int, error
 	// exactly the action that needs the source dimensions.
 	var unsupported imageinfo.ErrUnsupportedContainer
 	if errors.As(err, &unsupported) || errors.Is(err, imageinfo.ErrHeaderTooShort) {
-		s.acquire()
-		defer s.release()
-
 		img := new(vips.Image)
 		defer img.Clear()
 		if lerr := img.Load(data, 1.0, 0, 1); lerr != nil {
@@ -1043,10 +1082,6 @@ func (e errSourceTooLarge) Error() string {
 }
 
 func (e errSourceTooLarge) StatusCode() int { return http.StatusRequestEntityTooLarge }
-
-// acquire/release bound concurrent libvips work.
-func (s *Server) acquire() { s.sem <- struct{}{} }
-func (s *Server) release() { <-s.sem }
 
 func (s *Server) writeImage(w http.ResponseWriter, r *http.Request, e *cache.Entry, size int64, mime, cacheStatus string) {
 	if mime == "" {
@@ -1153,6 +1188,12 @@ func (s *Server) failProcess(w http.ResponseWriter, r *http.Request, err error) 
 		// is simply bigger than this deployment will composite. Same status a
 		// too-large source gets, for the same reason.
 		s.fail(w, r, http.StatusRequestEntityTooLarge, "SourceTooLarge", ErrWatermarkTooLarge.Error())
+		return
+	}
+	// Canceled means every client waiting for the work has gone; it is not an
+	// image failure and not worth an error log.
+	if errors.Is(err, errBusy) || errors.Is(err, context.Canceled) {
+		s.failBusy(w, r)
 		return
 	}
 	if errors.Is(err, context.DeadlineExceeded) {

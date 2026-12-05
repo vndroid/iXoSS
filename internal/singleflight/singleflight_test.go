@@ -1,6 +1,7 @@
 package singleflight
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"sync"
@@ -113,3 +114,114 @@ func TestPanicErrorCarriesTheStack(t *testing.T) {
 }
 
 func panicsForStackTest() { panic("where") }
+
+type contextKey struct{}
+
+// startFlight runs a flight whose work reports its context and then blocks
+// until release is closed, returning the context's error as its result.
+func startFlight(g *Group, ctx context.Context, release <-chan struct{}) (<-chan context.Context, <-chan error) {
+	work := make(chan context.Context, 1)
+	done := make(chan error, 1)
+	go func() {
+		_, err, _ := g.DoContext(ctx, "k", func(c context.Context) (any, error) {
+			work <- c
+			<-release
+			return nil, c.Err()
+		})
+		done <- err
+	}()
+	return work, done
+}
+
+// join adds a waiter to the running flight and returns once it is counted.
+func join(t *testing.T, g *Group, ctx context.Context, dups int) <-chan error {
+	t.Helper()
+	done := make(chan error, 1)
+	go func() {
+		_, err, shared := g.DoContext(ctx, "k", func(context.Context) (any, error) {
+			return nil, errors.New("the follower ran its own work")
+		})
+		if !shared {
+			err = errors.New("the follower was not coalesced")
+		}
+		done <- err
+	}()
+	waitForDuplicates(t, g, "k", dups)
+	return done
+}
+
+func waitForWaiters(t *testing.T, g *Group, key string, want int) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		g.mu.Lock()
+		got := 0
+		if c := g.m[key]; c != nil {
+			got = c.waiters
+		}
+		g.mu.Unlock()
+		if got == want {
+			return
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatalf("did not observe %d live waiters", want)
+}
+
+func TestLeaderLeavingDoesNotCancelFollowers(t *testing.T) {
+	var g Group
+	release := make(chan struct{})
+	base := context.WithValue(context.Background(), contextKey{}, "kept")
+	leader, cancel := context.WithCancel(base)
+	work, leaderDone := startFlight(&g, leader, release)
+	ctx := <-work
+	follower := join(t, &g, context.Background(), 1)
+
+	cancel()
+	waitForWaiters(t, &g, "k", 1)
+	if ctx.Err() != nil {
+		t.Fatalf("work cancelled with a follower still waiting: %v", ctx.Err())
+	}
+	if ctx.Value(contextKey{}) != "kept" {
+		t.Fatal("the work context lost the caller's values")
+	}
+	close(release)
+	if err := <-follower; err != nil {
+		t.Fatalf("follower: %v", err)
+	}
+	if err := <-leaderDone; err != nil {
+		t.Fatalf("leader: %v", err)
+	}
+}
+
+func TestEveryCallerLeavingCancelsAndForgetsTheFlight(t *testing.T) {
+	var g Group
+	release := make(chan struct{})
+	leader, cancelLeader := context.WithCancel(context.Background())
+	follower, cancelFollower := context.WithCancel(context.Background())
+	work, leaderDone := startFlight(&g, leader, release)
+	ctx := <-work
+	followerDone := join(t, &g, follower, 1)
+
+	cancelFollower()
+	cancelLeader()
+	select {
+	case <-ctx.Done():
+	case <-time.After(2 * time.Second):
+		t.Fatal("work not cancelled after every caller left")
+	}
+
+	// The abandoned work is still running; a new caller must not join it.
+	v, err, shared := g.DoContext(context.Background(), "k",
+		func(context.Context) (any, error) { return 7, nil })
+	if err != nil || v != 7 || shared {
+		t.Fatalf("new caller = (%v, %v, %v), want (7, nil, false)", v, err, shared)
+	}
+
+	close(release)
+	for _, done := range []<-chan error{leaderDone, followerDone} {
+		if err := <-done; !errors.Is(err, context.Canceled) {
+			t.Fatalf("abandoned caller: %v, want context.Canceled", err)
+		}
+	}
+}
