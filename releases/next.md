@@ -12,6 +12,7 @@ Operating the service: every request is logged, Prometheus metrics are available
 - `GET /readyz` answers `503` when libvips, `IXOSS_ROOT` or `IXOSS_CACHE_DIR` is unusable. It needs no signature.
 - `IXOSS_METRICS_BIND` serves Prometheus metrics at `/metrics` on a separate listener. It is off by default and has no authentication.
 - Run `docker run --rm -it IMAGE sh` to open a debug shell. The image still starts `ixoss` by default and accepts `--version` directly.
+- Import `grafana/ixoss-overview.json` to monitor iXoSS traffic, latency, cache activity, processing saturation and libvips memory in Grafana.
 
 ## Changed
 
