@@ -881,6 +881,12 @@ UID 10001. Override configuration with Docker's `-e IXOSS_...` options.
 The build context includes source, package recipes, module files and license notices;
 private configuration and build artifacts are excluded.
 
+Start a temporary shell in the image with `docker run --rm -it ixoss:alpine3.23 sh`,
+or run `docker exec -it <container> sh` to inspect a running instance. The image
+starts `ixoss` by default, forwards flag-only invocations such as `--version`
+to `ixoss`, and runs commands such as `sh` with their arguments as supplied.
+The shell uses the same UID/GID 10001 by default.
+
 Or use the [Compose example](compose.example.yaml), which includes a persistent
 cache volume, a health check and automatic restart. It checks the cache every
 10 minutes, enforcing a 1 GiB size limit and removing entries not accessed for

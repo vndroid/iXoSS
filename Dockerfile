@@ -80,7 +80,7 @@ COPY tools/ ./tools/
 COPY releases/ ./releases/
 COPY packaging/ ./packaging/
 COPY third_party/ ./third_party/
-COPY LICENSE LICENSE-imgproxy NOTICE README.md DIFF.md Dockerfile compose.example.yaml ./
+COPY LICENSE LICENSE-imgproxy NOTICE README.md DIFF.md Dockerfile docker-entrypoint.sh compose.example.yaml ./
 # The source archive is byte-for-byte reproducible: GNU tar with sorted
 # entries, fixed times, owners and modes, and gzip without a name or timestamp,
 # so every build of the same tree, on any architecture or runner, gives the
@@ -94,7 +94,7 @@ RUN set -o pipefail \
     && tar --format=gnu --sort=name --mtime=@0 \
         --owner=0 --group=0 --numeric-owner --mode=u+rwX,go=rX \
         -cf - native-source cmd internal vendor tools releases packaging third_party \
-        go.mod go.sum LICENSE LICENSE-imgproxy NOTICE README.md DIFF.md Dockerfile compose.example.yaml \
+        go.mod go.sum LICENSE LICENSE-imgproxy NOTICE README.md DIFF.md Dockerfile docker-entrypoint.sh compose.example.yaml \
         | gzip -n > /out/source.tar.gz
 ARG CHANNEL=DEVELOPMENT
 ARG BUILD_DATE=""
@@ -129,6 +129,7 @@ COPY --from=native /native-licenses/ /usr/share/doc/ixoss/licenses/
 COPY --from=harfbuzz-native /harfbuzz-licenses/ /usr/share/doc/ixoss/licenses/
 COPY --from=vips-native /vips-licenses/ /usr/share/doc/ixoss/licenses/
 COPY --from=build /out/ixoss /usr/local/bin/ixoss
+COPY --chmod=755 docker-entrypoint.sh /docker-entrypoint.sh
 COPY LICENSE LICENSE-imgproxy NOTICE /usr/share/doc/ixoss/
 COPY third_party/imgproxy/ /usr/share/doc/ixoss/imgproxy/
 COPY third_party/licenses/ /usr/share/doc/ixoss/licenses/
@@ -143,4 +144,5 @@ ENV IXOSS_ROOT=/srv/images \
 
 USER ixoss:ixoss
 EXPOSE 8080
-ENTRYPOINT ["ixoss"]
+ENTRYPOINT ["/docker-entrypoint.sh"]
+CMD ["ixoss"]

@@ -1,6 +1,7 @@
 # Only build inputs enter the context; local configuration and images stay out.
 **
 !Dockerfile
+!docker-entrypoint.sh
 !.dockerignore
 !go.mod
 !go.sum

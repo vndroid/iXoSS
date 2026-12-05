@@ -764,6 +764,11 @@ docker run --rm -p 8080:8080 \
 请使其可被 UID 10001 写入。使用 Docker 的 `-e IXOSS_...` 选项覆盖配置。
 构建上下文仅包含 Go 源文件、模块文件和许可证声明。
 
+运行 `docker run --rm -it ixoss:alpine3.23 sh` 可启动临时调试容器，
+也可用 `docker exec -it <容器名> sh` 进入正在运行的容器。镜像默认启动 `ixoss`，
+将 `--version` 等选项交给 `ixoss`，并按原样执行 `sh` 等显式命令及其参数。
+调试 shell 默认同样以 UID/GID 10001 运行。
+
 或使用 [Compose 示例](compose.example.yaml)，包含持久缓存卷、健康检查和自动重启。
 它每 10 分钟检查缓存，执行 1 GiB 大小限制并移除 7 天未访问的条目。
 调整示例中的 `IXOSS_CACHE_*` 环境变量来更改这些限制：

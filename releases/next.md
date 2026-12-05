@@ -11,6 +11,7 @@ Operating the service: every request is logged, Prometheus metrics are available
 - Access logs include the `x-oss-process` query value and omit all other query parameters, including `x-ixoss-signature`. `IXOSS_ACCESS_LOG=false` turns access logs off.
 - `GET /readyz` answers `503` when libvips, `IXOSS_ROOT` or `IXOSS_CACHE_DIR` is unusable. It needs no signature.
 - `IXOSS_METRICS_BIND` serves Prometheus metrics at `/metrics` on a separate listener. It is off by default and has no authentication.
+- Run `docker run --rm -it IMAGE sh` to open a debug shell. The image still starts `ixoss` by default and accepts `--version` directly.
 
 ## Changed
 
