@@ -77,6 +77,7 @@ RUN go mod download
 COPY cmd/ ./cmd/
 COPY internal/ ./internal/
 COPY tools/ ./tools/
+COPY releases/ ./releases/
 COPY packaging/ ./packaging/
 COPY third_party/ ./third_party/
 COPY LICENSE LICENSE-imgproxy NOTICE README.md DIFF.md Dockerfile compose.example.yaml ./
@@ -92,7 +93,7 @@ RUN set -o pipefail \
     && cp -r /out/native-source ./native-source \
     && tar --format=gnu --sort=name --mtime=@0 \
         --owner=0 --group=0 --numeric-owner --mode=u+rwX,go=rX \
-        -cf - native-source cmd internal vendor tools packaging third_party \
+        -cf - native-source cmd internal vendor tools releases packaging third_party \
         go.mod go.sum LICENSE LICENSE-imgproxy NOTICE README.md DIFF.md Dockerfile compose.example.yaml \
         | gzip -n > /out/source.tar.gz
 ARG CHANNEL=DEVELOPMENT

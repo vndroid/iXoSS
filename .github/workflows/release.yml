@@ -1,6 +1,6 @@
-# A vX.Y.Z tag runs CI, then builds and checks each release image by digest.
-# Verify both builds produced the same source archive and publish it before
-# assigning GHCR tags.
+# A vX.Y.Z tag needs releases/vX.Y.Z.md, which heads the GitHub release. It runs
+# CI, then builds and checks each release image by digest. Verify both builds
+# produced the same source archive and publish it before assigning GHCR tags.
 name: release
 
 on:
@@ -26,6 +26,10 @@ jobs:
       source_url: ${{ steps.release.outputs.source_url }}
     steps:
       - uses: actions/checkout@v7
+
+      # Before anything is built: see releases/README.md.
+      - name: Check the release notes
+        run: python3 tools/check_release_notes.py "releases/$GITHUB_REF_NAME.md"
 
       - name: Read the version and runtime Alpine tag
         id: release
@@ -167,6 +171,9 @@ jobs:
       VERSION: ${{ needs.prepare.outputs.version }}
 
     steps:
+      # For the release notes; before the download, since checkout cleans.
+      - uses: actions/checkout@v7
+
       - uses: actions/download-artifact@v8
         with:
           path: dist
@@ -202,7 +209,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          cat > notes.md <<NOTES
+          cp "releases/$GITHUB_REF_NAME.md" notes.md
+          cat >> notes.md <<NOTES
+
           ## Container image (linux/amd64 and linux/arm64)
 
               docker pull $IMAGE:$IMAGE_TAG

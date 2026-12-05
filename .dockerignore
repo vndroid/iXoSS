@@ -28,6 +28,8 @@
 !packaging/vips/README.md
 !tools/
 !tools/*.py
+!releases/
+!releases/*.md
 !README.md
 !DIFF.md
 !compose.example.yaml
