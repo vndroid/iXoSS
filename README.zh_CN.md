@@ -748,7 +748,7 @@ internal/timeout/        iXoSS 从 imgproxy 的 server 包中需要的唯一函�
 - 对于 AVIF 输出：libheif 需要配合 AV1 **编码器**构建（aom、SVT-AV1 或 rav1e）
 - 对于 JPEG XL 输出：libjxl
 
-Alpine 3.23（`vips` 8.17.3、`libheif` 1.23.0）：
+Alpine 3.24（使用发行版软件包）：
 
 ```sh
 apk add --no-cache \
@@ -759,7 +759,7 @@ apk add --no-cache \
 
 Alpine 自带的 Go 可能落后于本模块要求的 Go 1.27.4 以及后续的标准库安全修复。
 CI 和下面的镜像使用官方的
-`golang:1.27-alpine3.23` 镜像构建，其标签浮动到最新的 1.27.x；
+`golang:1.27-alpine3.24` 镜像构建，其标签浮动到最新的 1.27.x；
 在 Docker 之外，从 go.dev 安装 Go 而不是从 apk。
 
 仅运行时，不含工具链：
@@ -793,8 +793,8 @@ level=INFO msg="encodable formats" formats="[jpg png webp gif avif jxl tiff bmp 
 因为它是 OSS 默认命名的字体，因此 `type_` 解析为 iXoSS 映射期望的同一字体；
 `font-noto-cjk` 是一个大包，如果文字不会是中文则可以省略。
 
-构建仓库的 [Dockerfile](Dockerfile)，使用 Go 1.27 在 Alpine 3.23 上编译，
-Alpine 3.23 作为运行时：
+构建仓库的 [Dockerfile](Dockerfile)，使用 Go 1.27 在 Alpine 3.24 上编译，
+Alpine 3.24 作为运行时：
 
 独立的 Alpine SDK 构建阶段通过 APKBUILD/abuild 分别生成带签名的
 libvips 8.19.0、libheif 1.23.7 和 HarfBuzz 15.2.0 APK，
@@ -804,13 +804,13 @@ libvips 8.19.0、libheif 1.23.7 和 HarfBuzz 15.2.0 APK，
 [libheif 说明](packaging/libheif/README.md) 和 [HarfBuzz 说明](packaging/harfbuzz/README.md)。
 
 ```sh
-docker build -t ixoss:alpine3.23 .
+docker build -t ixoss:alpine3.24 .
 mkdir -p images
 docker run --rm -p 8080:8080 \
   --cap-add=SYS_NICE \
   -v "$PWD/images:/srv/images:ro" \
   --mount type=volume,source=ixoss-cache,target=/var/cache/ixoss \
-  ixoss:alpine3.23
+  ixoss:alpine3.24
 ```
 
 镜像包含 AVIF 和 JPEG XL 模块、中文水印字体和许可证声明。
@@ -819,7 +819,7 @@ docker run --rm -p 8080:8080 \
 请使其可被 UID 10001 写入。使用 Docker 的 `-e IXOSS_...` 选项覆盖配置。
 构建上下文仅包含 Go 源文件、模块文件和许可证声明。
 
-运行 `docker run --rm -it ixoss:alpine3.23 sh` 可启动临时调试容器，
+运行 `docker run --rm -it ixoss:alpine3.24 sh` 可启动临时调试容器，
 也可用 `docker exec -it <容器名> sh` 进入正在运行的容器。镜像默认启动 `ixoss`，
 将 `--version` 等选项交给 `ixoss`，并按原样执行 `sh` 等显式命令及其参数。
 调试 shell 默认同样以 UID/GID 10001 运行。
@@ -1138,7 +1138,7 @@ bright,20/contrast,20 [ 0,  83, 179, 255, 255]
 以及编码器探针是否同意在没有任何编码器特殊对待的大小上的真实编码。
 上面的像素级检查仍然不在其中：它们需要真实图像，而且是手动运行的。
 
-CI（`.github/workflows/ci.yml`）在 Alpine 3.23（`golang:1.27-alpine3.23`）上
+CI（`.github/workflows/ci.yml`）在 Alpine 3.24（`golang:1.27-alpine3.24`）上
 构建并运行这些测试，安装 `vips-heif` 和 `vips-jxl`，
 针对相同的 libvips 头运行 `staticcheck`，并添加 `gofmt` 和 `go mod tidy` 检查。
 `.github/workflows/govulncheck.yml` 每周和每次发布时检查可达的已知漏洞，

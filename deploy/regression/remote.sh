@@ -8,7 +8,7 @@
 #   alpine       .github/workflows/ci.yml          Dockerfile build stage, then
 #                                                  build, vet, staticcheck,
 #                                                  test and the ASan pass in it
-#   govulncheck  .github/workflows/govulncheck.yml golang:1.27-alpine3.23 with
+#   govulncheck  .github/workflows/govulncheck.yml golang:1.27-alpine3.24 with
 #                                                  Alpine's vips-dev
 #
 # When a workflow changes, change this file with it.
@@ -61,7 +61,7 @@ $script"
 }
 
 echo "== tidy: gofmt and go.mod"
-in_container golang:1.27-alpine3.23 '
+in_container golang:1.27-alpine3.24 '
 	go version
 	unformatted="$(gofmt -l .)"
 	if [ -n "$unformatted" ]; then
@@ -91,7 +91,7 @@ in_container ixoss-ci:build '
 
 if [ "$vuln" = vuln ]; then
 	echo "== govulncheck"
-	in_container golang:1.27-alpine3.23 '
+	in_container golang:1.27-alpine3.24 '
 		apk add --no-cache build-base pkgconf vips-dev
 		go version
 		GOTOOLCHAIN=auto GOBIN=/tmp/bin go install golang.org/x/vuln/cmd/govulncheck@latest

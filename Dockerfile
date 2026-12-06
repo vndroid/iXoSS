@@ -1,4 +1,4 @@
-FROM alpine:3.23 AS native
+FROM alpine:3.24 AS native
 RUN apk add --no-cache alpine-sdk doas 'ca-certificates-bundle>=20261020-r0' \
     && adduser -D builder \
     && addgroup builder abuild \
@@ -13,7 +13,7 @@ ENV PACKAGER="iXoSS build <build@ixoss.invalid>" JOBS=2
 RUN sh /build_native.sh
 
 # A separate SDK stage keeps HarfBuzz changes from rebuilding libheif.
-FROM alpine:3.23 AS harfbuzz-native
+FROM alpine:3.24 AS harfbuzz-native
 RUN apk add --no-cache alpine-sdk doas 'ca-certificates-bundle>=20261020-r0' \
     && adduser -D builder \
     && addgroup builder abuild \
@@ -27,7 +27,7 @@ USER builder
 ENV PACKAGER="iXoSS HarfBuzz build <harfbuzz-build@ixoss.invalid>" JOBS=2
 RUN sh /build_harfbuzz.sh
 
-FROM alpine:3.23 AS vips-native
+FROM alpine:3.24 AS vips-native
 RUN apk add --no-cache alpine-sdk doas 'ca-certificates-bundle>=20261020-r0' \
     && adduser -D builder \
     && addgroup builder abuild \
@@ -53,7 +53,7 @@ COPY --from=harfbuzz-native /harfbuzz-keys/ /keys/
 COPY --from=vips-native /vips-apks/ /apks/
 COPY --from=vips-native /vips-keys/ /keys/
 
-FROM golang:1.27-alpine3.23 AS build
+FROM golang:1.27-alpine3.24 AS build
 # Use the signed packages directly from the export stage during installation.
 RUN --mount=type=bind,from=native-export,source=/apks,target=/tmp/native-apks \
     --mount=type=bind,from=native-export,source=/keys,target=/tmp/native-keys \
@@ -108,7 +108,7 @@ RUN build_date="${BUILD_DATE:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}" \
 FROM scratch AS source-export
 COPY --from=build /out/source.tar.gz /ixoss-source.tar.gz
 
-FROM alpine:3.23 AS runtime
+FROM alpine:3.24 AS runtime
 ARG IXOSS_SOURCE_URL=""
 
 # Trust this build's key only for installation; retain the normal Alpine keys.

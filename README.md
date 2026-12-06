@@ -872,7 +872,7 @@ down are for working on the code, not for running it.
 - for AVIF output: libheif built with an AV1 **encoder** (aom, SVT-AV1 or rav1e)
 - for JPEG XL output: libjxl
 
-Alpine 3.23 (`vips` 8.17.3, `libheif` 1.23.0):
+Alpine 3.24 (using the distribution packages):
 
 ```sh
 apk add --no-cache \
@@ -883,7 +883,7 @@ apk add --no-cache \
 
 Alpine's packaged Go can lag behind this module's Go 1.27.4 requirement and newer
 standard-library security fixes. CI and the image below build with the official
-`golang:1.27-alpine3.23` image instead,
+`golang:1.27-alpine3.24` image instead,
 whose tag floats to the newest 1.27.x; outside Docker, install Go from go.dev
 rather than from apk.
 
@@ -923,7 +923,7 @@ the same font iXoSS's mapping expects; `font-noto-cjk` is a large package and
 can be dropped if the text will never be Chinese.
 
 Build the repository's [Dockerfile](Dockerfile), which uses Go 1.27 on Alpine
-3.23 for compilation and Alpine 3.23 for the runtime:
+3.24 for compilation and Alpine 3.24 for the runtime:
 
 Separate Alpine SDK stages build signed libvips 8.19.0, libheif 1.23.7 and
 HarfBuzz 15.2.0 APKs with abuild, automatic dependency metadata and upstream
@@ -936,13 +936,13 @@ for standalone APK/public-key export and the
 [HarfBuzz recipe](packaging/harfbuzz/README.md) for its package layout.
 
 ```sh
-docker build -t ixoss:alpine3.23 .
+docker build -t ixoss:alpine3.24 .
 mkdir -p images
 docker run --rm -p 8080:8080 \
   --cap-add=SYS_NICE \
   -v "$PWD/images:/srv/images:ro" \
   --mount type=volume,source=ixoss-cache,target=/var/cache/ixoss \
-  ixoss:alpine3.23
+  ixoss:alpine3.24
 ```
 
 The image includes AVIF and JPEG XL modules, Chinese watermark fonts and the
@@ -953,7 +953,7 @@ UID 10001. Override configuration with Docker's `-e IXOSS_...` options.
 The build context includes source, package recipes, module files and license notices;
 private configuration and build artifacts are excluded.
 
-Start a temporary shell in the image with `docker run --rm -it ixoss:alpine3.23 sh`,
+Start a temporary shell in the image with `docker run --rm -it ixoss:alpine3.24 sh`,
 or run `docker exec -it <container> sh` to inspect a running instance. The image
 starts `ixoss` by default, forwards flag-only invocations such as `--version`
 to `ixoss`, and runs commands such as `sh` with their arguments as supplied.
@@ -1296,8 +1296,8 @@ rests on answers correctly, and that the encoder probe agrees with a real encode
 at a size no encoder treats specially. The pixel-level checks above are still not
 in there: they need real images, and they were run by hand.
 
-CI (`.github/workflows/ci.yml`) builds and runs those tests on Alpine 3.23
-(`golang:1.27-alpine3.23`) with `vips-heif` and `vips-jxl` installed, runs
+CI (`.github/workflows/ci.yml`) builds and runs those tests on Alpine 3.24
+(`golang:1.27-alpine3.24`) with `vips-heif` and `vips-jxl` installed, runs
 `staticcheck` against the same libvips headers, and adds a `gofmt` and
 `go mod tidy` check.
 `.github/workflows/govulncheck.yml` checks for reachable known vulnerabilities

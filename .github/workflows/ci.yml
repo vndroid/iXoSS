@@ -1,6 +1,6 @@
 # iXoSS builds against libvips through cgo, so "it compiles" is a claim about a
 # specific libvips, not about Go. This runs the build and the tests on the
-# platform README.md documents as the target: Alpine 3.23, with vips-heif and
+# platform README.md documents as the target: Alpine 3.24, with vips-heif and
 # vips-jxl present, because a libvips without those dynamic modules passes
 # startup and then fails the first format,avif request.
 #
@@ -9,10 +9,9 @@
 # checkout action's glibc Node under musl, which is a problem worth not having:
 # this way the checkout happens on the runner and only the build sees Alpine.
 #
-# Go comes from the official golang:1.27-alpine3.23 image rather than from apk.
+# Go comes from the official golang:1.27-alpine3.24 image rather than from apk.
 # The tag names no patch release, so every run gets the newest 1.27.x and its
-# security fixes; apk only moves Go when Alpine rebuilds the package (Alpine 3.23
-# still ships 1.25). The Docker build stage installs the signed native APKs
+# security fixes. The Docker build stage installs the signed native APKs
 # used by the runtime image, including libvips and its codec modules.
 #
 # When it runs: every push to main, pull requests from forks, and releases.
@@ -47,7 +46,7 @@ concurrency:
 
 jobs:
   alpine:
-    name: build and test (Alpine 3.23)
+    name: build and test (Alpine 3.24)
     if: >-
       github.event_name != 'pull_request' ||
       github.event.pull_request.head.repo.full_name != github.repository

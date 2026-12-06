@@ -1,7 +1,7 @@
 # Alpine libvips APKs
 
 The recipe follows Alpine's community/vips APKBUILD for 8.19.0-r0 and
-builds the checksum-pinned official libvips release on Alpine 3.23.
+builds the checksum-pinned official libvips release on Alpine 3.24.
 abuild runs the Meson test suite, generates shared-library dependency
 metadata, and signs the packages. The codec modules require the matching
 core package. The HEIF module builds against the project's signed libheif

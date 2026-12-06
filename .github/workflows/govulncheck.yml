@@ -8,7 +8,7 @@
 #
 # It runs on Alpine for the same reason the build does: govulncheck type-checks
 # every package, the cgo ones included, so it needs the libvips headers, and the
-# standard library it checks is the Go from golang:1.27-alpine3.23, the image
+# standard library it checks is the Go from golang:1.27-alpine3.24, the image
 # the release is built with. That tag floats to the newest 1.27.x, so a finding
 # here that a new patch release fixes clears on the next run by itself.
 #
@@ -27,7 +27,7 @@ permissions:
 
 jobs:
   govulncheck:
-    name: govulncheck (Alpine 3.23)
+    name: govulncheck (Alpine 3.24)
     runs-on: ubuntu-26.04
 
     steps:
@@ -38,7 +38,7 @@ jobs:
           docker run --rm \
             -v "$PWD:/src" -w /src \
             -e CGO_ENABLED=1 \
-            golang:1.27-alpine3.23 \
+            golang:1.27-alpine3.24 \
             sh -eu -c '
               apk add --no-cache build-base pkgconf vips-dev
               go version

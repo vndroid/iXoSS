@@ -1,4 +1,4 @@
-# Go modules and the actions the workflows use. The alpine:3.23 image and the
+# Go modules and the actions the workflows use. The alpine:3.24 image and the
 # apk packages are named inside `docker run` scripts, which Dependabot cannot
 # see; moving Alpine forward is a deliberate change to the documented target
 # platform, not a routine bump.

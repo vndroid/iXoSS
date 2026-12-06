@@ -24,7 +24,7 @@ push.
 - Docker, usable by the ssh user without `sudo` (in the `docker` group)
 - `rsync`
 - key-based ssh login from your machine
-- internet access: it pulls `golang:1.27-alpine3.23`, Alpine packages, Go
+- internet access: it pulls `golang:1.27-alpine3.24`, Alpine packages, Go
   modules and the Go vulnerability database
 - disk: several GB. The first run builds libvips, libheif and harfbuzz from
   `packaging/` (the Dockerfile's `build` stage) and takes a long time; Docker's
@@ -60,9 +60,9 @@ read-only:
 
 | CI job | Image | Checks |
 |---|---|---|
-| `tidy` | `golang:1.27-alpine3.23` | gofmt, `go mod tidy -diff` |
+| `tidy` | `golang:1.27-alpine3.24` | gofmt, `go mod tidy -diff` |
 | `alpine` | the Dockerfile's `build` stage (`ixoss-ci:build`) | `go build`, `go vet`, staticcheck, `go test ./...`, AddressSanitizer pass over the native ICO/BMP decoders |
-| `govulncheck` | `golang:1.27-alpine3.23` with Alpine's `vips-dev` | `govulncheck ./...` |
+| `govulncheck` | `golang:1.27-alpine3.24` with Alpine's `vips-dev` | `govulncheck ./...` |
 
 `remote.sh` mirrors the workflows by hand: change it whenever they change.
 
@@ -72,8 +72,8 @@ When the run ends, pass or fail, `run.sh` removes `DIR` (the synced tree and
 the Go caches) and the `ixoss-ci:build` image from the host. With `--keep` it
 leaves both, so the next run reuses the Go caches.
 
-Docker's build cache and the pulled base images (`alpine:3.23`,
-`golang:1.27-alpine3.23`) stay either way: other projects may share them, and
+Docker's build cache and the pulled base images (`alpine:3.24`,
+`golang:1.27-alpine3.24`) stay either way: other projects may share them, and
 the build cache is what spares the next run the native build. Reclaim it with
 `docker builder prune` when you need the space.
 

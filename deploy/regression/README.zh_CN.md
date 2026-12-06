@@ -22,7 +22,7 @@ GitHub CI（`ci.yml` 和 `govulncheck.yml`）相同的镜像跑相同的任务�
 - Docker，ssh 用户无需 `sudo` 就能使用（已加入 `docker` 组）
 - `rsync`
 - 你的机器能用密钥免密 ssh 登录
-- 能访问外网：要拉取 `golang:1.27-alpine3.23`、Alpine 软件包、Go 模块和 Go
+- 能访问外网：要拉取 `golang:1.27-alpine3.24`、Alpine 软件包、Go 模块和 Go
   漏洞库
 - 磁盘：需要几 GB。第一次运行要从 `packaging/` 编译 libvips、libheif 和
   harfbuzz（Dockerfile 的 `build` 阶段），耗时很长；之后有 Docker 层缓存，
@@ -57,9 +57,9 @@ deploy/regression/run.sh -p 2222 -d work/ixoss my-ssh-alias
 
 | CI job | 镜像 | 检查 |
 |---|---|---|
-| `tidy` | `golang:1.27-alpine3.23` | gofmt、`go mod tidy -diff` |
+| `tidy` | `golang:1.27-alpine3.24` | gofmt、`go mod tidy -diff` |
 | `alpine` | Dockerfile 的 `build` 阶段（`ixoss-ci:build`） | `go build`、`go vet`、staticcheck、`go test ./...`、针对原生 ICO/BMP 解码器的 AddressSanitizer 测试 |
-| `govulncheck` | `golang:1.27-alpine3.23` 加 Alpine 的 `vips-dev` | `govulncheck ./...` |
+| `govulncheck` | `golang:1.27-alpine3.24` 加 Alpine 的 `vips-dev` | `govulncheck ./...` |
 
 `remote.sh` 是照着 workflow 手工对齐的，workflow 改了要同步修改它。
 
@@ -69,7 +69,7 @@ deploy/regression/run.sh -p 2222 -d work/ixoss my-ssh-alias
 源码和 Go 缓存）以及 `ixoss-ci:build` 镜像。加 `--keep` 则两者都保留，下次
 运行可以复用 Go 缓存。
 
-Docker 的构建缓存和拉取的基础镜像（`alpine:3.23`、`golang:1.27-alpine3.23`）
+Docker 的构建缓存和拉取的基础镜像（`alpine:3.24`、`golang:1.27-alpine3.24`）
 在两种情况下都会保留：其他项目可能也在用，而且有了构建缓存，下次就不用重新
 编译原生库。需要腾空间时可以运行 `docker builder prune`。
 

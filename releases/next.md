@@ -20,6 +20,7 @@ Operating the service: every request is logged, Prometheus metrics are available
 
 ## Changed
 
+- The published container and its native packages are built on Alpine 3.24.
 - Startup warns when `IXOSS_CACHE_DIR` is set without `IXOSS_CACHE_MAX_BYTES` or `IXOSS_CACHE_MAX_AGE_HOURS`, since nothing is then evicted.
 
 ## Upgrade notes
