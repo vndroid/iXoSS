@@ -63,8 +63,8 @@ jobs:
           path: |
             .ci-cache/go-mod
             .ci-cache/go-build
-          key: golang127-alpine323-${{ hashFiles('go.sum') }}
-          restore-keys: golang127-alpine323-
+          key: golang127-alpine324-${{ hashFiles('go.sum') }}
+          restore-keys: golang127-alpine324-
 
       - name: Build, vet, staticcheck and test
         run: |
