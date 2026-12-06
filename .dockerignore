@@ -18,9 +18,6 @@
 !third_party/licenses/
 !third_party/licenses/**
 !packaging/
-!packaging/libheif/
-!packaging/libheif/APKBUILD
-!packaging/libheif/README.md
 !packaging/harfbuzz/
 !packaging/harfbuzz/APKBUILD
 !packaging/harfbuzz/README.md
@@ -35,7 +32,6 @@
 !DIFF.md
 !compose.example.yaml
 !tools/build_vips.sh
-!tools/build_native.sh
 !tools/build_harfbuzz.sh
 # Verification may run against the same checkout before image creation.
 **/__pycache__

@@ -3,9 +3,9 @@ set -eu
 cd /home/builder/aports/community/vips
 abuild-keygen -a -i -n -b 4096
 doas apk update
-# Build the HEIF module against the same libheif used in the final image.
-doas cp /tmp/libheif-keys/*.pub /etc/apk/keys/
-doas apk add /tmp/libheif-apks/libheif-*.apk
+# The recipe resolves libheif-dev from Alpine. Enable the runtime codecs
+# while running the upstream tests as well.
+doas apk add libheif-aom libheif-x265 libheif-jpeg
 abuild -r -K -P /home/builder/packages -s /home/builder/distfiles
 CARCH=$(abuild -A)
 . ./APKBUILD

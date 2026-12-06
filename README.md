@@ -758,7 +758,7 @@ Security review now covers all commits through **v4.0.26**. Backported fixes
 include the v4.0.18 BMP RLE8 padding bound, the v4.0.21 BMP/ICO loader
 hardening, the v4.0.25 IPTC length check and the v4.0.26 rejection of `..` path
 segments; the v4.0.22 BMP decoding fixes are ported too. Docker requires
-Alpine's fixed CA bundle and libexpat and builds patched libheif and HarfBuzz.
+Alpine's fixed CA bundle and libexpat, uses Alpine's libheif, and builds HarfBuzz.
 Other native updates from the upstream base image (through v4.0.17, including
 libvips, libjxl and dav1d) were assessed and are not built while source images
 are operator-maintained. The original baseline remains unchanged; see
@@ -877,7 +877,7 @@ Alpine 3.24 (using the distribution packages):
 ```sh
 apk add --no-cache \
   build-base pkgconf \
-  vips-dev vips-heif vips-jxl \
+  vips-dev vips-heif vips-jxl libheif-aom libheif-x265 libheif-jpeg \
   font-wqy-zenhei font-noto-cjk
 ```
 
@@ -890,7 +890,7 @@ rather than from apk.
 Runtime only, without the toolchain:
 
 ```sh
-apk add --no-cache vips vips-heif vips-jxl font-wqy-zenhei
+apk add --no-cache vips vips-heif vips-jxl libheif-aom libheif-x265 libheif-jpeg font-wqy-zenhei
 ```
 
 **`vips-heif` and `vips-jxl` are not optional extras.** Alpine builds libvips
@@ -913,9 +913,9 @@ the table says yes, the request passes validation, and the encode fails deep in
 the pipeline as a `500` with no usable message. The probe costs about 25 ms of
 startup for all ten formats and turns that into a `400` naming the format.
 
-The AVIF encoder, on the other hand, needs nothing extra: Alpine's libheif is
-built against `aom-dev` with no plugin flag, so aomenc is linked in — unlike
-Ubuntu, where it is a separate package.
+On Alpine 3.24, `libheif-aom` adds the AVIF encoder and `libheif-x265` adds
+the HEIC encoder. The base `libheif` package pulls in the default AVIF and
+HEIC decoders. `libheif-jpeg` handles JPEG-compressed content in HEIF.
 
 The fonts matter only for `watermark,text_`. `font-wqy-zenhei` is worth
 preferring because it is the face OSS names by default, so `type_` resolves to
@@ -925,15 +925,14 @@ can be dropped if the text will never be Chinese.
 Build the repository's [Dockerfile](Dockerfile), which uses Go 1.27 on Alpine
 3.24 for compilation and Alpine 3.24 for the runtime:
 
-Separate Alpine SDK stages build signed libvips 8.19.0, libheif 1.23.7 and
-HarfBuzz 15.2.0 APKs with abuild, automatic dependency metadata and upstream
-tests. See the [libvips recipe](packaging/vips/README.md) for its package layout.
-The Go stage installs matching development packages; the runtime installs
-only the required runtime packages. Temporary build verification keys are
-removed after installation; the private key never
-leaves the native stage. See [native package instructions](packaging/libheif/README.md)
-for standalone APK/public-key export and the
-[HarfBuzz recipe](packaging/harfbuzz/README.md) for its package layout.
+Separate Alpine SDK stages build signed libvips 8.19.0 and HarfBuzz 15.2.0
+APKs with abuild and run their upstream tests. The HEIF module uses Alpine's
+`libheif-dev`, and the Go and runtime images install Alpine's libheif and codec
+plugins. The Go stage installs the matching libvips and HarfBuzz development
+packages. Build verification keys are removed after installation.
+The [libvips recipe](packaging/vips/README.md) and
+[HarfBuzz recipe](packaging/harfbuzz/README.md) describe the custom APKs and
+public-key export.
 
 ```sh
 docker build -t ixoss:alpine3.24 .

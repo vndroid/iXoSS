@@ -24,7 +24,7 @@ GitHub CI（`ci.yml` 和 `govulncheck.yml`）相同的镜像跑相同的任务�
 - 你的机器能用密钥免密 ssh 登录
 - 能访问外网：要拉取 `golang:1.27-alpine3.24`、Alpine 软件包、Go 模块和 Go
   漏洞库
-- 磁盘：需要几 GB。第一次运行要从 `packaging/` 编译 libvips、libheif 和
+- 磁盘：需要几 GB。第一次运行要从 `packaging/` 编译 libvips 和
   harfbuzz（Dockerfile 的 `build` 阶段），耗时很长；之后有 Docker 层缓存，
   只要 `packaging/` 没变就会快很多。
 

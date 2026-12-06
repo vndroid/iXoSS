@@ -12,6 +12,10 @@ Additional original notices are retained here:
   SHA-256: `ba8f810f2455c2f08e2d56bb49b72f37fcf68f1f4fade38977cfd7372050ad64`.
   Recheck notices when the packaged version changes.
 
+- `LICENSE-libheif`: upstream COPYING from libheif 1.23.7.
+  https://github.com/strukturag/libheif/blob/v1.23.7/COPYING
+  SHA-256: `fa81ce652315b013359d6e8e4744335f31a50c7c192907176d3632f78a3b4596`.
+
 - `LICENSE-go-xmp`: github.com/trimmer-io/go-xmp v1.0.0, Apache-2.0.
 - `LICENSE-Go` and `PATENTS-Go`: the Go toolchain's standard-library license
   and patent grant. Docker copies the actual builder's versions into the image.
@@ -67,15 +71,18 @@ license documents when distributing an extracted binary.
 The runtime image also includes `alpine-packages.txt` and
 `alpine-package-metadata.txt` in `/usr/share/doc/ixoss/`. The latter preserves
 installed APK metadata, including versions, origins, licenses and available
-aports commit references. The local libvips, libheif and HarfBuzz packages are built from the
-recipes under packaging/. Matching release archives are included in the
-source export. These files identify the actual image contents;
-the historical imgproxy inventory must not be used as that inventory.
+aports commit references. The local libvips and HarfBuzz packages use the
+recipes under `packaging/`, and their source archives are included in the
+source export. Official libheif and its codec plugins use the Alpine
+`community/libheif` recipe at the commit recorded in the installed APK metadata.
+For example, Alpine 3.24's `1.23.7-r0` uses aports commit
+`1e0f09ea95199c8eee2d2965cd900c7caf0ce831` for its
+[recipe, source checksums and patch](https://gitlab.alpinelinux.org/alpine/aports/-/tree/1e0f09ea95199c8eee2d2965cd900c7caf0ce831/community/libheif).
 
 Alpine's packaging source is https://gitlab.alpinelinux.org/alpine/aports;
 release-branch recipes and recorded package commits identify source archives
 and checksums. Alpine source mirrors are at
-https://distfiles.alpinelinux.org/distfiles/v3.23/.
+https://distfiles.alpinelinux.org/distfiles/v3.24/.
 Go source matching the actual builder version is available at https://go.dev/dl/.
 
 The project source archive contains iXoSS and its vendored Go module, not every

@@ -1,5 +1,4 @@
 #!/bin/sh
-# Keep HarfBuzz packaging independent of the cached libheif build.
 set -eu
 cd /home/builder/aports/main/harfbuzz
 abuild-keygen -a -i -n -b 4096

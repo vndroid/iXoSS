@@ -26,7 +26,7 @@ push.
 - key-based ssh login from your machine
 - internet access: it pulls `golang:1.27-alpine3.24`, Alpine packages, Go
   modules and the Go vulnerability database
-- disk: several GB. The first run builds libvips, libheif and harfbuzz from
+- disk: several GB. The first run builds libvips and HarfBuzz from
   `packaging/` (the Dockerfile's `build` stage) and takes a long time; Docker's
   layer cache makes later runs fast until `packaging/` changes.
 

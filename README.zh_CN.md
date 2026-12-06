@@ -645,7 +645,7 @@ OpenTelemetry、Datadog、New Relic、Sentry、Airbrake、Bugsnag、Prometheus �
 后续安全评审已覆盖至 **v4.0.26**，回移植了 v4.0.18 的 BMP RLE8 填充边界修复、
 v4.0.21 的 BMP/ICO 加载器加固、v4.0.25 的 IPTC 长度检查和 v4.0.26 的 `..` 路径段
 拒绝，也移植了 v4.0.22 的 BMP 解码修复。Docker 要求 Alpine 修复版 CA 信任包和
-libexpat，并自行构建修补后的 libheif 和 HarfBuzz。上游基础镜像的其他原生库更新
+libexpat，使用 Alpine 的 libheif 并自行构建 HarfBuzz。上游基础镜像的其他原生库更新
 （至 v4.0.17，包括 libvips、libjxl 和 dav1d）已逐个评估，在源图由运维方自行维护
 期间暂不构建。原始基线不变，各版本的适用性与验证详见
 [CHANGE.md](third_party/imgproxy/CHANGE.md)。
@@ -753,7 +753,7 @@ Alpine 3.24（使用发行版软件包）：
 ```sh
 apk add --no-cache \
   build-base pkgconf \
-  vips-dev vips-heif vips-jxl \
+  vips-dev vips-heif vips-jxl libheif-aom libheif-x265 libheif-jpeg \
   font-wqy-zenhei font-noto-cjk
 ```
 
@@ -765,7 +765,7 @@ CI 和下面的镜像使用官方的
 仅运行时，不含工具链：
 
 ```sh
-apk add --no-cache vips vips-heif vips-jxl font-wqy-zenhei
+apk add --no-cache vips vips-heif vips-jxl libheif-aom libheif-x265 libheif-jpeg font-wqy-zenhei
 ```
 
 **`vips-heif` 和 `vips-jxl` 不是可选的。** Alpine 将 libvips 与这两个编解码器
@@ -786,8 +786,8 @@ level=INFO msg="encodable formats" formats="[jpg png webp gif avif jxl tiff bmp 
 编码在管线深处失败为 `500`，没有有用的消息。
 探测所有十种格式花费约 25 毫秒的启动时间，并将其转变为命名格式的 `400`。
 
-另一方面，AVIF 编码器不需要额外的东西：Alpine 的 libheif 是针对 `aom-dev`
-构建的，没有插件标志，因此 aomenc 被链接进去——不像 Ubuntu，那里它是一个单独的包。
+Alpine 3.24 的 `libheif-aom` 提供 AVIF 编码器，`libheif-x265` 提供 HEIC 编码器。
+`libheif` 会自动安装 AVIF 和 HEIC 的默认解码器。`libheif-jpeg` 处理 HEIF 容器中的 JPEG 压缩内容。
 
 字体仅对 `watermark,text_` 重要。`font-wqy-zenhei` 值得优先安装，
 因为它是 OSS 默认命名的字体，因此 `type_` 解析为 iXoSS 映射期望的同一字体；
@@ -796,12 +796,12 @@ level=INFO msg="encodable formats" formats="[jpg png webp gif avif jxl tiff bmp 
 构建仓库的 [Dockerfile](Dockerfile)，使用 Go 1.27 在 Alpine 3.24 上编译，
 Alpine 3.24 作为运行时：
 
-独立的 Alpine SDK 构建阶段通过 APKBUILD/abuild 分别生成带签名的
-libvips 8.19.0、libheif 1.23.7 和 HarfBuzz 15.2.0 APK，
-自动检查依赖并运行启用的上游测试。Go 构建阶段安装对应开发包，运行镜像仅安装运行包。
-安装后移除临时信任的构建公钥；私钥不会复制到最终镜像。
-单独导出 APK 和公钥的方法见 [libvips 说明](packaging/vips/README.md)、
-[libheif 说明](packaging/libheif/README.md) 和 [HarfBuzz 说明](packaging/harfbuzz/README.md)。
+独立的 Alpine SDK 构建阶段通过 abuild 生成带签名的 libvips 8.19.0 和
+HarfBuzz 15.2.0 APK，并运行上游测试。HEIF 模块使用 Alpine 的 `libheif-dev`，
+Go 构建和运行镜像使用 Alpine 的 libheif 及编解码器插件。
+Go 构建阶段安装对应的 libvips 和 HarfBuzz 开发包。安装后移除临时信任的构建公钥。
+单独导出自建 APK 和公钥的方法见 [libvips 说明](packaging/vips/README.md) 和
+[HarfBuzz 说明](packaging/harfbuzz/README.md)。
 
 ```sh
 docker build -t ixoss:alpine3.24 .

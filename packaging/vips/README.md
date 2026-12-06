@@ -4,8 +4,8 @@ The recipe follows Alpine's community/vips APKBUILD for 8.19.0-r0 and
 builds the checksum-pinned official libvips release on Alpine 3.24.
 abuild runs the Meson test suite, generates shared-library dependency
 metadata, and signs the packages. The codec modules require the matching
-core package. The HEIF module builds against the project's signed libheif
-development package.
+core package. The HEIF module builds against Alpine's `libheif-dev`. The build tests and
+runtime image install Alpine's AOM, x265 and JPEG plugins.
 
 The Go build uses the matching development package. The final image
 installs the core, HEIF, and JPEG XL packages. Export the signed packages

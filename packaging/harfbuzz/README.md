@@ -11,7 +11,7 @@ Runtime, development, static, Cairo, GObject, ICU, subset, utility and document
 packages follow the distribution's split layout and automatic dependencies.
 
 The isolated non-root `harfbuzz-native` SDK stage builds and signs the packages
-independently of libheif. A distinct per-build signing identity prevents key
+independently of libvips. A distinct per-build signing identity prevents key
 filename collisions. Only public keys and packages are exported; private keys
 stay in the native build stage. Go installs the matching development package
 and its required companion packages. The runtime installs the HarfBuzz core
