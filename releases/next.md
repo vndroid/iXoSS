@@ -16,6 +16,7 @@ Operating the service: every request is logged, Prometheus metrics are available
 - Original images and unchanged shortcuts support byte-range GETs and `Last-Modified` revalidation. Generated images retain content-based ETags.
 - Set `IXOSS_CORS_ORIGINS` to explicit origins or `*` to enable cross-origin image reads, including preflights for range and conditional requests.
 - Set one of `IXOSS_WATERMARK_DATA`, `IXOSS_WATERMARK_PATH`, or `IXOSS_WATERMARK_URL` to add a default fixed watermark to transformed images.
+- Enable `POST /admin/v1/cache/purge` on a separate admin listener to reset the processed disk cache with a SHA-256-verified bearer token.
 
 ## Changed
 

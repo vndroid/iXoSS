@@ -23,6 +23,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync"
 )
 
 // ErrMiss reports that the key is not cached.
@@ -30,7 +31,12 @@ var ErrMiss = errors.New("cache: miss")
 
 // Disk is a content-addressed cache rooted at a directory.
 type Disk struct {
-	root string
+	root      string
+	mu        sync.RWMutex // protects the active generation and cache writes
+	active    string
+	purging   sync.Mutex
+	switching sync.Mutex
+	reclaim   chan struct{}
 }
 
 // NewDisk creates the cache directory if needed.
@@ -38,13 +44,19 @@ func NewDisk(root string) (*Disk, error) {
 	if err := os.MkdirAll(root, 0o755); err != nil {
 		return nil, err
 	}
-	return &Disk{root: root}, nil
+	d := &Disk{root: root, reclaim: make(chan struct{}, 1)}
+	if err := d.loadGeneration(); err != nil {
+		return nil, err
+	}
+	return d, nil
 }
 
 // Writable reports whether a new entry could be written now, which a full or
 // read-only disk would prevent while reads kept working.
 func (d *Disk) Writable() error {
-	f, err := os.CreateTemp(d.root, ".ready-*")
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	f, err := os.CreateTemp(d.generationRoot(d.active), ".ready-*")
 	if err != nil {
 		return err
 	}
@@ -87,8 +99,12 @@ func (k Key) Hash() string {
 // path is the on-disk location, fanned out two levels so no single directory
 // holds every entry.
 func (d *Disk) path(k Key) string {
+	return d.Snapshot().path(k)
+}
+
+func (g Generation) path(k Key) string {
 	s := k.Hash()
-	return filepath.Join(d.root, s[:2], s[2:4], s[4:])
+	return filepath.Join(g.disk.generationRoot(g.id), s[:2], s[2:4], s[4:])
 }
 
 // A single atomic cache file contains a magic value, digest and image bytes.
@@ -110,7 +126,11 @@ func (e *Entry) Seek(offset int64, whence int) (int64, error) { return e.reader.
 
 // Get opens the cached result for k, or returns ErrMiss.
 func (d *Disk) Get(k Key) (*Entry, error) {
-	f, err := os.Open(d.path(k))
+	return d.Snapshot().Get(k)
+}
+
+func (g Generation) Get(k Key) (*Entry, error) {
+	f, err := os.Open(g.path(k))
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil, ErrMiss
@@ -136,14 +156,13 @@ func (d *Disk) Get(k Key) (*Entry, error) {
 //
 // A failure to cache is not a failure to serve: callers log and carry on.
 func (d *Disk) Put(k Key, b []byte) error {
-	name := d.path(k)
-	dir := filepath.Dir(name)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
+	return d.Snapshot().Put(k, b)
+}
 
-	tmp, err := os.CreateTemp(dir, ".tmp-*")
-	if err != nil {
+func (g Generation) Put(k Key, b []byte) error {
+	name := g.path(k)
+	tmp, err := g.createTemp(filepath.Dir(name))
+	if err != nil || tmp == nil {
 		return err
 	}
 	tmpName := tmp.Name()
@@ -169,11 +188,29 @@ func (d *Disk) Put(k Key, b []byte) error {
 		os.Remove(tmpName)
 		return err
 	}
+	g.disk.mu.RLock()
+	defer g.disk.mu.RUnlock()
+	if g.id != g.disk.active {
+		os.Remove(tmpName)
+		return nil
+	}
 	if err := os.Rename(tmpName, name); err != nil {
 		os.Remove(tmpName)
 		return err
 	}
 	return nil
+}
+
+func (g Generation) createTemp(dir string) (*os.File, error) {
+	g.disk.mu.RLock()
+	defer g.disk.mu.RUnlock()
+	if g.id != g.disk.active {
+		return nil, nil
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return nil, err
+	}
+	return os.CreateTemp(dir, ".tmp-*")
 }
 
 // WriteTo copies a cached entry to w.
@@ -182,13 +219,7 @@ func (e *Entry) WriteTo(w io.Writer) (int64, error) { return io.Copy(w, e.reader
 // Stats walks the cache and reports entry count and total bytes. It is O(n) in
 // entries and is meant for an admin endpoint, not a request path.
 func (d *Disk) Stats() (entries int, bytes int64, err error) {
-	err = filepath.Walk(d.root, func(_ string, info os.FileInfo, err error) error {
-		if err != nil {
-			return err
-		}
-		if info.IsDir() {
-			return nil
-		}
+	err = walkEntries(d.generationRoot(d.Snapshot().id), func(_ string, info os.FileInfo) error {
 		entries++
 		bytes += info.Size()
 		return nil

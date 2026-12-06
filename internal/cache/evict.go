@@ -3,7 +3,6 @@ package cache
 import (
 	"log/slog"
 	"os"
-	"path/filepath"
 	"slices"
 	"time"
 )
@@ -63,18 +62,7 @@ func (d *Disk) Evict(cfg EvictConfig) (removed int, freed int64, err error) {
 	var entries []entry
 	var total int64
 
-	err = filepath.Walk(d.root, func(p string, info os.FileInfo, err error) error {
-		if err != nil {
-			// A file vanishing mid-walk is normal: another sweep or a failed
-			// write cleaning up after itself. Keep going.
-			if os.IsNotExist(err) {
-				return nil
-			}
-			return err
-		}
-		if info.IsDir() {
-			return nil
-		}
+	err = walkEntries(d.generationRoot(d.Snapshot().id), func(p string, info os.FileInfo) error {
 		entries = append(entries, entry{path: p, size: info.Size(), used: atime(info)})
 		total += info.Size()
 		return nil

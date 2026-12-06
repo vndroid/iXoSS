@@ -504,6 +504,9 @@ unchanged:
 | `IXOSS_LOG_LEVEL` | `info` | debug / info / warn / error |
 | `IXOSS_ACCESS_LOG` | `true` | one log line per request |
 | `IXOSS_METRICS_BIND` | *(unset)* | separate listen address for `/metrics`; unset serves no metrics |
+| `IXOSS_ADMIN_BIND` | *(unset)* | separate management address, for example `127.0.0.1:9091` |
+| `IXOSS_ADMIN_TOKEN_SHA256` | *(unset)* | 64-character hexadecimal SHA-256 digest of the admin token |
+| `IXOSS_ADMIN_TOKEN_SHA256_FILE` | *(unset)* | file containing that digest, as an alternative to the environment value |
 
 A source is read into memory only after a slot is held, so waiting requests cost
 little. A request is answered `503 ServiceUnavailable` with `Retry-After` when
@@ -561,6 +564,31 @@ Probe requests are not counted.
 **Cache size.** Nothing is evicted unless `IXOSS_CACHE_MAX_BYTES` or
 `IXOSS_CACHE_MAX_AGE_HOURS` is set; startup warns when a cache directory is
 configured without either.
+
+### Purging the processed image cache
+
+Set `IXOSS_ADMIN_BIND` and exactly one digest source to enable the management
+listener. It requires `IXOSS_CACHE_DIR`. Generate a random 32-byte token,
+encode it as hex, and hash the exact encoded string sent by clients. Store the
+digest in the environment or in a file readable by the container user. The
+client keeps the original token. Restart iXoSS after rotating the digest.
+
+Send an empty `POST /admin/v1/cache/purge` to the management listener with
+`Authorization: Bearer <original-token>`. Keep the listener off public
+networks and use HTTPS for calls across hosts. The image and metrics listeners
+have no purge endpoint.
+
+A successful request returns `200` and
+`{"status":"purged","scope":"processed_disk_cache","cleanup":"scheduled"}`.
+New requests use an empty cache immediately. Older transfers can finish, and
+old entries are removed in the background. The active generation survives
+restart. Each iXoSS instance must have its own cache directory. Purge covers
+only the processed disk cache. Cached images at the CDN or in browsers require
+their own invalidation.
+
+An invalid token returns `401`. Requests with a body or query return `400`,
+other methods return `405`, concurrent switches return `409`, and a failed
+generation switch returns `500` while the active cache remains in use.
 
 ### Watermark limits
 

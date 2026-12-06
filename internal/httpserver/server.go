@@ -248,6 +248,7 @@ func New(cfg Config, newProcessor func(auximageprovider.Provider) (*processing.P
 			return nil, err
 		}
 		c.StartEvictor(cfg.Evict, stop)
+		c.StartReclaimer(stop)
 	}
 
 	n := cfg.Concurrency
@@ -832,9 +833,13 @@ func (s *Server) serveProcessed(w http.ResponseWriter, r *http.Request, chain *o
 		variant += "\x00fixed-watermark-v1:" + s.fixedWatermarkDigest
 	}
 	key := s.cacheKey(info, "processed-v2\x00"+variant+"\x00"+raw+"\x00"+accept)
+	flightKey := key.Hash()
+	var generation cache.Generation
 
 	if s.cache != nil {
-		if e, err := s.cache.Get(key); err == nil {
+		generation = s.cache.Snapshot()
+		flightKey = generation.FlightKey(flightKey)
+		if e, err := generation.Get(key); err == nil {
 			defer e.Close()
 			s.writeImage(w, r, e, e.Size, "", "HIT")
 			return
@@ -858,7 +863,7 @@ func (s *Server) serveProcessed(w http.ResponseWriter, r *http.Request, chain *o
 	// times should cost one encode, not twelve.
 	// The work runs on the flight's context, not this request's: it is cancelled
 	// only when every request waiting for it has gone.
-	res, err, shared := s.flight.DoContext(r.Context(), key.Hash(), func(ctx context.Context) (any, error) {
+	res, err, shared := s.flight.DoContext(r.Context(), flightKey, func(ctx context.Context) (any, error) {
 		return s.process(ctx, r.URL.Path, chain, negotiated)
 	})
 	if err != nil {
@@ -873,7 +878,7 @@ func (s *Server) serveProcessed(w http.ResponseWriter, r *http.Request, chain *o
 	}
 
 	if s.cache != nil && !shared {
-		if err := s.cache.Put(key, out.data); err != nil {
+		if err := generation.Put(key, out.data); err != nil {
 			// Serving is not blocked by a cache write failure.
 			s.metrics.cacheWriteErrors.Add(1)
 			slog.Warn("cache write failed", "error", err)

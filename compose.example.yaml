@@ -24,6 +24,11 @@ services:
       # Prometheus metrics on their own port. It has no authentication: expose
       # it only to your scraper, never next to the public port.
       # IXOSS_METRICS_BIND: 0.0.0.0:9090
+      # Cache purge is disabled by default. Bind to container loopback and
+      # configure exactly one token digest source to use it via docker exec.
+      # IXOSS_ADMIN_BIND: 127.0.0.1:9091
+      # IXOSS_ADMIN_TOKEN_SHA256: "${IXOSS_ADMIN_TOKEN_SHA256}"
+      # IXOSS_ADMIN_TOKEN_SHA256_FILE: /run/secrets/ixoss_admin_token_sha256
       # Set the exact build's source URL before publishing or serving users.
       # Publish ixoss-source.tar.gz as the matching tag's release asset.
       # Leave this unset to preserve a URL baked into a released image.

@@ -137,6 +137,10 @@ func run() error {
 	hc.MaxWatermarkResolution = envInt("IXOSS_MAX_WATERMARK_RESOLUTION",
 		hc.MaxWatermarkResolution/1_000_000) * 1_000_000
 	hc.CacheDir = env("IXOSS_CACHE_DIR", "")
+	admin, err := loadAdminConfig(hc.CacheDir)
+	if err != nil {
+		return err
+	}
 	hc.StylesFile = env("IXOSS_STYLES", "")
 	hc.PassthroughNonImages = envBool("IXOSS_PASSTHROUGH_NON_IMAGES", false)
 	hc.Concurrency = envInt("IXOSS_CONCURRENCY", runtime.GOMAXPROCS(0))
@@ -200,7 +204,24 @@ func run() error {
 		}
 	}
 
-	errCh := make(chan error, 2)
+	errCh := make(chan error, 3)
+	var adminSrv *http.Server
+	if admin.addr != "" {
+		adminSrv = &http.Server{
+			Addr:              admin.addr,
+			Handler:           srv.AdminHandler(admin.digest),
+			ReadHeaderTimeout: 5 * time.Second,
+			WriteTimeout:      15 * time.Second,
+			IdleTimeout:       30 * time.Second,
+			MaxHeaderBytes:    8 << 10,
+		}
+		go func() {
+			slog.Info("serving admin API", "addr", admin.addr)
+			if err := adminSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				errCh <- fmt.Errorf("admin listener: %w", err)
+			}
+		}()
+	}
 	if metricsSrv != nil {
 		go func() {
 			slog.Info("serving metrics", "addr", metricsAddr, "path", httpserver.MetricsPath)
@@ -230,7 +251,11 @@ func run() error {
 		slog.Info("shutting down")
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
-		err := httpSrv.Shutdown(ctx)
+		var err error
+		if adminSrv != nil {
+			err = adminSrv.Shutdown(ctx)
+		}
+		err = errors.Join(err, httpSrv.Shutdown(ctx))
 		// Last, so the drain above can still be scraped.
 		if metricsSrv != nil {
 			err = errors.Join(err, metricsSrv.Shutdown(ctx))

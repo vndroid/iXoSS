@@ -431,6 +431,9 @@ Docker 镜像使用 libvips 8.19.0 和支持 APNG 的 libpng，转换为 WebP �
 | `IXOSS_LOG_LEVEL` | `info` | debug / info / warn / error |
 | `IXOSS_ACCESS_LOG` | `true` | 每个请求写一行日志 |
 | `IXOSS_METRICS_BIND` | *（未设置）* | `/metrics` 的独立监听地址；不设置则不提供指标 |
+| `IXOSS_ADMIN_BIND` | *（未设置）* | 独立管理监听地址，例如 `127.0.0.1:9091` |
+| `IXOSS_ADMIN_TOKEN_SHA256` | *（未设置）* | 管理 Token 的 SHA-256 摘要，64 个十六进制字符 |
+| `IXOSS_ADMIN_TOKEN_SHA256_FILE` | *（未设置）* | 存放同一摘要的文件，与环境变量值二选一 |
 
 源文件在取得名额后才读入内存，排队中的请求开销很小。队列已满或截止时间内没有
 空闲名额时返回 `503 ServiceUnavailable` 并带 `Retry-After`；处理本身超时返回
@@ -477,6 +480,24 @@ libvips 内存指标和 `ixoss_build_info`。探针请求不计数。
 
 **缓存容量。** 只有设置 `IXOSS_CACHE_MAX_BYTES` 或 `IXOSS_CACHE_MAX_AGE_HOURS`
 才会淘汰；配置了缓存目录却两者都未设置时，启动会给出警告。
+
+### 清除处理缓存
+
+设置 `IXOSS_ADMIN_BIND` 与一种摘要来源来启用管理监听，同时设置
+`IXOSS_CACHE_DIR`。使用密码学安全随机数生成 32 字节 Token，编码为十六进制后，
+对客户端实际发送的编码字符串计算 SHA-256。服务端通过环境变量或容器用户可读的文件
+载入摘要，客户端保管原始 Token。更换摘要后需重启服务。
+
+向管理监听地址发送无请求内容的 `POST /admin/v1/cache/purge`，并带上
+`Authorization: Bearer <原始 Token>`。管理端口仅供运维，跨主机调用请使用 HTTPS。
+图片端口和指标端口没有清除端点。
+
+成功返回 `200` 和 `{"status":"purged","scope":"processed_disk_cache","cleanup":"scheduled"}`。
+新请求立即使用空缓存，已开始的传输可以完成，旧缓存由后台清理。当前缓存世代在重启后
+仍然有效。每个实例须使用独立的缓存目录。清除仅影响本机处理缓存，CDN 和浏览器缓存需另行失效。
+
+Token 无效返回 `401`。包含请求内容或查询参数返回 `400`，方法不受支持返回 `405`，
+已有清除正在切换时返回 `409`，切换失败时返回 `500` 并继续使用当前缓存。
 
 ### 水印限制
 
