@@ -192,3 +192,37 @@ func TestConcurrentWritesRespectCapacity(t *testing.T) {
 		t.Fatalf("cache contains %d bytes, want %d", got, capacity)
 	}
 }
+
+func TestEvictReleasesLockBetweenBatchesAndStopsAfterPurge(t *testing.T) {
+	d, err := NewDisk(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	fill(t, d, 6, 100)
+
+	oldBatch, oldHook := evictBatch, evictBatchReleased
+	t.Cleanup(func() { evictBatch, evictBatchReleased = oldBatch, oldHook })
+	evictBatch = 2
+	batches := 0
+	evictBatchReleased = func() {
+		batches++
+		if batches != 1 {
+			return
+		}
+		// Taking the lock here would deadlock if the sweep still held it.
+		if _, err := d.Get(Key{SourcePath: "/missing.jpg"}); err != ErrMiss {
+			t.Errorf("lookup during sweep: %v", err)
+		}
+		if err := d.Purge(); err != nil {
+			t.Error(err)
+		}
+	}
+
+	removed, _, err := d.Evict(EvictConfig{MaxBytes: 1, Interval: time.Minute})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if removed != evictBatch {
+		t.Fatalf("removed %d entries, want only the batch before the purge (%d)", removed, evictBatch)
+	}
+}

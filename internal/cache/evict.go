@@ -19,6 +19,12 @@ type EvictConfig struct {
 	Interval time.Duration
 }
 
+// evictBatch is how many removals a sweep makes per hold of the cache lock.
+var evictBatch = 256
+
+// evictBatchReleased runs after each batch; tests use it to interleave work.
+var evictBatchReleased = func() {}
+
 // entry is one cached file, as seen by the sweeper.
 type entry struct {
 	path string
@@ -69,26 +75,51 @@ func (d *Disk) Evict(cfg EvictConfig) (removed int, freed int64, err error) {
 		return 0, 0, err
 	}
 
-	// Scan and sort without locking admission. Only remove entries still
-	// present in the same generation and unchanged since the scan.
+	// Scan and sort without locking admission. Remove in short locked batches
+	// so lookups and writes are not stalled for a whole sweep, and stop as
+	// soon as a purge retires the generation being swept.
 	slices.SortFunc(entries, func(a, b entry) int { return a.used.Compare(b.used) })
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	if gen.id != d.active {
-		return 0, 0, nil
+	locked, batch := false, 0
+	release := func() {
+		if locked {
+			d.mu.Unlock()
+			locked, batch = false, 0
+			evictBatchReleased()
+		}
 	}
-	drop := func(e entry) {
+	defer release()
+	acquire := func() bool {
+		if !locked {
+			d.mu.Lock()
+			locked = true
+		}
+		if gen.id != d.active {
+			release()
+			return false
+		}
+		return true
+	}
+	drop := func(e entry) bool {
+		if !acquire() {
+			return false
+		}
+		defer func() {
+			if batch++; batch >= evictBatch {
+				release()
+			}
+		}()
 		current, err := os.Lstat(e.path)
 		if err != nil || !os.SameFile(e.info, current) {
-			return
+			return true
 		}
 		if err := os.Remove(e.path); err != nil {
-			return
+			return true
 		}
 		d.addUsage(gen.id, -current.Size())
 		removed++
 		freed += current.Size()
 		total -= e.size
+		return true
 	}
 
 	// Age bound first: it is absolute, and dropping stale entries may already
@@ -98,7 +129,9 @@ func (d *Disk) Evict(cfg EvictConfig) (removed int, freed int64, err error) {
 		kept := entries[:0]
 		for _, e := range entries {
 			if e.used.Before(cutoff) {
-				drop(e)
+				if !drop(e) {
+					return removed, freed, nil
+				}
 				continue
 			}
 			kept = append(kept, e)
@@ -108,19 +141,22 @@ func (d *Disk) Evict(cfg EvictConfig) (removed int, freed int64, err error) {
 
 	// Size bound: oldest-used first.
 	target := cfg.MaxBytes
-	if target > 0 && d.pressure > 0 {
+	if target <= 0 {
+		return removed, freed, nil
+	}
+	if !acquire() {
+		return removed, freed, nil
+	}
+	if d.pressure > 0 {
 		// Retired entries are reclaimed separately. Leave room for both them
 		// and the largest recent rejected entry when sweeping the active set.
 		target = max(target-max(d.pressure, target/10), 0)
 		target = max(target-max(d.usedBytes-total, 0), 0)
 		d.pressure = 0
 	}
-	if cfg.MaxBytes > 0 && total > target {
-		for _, e := range entries {
-			if total <= target {
-				break
-			}
-			drop(e)
+	for _, e := range entries {
+		if total <= target || !drop(e) {
+			break
 		}
 	}
 

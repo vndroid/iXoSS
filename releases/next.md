@@ -38,6 +38,8 @@ that do not fit in the cache.
   `IXOSS_PROCESS_TIMEOUT_MS`. Expiry during processing returns HTTP 504.
 - Concurrent writes to `IXOSS_CACHE_DIR` no longer block cache lookups
   while hashing or writing image data.
+- Size and age sweeps of `IXOSS_CACHE_DIR` remove entries in batches
+  and no longer block cache lookups and writes until the sweep ends.
 
 ## Security
 
