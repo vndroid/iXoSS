@@ -480,6 +480,7 @@ unchanged:
 | `IXOSS_STYLES` | *(unset)* | JSON file mapping style names to `image/...` chains; loaded and validated at startup |
 | `IXOSS_PASSTHROUGH_NON_IMAGES` | `false` | allow the original-object endpoint to serve bytes that are not a registered image type; otherwise return `415` |
 | `IXOSS_BIND` | `:8080` | listen address |
+| `IXOSS_MAX_CONNECTIONS` | `1024` | open client connections on the image listener; further clients wait; `0` removes the bound |
 | `IXOSS_CONCURRENCY` | `GOMAXPROCS` | simultaneous encodes, and whole sources held in memory |
 | `IXOSS_MAX_QUEUE` | `256` | requests waiting for one of those slots; `0` removes the bound |
 | `IXOSS_MAX_SOURCE_BYTES` | `104857600` | reject larger sources |

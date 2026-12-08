@@ -407,6 +407,7 @@ Docker 镜像使用 libvips 8.19.0 和支持 APNG 的 libpng，转换为 WebP �
 | `IXOSS_STYLES` | *（未设置）* | 将样式名映射到 `image/...` 链的 JSON 文件；启动时加载和验证 |
 | `IXOSS_PASSTHROUGH_NON_IMAGES` | `false` | 允许原始对象端点提供非注册图像类型的字节；否则返回 `415` |
 | `IXOSS_BIND` | `:8080` | 监听地址 |
+| `IXOSS_MAX_CONNECTIONS` | `1024` | 图像监听器同时打开的客户端连接数，超出的客户端排队等待；`0` 表示不限 |
 | `IXOSS_CONCURRENCY` | `GOMAXPROCS` | 同时编码数，也是同时读入内存的完整源文件数 |
 | `IXOSS_MAX_QUEUE` | `256` | 等待名额的请求数上限；`0` 表示不限 |
 | `IXOSS_MAX_SOURCE_BYTES` | `104857600` | 拒绝更大的源文件 |

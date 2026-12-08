@@ -16,6 +16,9 @@ that do not fit in the cache.
 - Limit decoded `x-oss-process` chains and `IXOSS_STYLES` definitions to
   64 KiB, 64 actions and 64 parameters per action. Shorten longer chains
   to avoid HTTP 400 or a startup failure for invalid styles.
+- The image listener accepts at most 1024 simultaneous connections by
+  default. Set `IXOSS_MAX_CONNECTIONS` higher, or to `0` for no limit,
+  if more clients connect directly.
 
 ## Changed
 
@@ -48,6 +51,8 @@ that do not fit in the cache.
 - `image/average-hue` enforces `IXOSS_MAX_SRC_RESOLUTION` and
   `IXOSS_PROCESS_TIMEOUT_MS`. Oversized images return HTTP 422 and
   processing timeouts return HTTP 504.
+- `IXOSS_MAX_CONNECTIONS` caps open client connections so slow readers
+  cannot exhaust file descriptors. Further clients wait in the backlog.
 
 ## Upgrade notes
 
@@ -55,3 +60,6 @@ that do not fit in the cache.
   files and entries awaiting cleanup after a purge.
 - Update custom signers to encode the decoded path and `x-oss-process`
   as separate length-prefixed fields before issuing replacement URLs.
+- Keep `IXOSS_MAX_CONNECTIONS` below the process file descriptor limit,
+  leaving room for open source and cache files.
+

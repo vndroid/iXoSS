@@ -15,6 +15,7 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -183,6 +184,14 @@ func run() error {
 	defer srv.Close()
 
 	addr := env("IXOSS_BIND", ":8080")
+	maxConns := envInt("IXOSS_MAX_CONNECTIONS", httpserver.DefaultMaxConnections)
+	if maxConns < 0 {
+		return fmt.Errorf("IXOSS_MAX_CONNECTIONS must be 0 (unlimited) or positive, got %d", maxConns)
+	}
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return err
+	}
 	httpSrv := &http.Server{
 		Addr:              addr,
 		Handler:           srv,
@@ -235,8 +244,9 @@ func run() error {
 			"addr", addr,
 			"source", srv.SourceDescription(),
 			"cache", orNone(hc.CacheDir),
-			"concurrency", hc.Concurrency)
-		if err := httpSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			"concurrency", hc.Concurrency,
+			"max_connections", maxConns)
+		if err := httpSrv.Serve(httpserver.LimitListener(ln, maxConns)); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errCh <- err
 		}
 	}()
