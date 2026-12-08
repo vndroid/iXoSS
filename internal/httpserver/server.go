@@ -404,24 +404,13 @@ func collapseSlashes(path string) string {
 
 // ----------------------------------------------------------------- signature
 
-// SignedMessage is what a signature covers: the object path with repeated
-// slashes collapsed, plus the process chain's decoded query value unchanged.
-//
-//	/photo.jpg
-//	/photo.jpg?x-oss-process=image/resize,w_800
-//
-// Both halves have to be in it. Signing the path alone would let anyone rewrite
-// the transform on a URL they were handed, and an unbounded chain of resizes is
-// a cheap way to spend someone else's CPU; signing the chain alone would let
-// them point it at a different object. Other query parameters are outside the
-// signature deliberately — cache-busters and analytics tags are added by things
-// that do not have the key.
+// SignedMessage encodes the decoded path and processing chain for v2 HMACs.
+// Lengths count UTF-8 bytes. The version prefix separates this encoding from
+// the original concatenation scheme.
 func SignedMessage(path, chain string) string {
 	path = collapseSlashes(path)
-	if chain == "" {
-		return path
-	}
-	return path + "?" + ossprocess.QueryKey + "=" + chain
+	return "/ixoss-signature-v2\x00" + strconv.Itoa(len(path)) + ":" + path +
+		strconv.Itoa(len(chain)) + ":" + chain
 }
 
 // verifySignature checks the request's x-ixoss-signature parameter.

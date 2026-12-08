@@ -9,6 +9,10 @@ that do not fit in the cache.
   unlimited writes. The limit also applies when sweeps are disabled.
 - Absolute symlinks under `IXOSS_ROOT` are rejected. Replace them with
   relative links that stay inside the root.
+- `x-ixoss-signature` now requires v2 HMAC. Upgrade signers together with
+  the server and regenerate signed URLs to avoid HTTP 403.
+- Remove empty entries from `IXOSS_KEY`, `IXOSS_SALT` and
+  `IXOSS_TRUSTED_SIGNATURES` or the service will fail to start.
 
 ## Changed
 
@@ -24,3 +28,5 @@ that do not fit in the cache.
 
 - Review `IXOSS_CACHE_MAX_BYTES` before upgrading. Allow room for temporary
   files and entries awaiting cleanup after a purge.
+- Update custom signers to encode the decoded path and `x-oss-process`
+  as separate length-prefixed fields before issuing replacement URLs.

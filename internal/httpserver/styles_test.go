@@ -100,7 +100,7 @@ func TestStyleRequestKeepsAliasInSignature(t *testing.T) {
 	if w.Code != http.StatusNotFound {
 		t.Fatalf("style request status = %d, want 404 for missing source: %s", w.Code, w.Body.String())
 	}
-	if v.gotMessage != "/missing.jpg?x-oss-process=style/thumb" {
+	if v.gotMessage != SignedMessage("/missing.jpg", "style/thumb") {
 		t.Fatalf("signed message = %q", v.gotMessage)
 	}
 

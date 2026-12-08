@@ -7,6 +7,7 @@ package security
 import (
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/vndroid/iXoSS/internal/ensure"
 	"github.com/vndroid/iXoSS/internal/env"
@@ -125,6 +126,17 @@ func (c *Config) Validate() error {
 			"number of keys and number of salts should be equal. Keys: %d, salts: %d",
 			len(c.Keys), len(c.Salts),
 		)
+	}
+
+	for i := range c.Keys {
+		if len(c.Keys[i]) == 0 || len(c.Salts[i]) == 0 {
+			return fmt.Errorf("IXOSS_KEY and IXOSS_SALT require non-empty entries (pair %d)", i+1)
+		}
+	}
+	for _, signature := range c.TrustedSignatures {
+		if strings.TrimSpace(signature) == "" {
+			return errors.New("IXOSS_TRUSTED_SIGNATURES contains an empty entry")
+		}
 	}
 
 	if len(c.Keys) == 0 {

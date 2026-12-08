@@ -51,9 +51,9 @@ func TestSignedMessageRelativePath(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := "/photo.jpg?x-oss-process=image/info"
+		want := "/ixoss-signature-v2\x0010:/photo.jpg10:image/info"
 		if target == "" {
-			want = "/"
+			want = "/ixoss-signature-v2\x001:/0:"
 		}
 		if got != want {
 			t.Errorf("signedMessage(%q) = %q, want %q", target, got, want)
@@ -73,7 +73,7 @@ func TestSignedMessageIgnoresFragment(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		const want = "/sub/photo.jpg?x-oss-process=image/info"
+		const want = "/ixoss-signature-v2\x0014:/sub/photo.jpg10:image/info"
 		if got != want {
 			t.Errorf("signedMessage(%q) = %q, want %q", target, got, want)
 		}

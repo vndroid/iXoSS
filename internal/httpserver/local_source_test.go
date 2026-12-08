@@ -55,7 +55,7 @@ func TestCanonicalRedirectAfterSigning(t *testing.T) {
 		if got := w.Header().Get("Location"); got != tc.normalized+"?x-ixoss-signature=abc" {
 			t.Errorf("Location = %q", got)
 		}
-		if v.gotMessage != tc.normalized || v.gotSignature != "abc" {
+		if v.gotMessage != SignedMessage(tc.normalized, "") || v.gotSignature != "abc" {
 			t.Errorf("signature checked against %q with %q", v.gotMessage, v.gotSignature)
 		}
 		if r.URL.Path != tc.raw || r.URL.Query().Get(SignatureQueryKey) != "abc" {

@@ -654,7 +654,7 @@ Off by default. Set **both** `IXOSS_KEY` and `IXOSS_SALT` (hex-encoded) to requi
 a valid `x-ixoss-signature` on image requests. Rejected signatures receive
 `403` with `{"Code":"AccessDenied","Message":"Forbidden"}`. The health and
 readiness probes and the configured corresponding-source download are exempt.
-With either variable unset, signing is disabled and the server logs this at startup.
+When both variables are unset, signing is disabled. Configure a nonempty salt for every key.
 
 An unsigned instance lets anyone who can reach the port transform any object
 under `IXOSS_ROOT`. Configure signing when access needs to be restricted.
@@ -663,19 +663,14 @@ under `IXOSS_ROOT`. Configure signing when access needs to be restricted.
 IXOSS_KEY=$(openssl rand -hex 32) IXOSS_SALT=$(openssl rand -hex 32) ixoss
 ```
 
-What is signed is the decoded object path with repeated slashes collapsed,
-followed by the decoded process query value unchanged:
+The v2 HMAC message starts with `/ixoss-signature-v2` and one NUL byte.
+Append the decoded object path after collapsing repeated slashes, then the
+unchanged decoded process value. Prefix each field with its decimal byte
+length and a colon. The fields for an original image are `10:/photo.jpg0:`.
+Other query parameters are ignored and retained on path redirects.
 
-```
-/photo.jpg
-/photo.jpg?x-oss-process=image/resize,w_800
-```
-
-Both halves have to be in it. Signing the path alone would let anyone rewrite
-the transform on a URL they were handed, and an unbounded chain of resizes is a
-cheap way to spend someone else's CPU; signing the chain alone would let them
-point it at a different object. Other query parameters are outside the
-signature and are ignored. Path canonicalization preserves them verbatim.
+Upgrade signers and servers together and regenerate existing signed URLs.
+Use only nonempty entries in key, salt and trusted-signature lists.
 
 `cmd/sign` computes it, reading the same two variables:
 

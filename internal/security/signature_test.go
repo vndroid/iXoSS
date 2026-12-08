@@ -203,3 +203,23 @@ func TestTrustedSignatureBypass(t *testing.T) {
 		t.Errorf("a trusted signature was rejected: %v", err)
 	}
 }
+
+func TestSigningRejectsEmptyConfigurationEntries(t *testing.T) {
+	for _, name := range []string{"key", "salt", "trusted"} {
+		t.Run(name, func(t *testing.T) {
+			c := NewDefaultConfig()
+			c.Keys, c.Salts = [][]byte{key}, [][]byte{salt}
+			switch name {
+			case "key":
+				c.Keys[0] = nil
+			case "salt":
+				c.Salts[0] = nil
+			case "trusted":
+				c.TrustedSignatures = []string{"  "}
+			}
+			if _, err := New(&c); err == nil {
+				t.Fatal("empty entry accepted")
+			}
+		})
+	}
+}

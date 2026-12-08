@@ -51,6 +51,9 @@ func (s *Checker) VerifySignature(ctx context.Context, signature, path string) e
 		return nil
 	}
 
+	if signature == "" {
+		return newSignatureError("Missing signature")
+	}
 	if slices.Contains(s.config.TrustedSignatures, signature) {
 		return nil
 	}

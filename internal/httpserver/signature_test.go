@@ -18,10 +18,10 @@ func TestSignedMessage(t *testing.T) {
 		chain string
 		want  string
 	}{
-		{"/photo.jpg", "", "/photo.jpg"},
-		{"/photo.jpg", "image/resize,w_800", "/photo.jpg?x-oss-process=image/resize,w_800"},
-		{"/a/b/c.png", "image/info", "/a/b/c.png?x-oss-process=image/info"},
-		{"//a///b.png", "image/info", "/a/b.png?x-oss-process=image/info"},
+		{"/photo.jpg", "", "/ixoss-signature-v2\x0010:/photo.jpg0:"},
+		{"/photo.jpg", "image/resize,w_800", "/ixoss-signature-v2\x0010:/photo.jpg18:image/resize,w_800"},
+		{"/a/b/c.png", "image/info", "/ixoss-signature-v2\x0010:/a/b/c.png10:image/info"},
+		{"//a///b.png", "image/info", "/ixoss-signature-v2\x008:/a/b.png10:image/info"},
 	}
 
 	for _, tt := range tests {
@@ -99,19 +99,19 @@ func TestVerifySignatureMessage(t *testing.T) {
 			name:    "path only",
 			target:  "/photo.jpg?x-ixoss-signature=abc",
 			wantSig: "abc",
-			wantMsg: "/photo.jpg",
+			wantMsg: "/ixoss-signature-v2\x0010:/photo.jpg0:",
 		},
 		{
 			name:    "path and chain",
 			target:  "/photo.jpg?x-oss-process=image/resize,w_800&x-ixoss-signature=abc",
 			wantSig: "abc",
-			wantMsg: "/photo.jpg?x-oss-process=image/resize,w_800",
+			wantMsg: "/ixoss-signature-v2\x0010:/photo.jpg18:image/resize,w_800",
 		},
 		{
 			name:    "signature first",
 			target:  "/photo.jpg?x-ixoss-signature=abc&x-oss-process=image/info",
 			wantSig: "abc",
-			wantMsg: "/photo.jpg?x-oss-process=image/info",
+			wantMsg: "/ixoss-signature-v2\x0010:/photo.jpg10:image/info",
 		},
 		{
 			// Unrelated parameters are outside the signature on purpose: a
@@ -119,13 +119,13 @@ func TestVerifySignatureMessage(t *testing.T) {
 			name:    "other parameters ignored",
 			target:  "/photo.jpg?v=3&x-oss-process=image/info&utm_source=x&x-ixoss-signature=abc",
 			wantSig: "abc",
-			wantMsg: "/photo.jpg?x-oss-process=image/info",
+			wantMsg: "/ixoss-signature-v2\x0010:/photo.jpg10:image/info",
 		},
 		{
 			name:    "no signature supplied",
 			target:  "/photo.jpg",
 			wantSig: "",
-			wantMsg: "/photo.jpg",
+			wantMsg: "/ixoss-signature-v2\x0010:/photo.jpg0:",
 		},
 	}
 
@@ -180,6 +180,15 @@ func TestSignedRequestVerifies(t *testing.T) {
 	r := httptest.NewRequest(http.MethodGet, target+"&x-ixoss-signature="+sig, nil)
 	if err := s.verifySignature(r); err != nil {
 		t.Errorf("a correctly signed request was rejected: %v", err)
+	}
+
+	legacy, err := checker.Sign(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r = httptest.NewRequest(http.MethodGet, target+"&x-ixoss-signature="+legacy, nil)
+	if err := s.verifySignature(r); err == nil {
+		t.Error("a legacy signature was accepted")
 	}
 
 	// Same signature, one character of the chain changed.
