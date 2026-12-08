@@ -18,14 +18,14 @@ derived directories listed in NOTICE. Only the import prefix was normalized
 from `github.com/vndroid/iXoSS/internal/` to
 `github.com/imgproxy/imgproxy/v4/`; comments, whitespace and code were not
 normalized. Against v4.0.17, 47 files match exactly after that rewrite, 35
-contain modifications, and 3 have no upstream counterpart. (The 2026-10-22
+contain modifications, and 6 have no upstream counterpart. (The 2026-10-22
 audit found 51 and 31; the v4.0.21 backport moved vips/bmpsave.c and
 vips/source.go from identical to modified, and the v4.0.25 backport moved
 imagemeta/iptc/iptc.go.) UPSTREAM.json
 records the local and upstream SHA-256 values and classification for each file.
 [PORT.diff](PORT.diff) contains the complete normalized source differences
 (a unified diff without context lines),
-including the three local-only files. It is comparison evidence; module-path
+including the six local-only files. It is comparison evidence; module-path
 rewriting is intentionally absent from that diff.
 Tests are excluded from the source count, not from verification.
 
@@ -61,15 +61,16 @@ The 35 modified files fall into these groups; the per-file list is in the lock:
 
 | Area | Differences retained by iXoSS |
 | --- | --- |
-| processing (9 files), options/keys | OSS-specific operations/options, arbitrary rotation, brightness/contrast, rounded shapes, output format/animation handling, removal of SVG processing, local timeout API and error handling |
-| vips (13 files) | Additional C operations, runtime encoder/load-option probes, per-request save overrides, decoupling from upstream imagedata/options, configuration/error adaptation, libvips saver compatibility, ICO buffer cleanup, the RLE8 padding bound and the v4.0.21 and v4.0.22 BMP/ICO loader fixes |
+| processing (9 files), options/keys | OSS-specific operations/options, arbitrary rotation, brightness/contrast, rounded shapes, output format/animation handling, removal of SVG processing, local timeout API and error handling, deadline cancellation of libvips work |
+| vips (13 files) | Additional C operations, runtime encoder/load-option probes, per-request save overrides, decoupling from upstream imagedata/options, configuration/error adaptation, libvips saver compatibility, ICO buffer cleanup, deadline hooks on loads and memory copies, the RLE8 padding bound and the v4.0.21 and v4.0.22 BMP/ICO loader fixes |
 | security (4 files) | IXOSS configuration and limit validation, original-header checks, signing helper and adapted errors |
 | auximageprovider (3 files) | Close interface, startup-loaded fixed watermarks with bounded HTTP(S) reads, and removal of inactive fallback configuration |
 | env (3 files), imagetype/type | Removal of cloud-config support, IXOSS prefix handling, master logging/type changes and the v4.0.24 wildcard fix |
 | imagemeta/iptc | The v4.0.25 dataset length check |
 
-The three local-only files are processing/adjust.go, rotate_free.go and
-round_corners.go. The rewritten internal/imagedata and internal/timeout are
+The six local-only files are processing/adjust.go, rotate_free.go and
+round_corners.go, and vips/watch.c, watch.go and watch.h, which let a
+request deadline stop libvips evaluation in progress. The rewritten internal/imagedata and internal/timeout are
 outside the 13 copied directory trees. Removed upstream packages (including
 cloud storage, monitoring, URL parser and SVG processing), HTTP/OSS front-end
 code and new tests are not described as identical upstream files. See the

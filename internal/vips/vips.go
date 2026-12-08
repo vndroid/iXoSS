@@ -447,6 +447,7 @@ func (img *Image) load(imgdata imagedata.ImageData, reader io.ReadSeeker, shrink
 		return Error()
 	}
 
+	watchRoot(tmp)
 	img.swapAndUnref(tmp)
 
 	if imgdata.Format() == imagetype.TIFF {
@@ -477,6 +478,7 @@ func (img *Image) LoadThumbnail(imgdata imagedata.ImageData) error {
 		return Error()
 	}
 
+	watchRoot(tmp)
 	img.swapAndUnref(tmp)
 
 	return nil
@@ -1147,6 +1149,8 @@ func (img *Image) CopyMemory() error {
 	if tmp = C.vips_image_copy_memory(img.VipsImage); tmp == nil {
 		return Error()
 	}
+	// The copy has no upstream links, so it does not inherit a watch.
+	watchRoot(tmp)
 	img.swapAndUnref(tmp)
 	return nil
 }

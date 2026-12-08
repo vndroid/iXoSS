@@ -76,6 +76,25 @@ func (p *Processor) ProcessImage(
 
 	defer vips.Cleanup()
 
+	// The checks between steps cannot stop a single long libvips operation,
+	// so let ctx interrupt decoding, transforms and encoding as they run.
+	defer vips.WatchContext(ctx)()
+
+	res, err := p.processImage(ctx, imgdata, o)
+	if err != nil {
+		// An interrupted operation reports a libvips error; report why.
+		if cerr := timeout.Check(ctx); cerr != nil {
+			return nil, cerr
+		}
+	}
+	return res, err
+}
+
+func (p *Processor) processImage(
+	ctx context.Context,
+	imgdata imagedata.ImageData,
+	o *options.Options,
+) (*Result, error) {
 	img := new(vips.Image)
 	defer img.Clear()
 

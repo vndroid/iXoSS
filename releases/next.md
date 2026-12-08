@@ -61,6 +61,9 @@ that do not fit in the cache.
   guessed with online requests.
 - Repeating `x-oss-process` or `x-ixoss-signature` is rejected so a
   proxy that reads the last value cannot cache an unsigned result.
+- `IXOSS_PROCESS_TIMEOUT_MS` now interrupts libvips decoding, transforms
+  and encoding while they run, not only between processing steps, so a
+  costly chain releases its slot at the deadline with HTTP 504.
 
 ## Upgrade notes
 

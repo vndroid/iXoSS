@@ -380,7 +380,7 @@
     },
     {
       "path": "internal/processing/processing.go",
-      "local_sha256": "1c21cdc005c5745af2e3475fc2b8ef4fa90d77ace124412b664465cd69092784",
+      "local_sha256": "45a048bcf910b6b2da7deaf48432fc34bb780dd32e58f65d99e30bf8fc56984c",
       "upstream_path": "processing/processing.go",
       "upstream_sha256": "1191ba6363b4c7f6d48a01a03cbda7a00d09975e3aa1ba23fcc49ad1fe21aa59",
       "comparison": "modified"
@@ -630,7 +630,7 @@
     },
     {
       "path": "internal/vips/vips.go",
-      "local_sha256": "f725f27efb861e3dad129f0ab27fba4631e80547d214c9333e03522714e65ce3",
+      "local_sha256": "6c5c88d2a2e895d109cdec2dea0c673a36be2f2577177512f91d04332fc0f18d",
       "upstream_path": "vips/vips.go",
       "upstream_sha256": "b8ae37055db446e69a7579446077f745dd696f824833e90baa69ed43616febd6",
       "comparison": "modified"
@@ -643,6 +643,24 @@
       "comparison": "modified"
     },
     {
+      "path": "internal/vips/watch.c",
+      "local_sha256": "ed3d5c2bd87429959f84e345e476d6f559ba7b65f157a93704214d54535424e7",
+      "upstream_path": null,
+      "comparison": "local_only"
+    },
+    {
+      "path": "internal/vips/watch.go",
+      "local_sha256": "2733f944290561a9c7e92cb82684d8f246117a02d48ae197ef2548c51d733bdc",
+      "upstream_path": null,
+      "comparison": "local_only"
+    },
+    {
+      "path": "internal/vips/watch.h",
+      "local_sha256": "a74b0bdcc9aa18d1e21fb2eae2c0f19f6b7b0bdd9e36d15421b38eba449a4090",
+      "upstream_path": null,
+      "comparison": "local_only"
+    },
+    {
       "path": "internal/vips/webp_preset.go",
       "local_sha256": "75d8aebb37caf291f6e58d8a85111ff8361b7badc3b19f98d116d80dc502d8eb",
       "upstream_path": "vips/webp_preset.go",
@@ -653,7 +671,7 @@
   "summary": {
     "identical_after_import_rewrite": 47,
     "modified": 35,
-    "local_only": 3
+    "local_only": 6
   },
   "components": [
     {
@@ -727,5 +745,5 @@
       "sha256": "b6c3b704f1b320add27ab41da2a954805a8cf4ff1509c5fd5b7397ef7595e951"
     }
   ],
-  "port_diff_sha256": "988a4776ff0ddd5185509339620b8ba15d30083f2258db90fb9dca973f4e62f4"
+  "port_diff_sha256": "23669d1abc55734a3250549fb6fe846904778ae052fe2b0338d7c937026dfdd6"
 }
