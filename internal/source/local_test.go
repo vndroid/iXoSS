@@ -198,3 +198,30 @@ func TestPercentInFileNameIsLiteral(t *testing.T) {
 		}
 	}
 }
+
+func TestLocalKeepsTheOpenedRootAcrossDirectoryRename(t *testing.T) {
+	root, _ := newRoot(t)
+	l, err := NewLocal(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { l.Close() })
+	if err := os.Rename(root, root+"-previous"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Ready(); err == nil {
+		t.Fatal("replacement directory was reported ready")
+	}
+	obj, err := l.Open(context.Background(), "/ok.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer obj.Close()
+	b, err := obj.ReadAll(16)
+	if err != nil || string(b) != "ok" {
+		t.Fatalf("pinned object: %q, %v", b, err)
+	}
+}

@@ -181,6 +181,7 @@ func NewDefaultConfig() Config {
 type Server struct {
 	cfg    Config
 	src    source.Source
+	local  *source.Local
 	cache  *cache.Disk
 	proc   *processing.Processor
 	styles map[string]string
@@ -231,6 +232,12 @@ func New(cfg Config, newProcessor func(auximageprovider.Provider) (*processing.P
 		return nil, err
 	}
 
+	owned := false
+	defer func() {
+		if !owned {
+			src.Close()
+		}
+	}()
 	watermarks := newWatermarkProvider(src, cfg)
 	fixedDigest, err := watermarks.loadFixed(cfg.FixedWatermark)
 	if err != nil {
@@ -262,7 +269,9 @@ func New(cfg Config, newProcessor func(auximageprovider.Provider) (*processing.P
 		verifier = cfg.Verifier
 	}
 
+	owned = true
 	return &Server{
+		local:                src,
 		cfg:                  cfg,
 		src:                  src,
 		cache:                c,
@@ -283,7 +292,7 @@ func (s *Server) SourceDescription() string { return s.src.Describe() }
 // Close stops the cache evictor and releases cached watermarks.
 func (s *Server) Close() error {
 	close(s.stop)
-	return s.watermarks.Close()
+	return errors.Join(s.watermarks.Close(), s.local.Close())
 }
 
 func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
