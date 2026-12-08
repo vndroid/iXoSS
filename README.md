@@ -502,7 +502,7 @@ unchanged:
 | `IXOSS_KEY` | *(unset — no signing)* | hex HMAC key, comma-separated for rotation |
 | `IXOSS_SALT` | *(unset — no signing)* | hex HMAC salt, one per key |
 | `IXOSS_SIGNATURE_SIZE` | `32` | bytes of the HMAC kept, 16..32 |
-| `IXOSS_TRUSTED_SIGNATURES` | *(unset)* | signature strings accepted verbatim |
+| `IXOSS_TRUSTED_SIGNATURES` | *(unset)* | signature strings accepted verbatim for **any** path and chain — see [Trusted signatures](#trusted-signatures) |
 | `IXOSS_LOG_LEVEL` | `info` | debug / info / warn / error |
 | `IXOSS_ACCESS_LOG` | `true` | one log line per request |
 | `IXOSS_METRICS_BIND` | *(unset)* | separate listen address for `/metrics`; unset serves no metrics |
@@ -705,6 +705,29 @@ the real reason goes to the log at debug level, not to the client.
 imgproxy signs in the URL path, because its path *is* the request. iXoSS's path
 is the object key and nothing else, so the signature is a query parameter rather
 than a segment spliced in front of a real filename.
+
+#### Trusted signatures
+
+`IXOSS_TRUSTED_SIGNATURES` is a bypass, not a kind of signature. It is a
+comma-separated list, and each entry is compared literally with the decoded
+`x-ixoss-signature`; a match serves the request without checking the HMAC. Know these consequences before using it:
+
+- **It covers everything.** An entry is not bound to a path or a processing
+  chain. Anyone who learns one can fetch any object under `IXOSS_ROOT` with any
+  `x-oss-process` chain, exactly as if signing were off.
+- **It never expires.** It stays valid until it is removed from the variable
+  and the service restarts; there is no per-entry revocation at runtime.
+- **The comparison is not constant-time.** Response timing may reveal how much
+  of a guessed value matches an entry. Long random values make that useless.
+- **It only matters with signing on.** Without `IXOSS_KEY` and `IXOSS_SALT`
+  every request is served anyway, and the list is not consulted.
+
+Treat each entry as a shared secret with full read access. Generate it with
+`openssl rand -hex 32`, never a short or memorable word; base64 output can
+contain `+`, which a query string decodes as a space. Keep it
+in server-side callers only, not in pages or apps, and remember that CDNs,
+proxies and browsers can log full URLs even though iXoSS does not log the
+parameter. Prefer per-URL HMAC signatures wherever the caller can compute one.
 
 ### Cross-origin image requests
 
