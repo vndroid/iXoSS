@@ -76,6 +76,12 @@ type Chain struct {
 	Actions []Action
 }
 
+const (
+	maxChainBytes = 64 << 10
+	maxActions    = 64
+	maxParams     = 64
+)
+
 // Parse reads a raw x-oss-process value. An empty string yields an empty Chain,
 // which means "serve the source untouched".
 func Parse(raw string) (*Chain, error) {
@@ -83,26 +89,35 @@ func Parse(raw string) (*Chain, error) {
 		return &Chain{}, nil
 	}
 
-	segments := strings.Split(raw, "/")
-	if segments[0] != "image" {
-		return nil, fmt.Errorf("unsupported process service %q, only \"image\" is supported", segments[0])
+	if len(raw) > maxChainBytes {
+		return nil, fmt.Errorf("processing chain exceeds %d bytes", maxChainBytes)
+	}
+	service, rest, _ := strings.Cut(raw, "/")
+	if service != "image" {
+		return nil, fmt.Errorf("unsupported process service %q, only \"image\" is supported", service)
 	}
 
 	c := &Chain{}
-	for _, seg := range segments[1:] {
+	for seg := range strings.SplitSeq(rest, "/") {
 		if seg == "" {
 			continue
 		}
 
-		parts := strings.Split(seg, ",")
-		a := Action{Name: parts[0]}
+		if len(c.Actions) >= maxActions {
+			return nil, fmt.Errorf("too many processing actions (maximum %d)", maxActions)
+		}
+		name, params, _ := strings.Cut(seg, ",")
+		a := Action{Name: name}
 		if a.Name == "" {
 			return nil, fmt.Errorf("empty action in %q", raw)
 		}
 
-		for _, p := range parts[1:] {
+		for p := range strings.SplitSeq(params, ",") {
 			if p == "" {
 				continue
+			}
+			if len(a.Params) >= maxParams {
+				return nil, fmt.Errorf("too many action parameters (maximum %d)", maxParams)
 			}
 			// Split on the FIRST underscore only: values may contain more,
 			// e.g. `color_FF0000` or a base64 payload.

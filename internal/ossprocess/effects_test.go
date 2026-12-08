@@ -540,22 +540,25 @@ func TestWatermarkFontLengthBounded(t *testing.T) {
 		t.Errorf("a %d-byte font list was refused: %v", len(ok), err)
 	}
 
-	// A pathological one is refused, and by the length check specifically.
+	// Reject pathological requests before decoding the font field.
 	huge := strings.Repeat("sans,", 120000) // ~600 KB, the measured attack
 	err := validate(huge)
 	if err == nil {
 		t.Fatalf("a %d-byte font value was accepted", len(huge))
 	}
-	if !strings.Contains(err.Error(), "type") {
-		t.Errorf("error = %q, want it to name the type_ length", err)
+	if !strings.Contains(err.Error(), "processing chain") {
+		t.Errorf("expected the chain limit first, got %v", err)
+	}
+	if err := checkFontLen(huge); err == nil {
+		t.Error("font guard accepted a pathological value")
 	}
 
 	// Exactly at the cap is fine; one byte over is not.
 	if err := validate(strings.Repeat("a", maxFontBytes)); err != nil {
 		t.Errorf("a font of exactly %d bytes was refused: %v", maxFontBytes, err)
 	}
-	if err := validate(strings.Repeat("a", maxFontBytes+1)); err == nil {
-		t.Errorf("a font of %d bytes was accepted, cap is %d", maxFontBytes+1, maxFontBytes)
+	if err := validate(strings.Repeat("a", maxFontBytes+1)); err == nil || !strings.Contains(err.Error(), "type") {
+		t.Errorf("expected type_ length error for %d bytes, got %v", maxFontBytes+1, err)
 	}
 }
 

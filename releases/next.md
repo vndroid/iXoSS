@@ -13,6 +13,9 @@ that do not fit in the cache.
   the server and regenerate signed URLs to avoid HTTP 403.
 - Remove empty entries from `IXOSS_KEY`, `IXOSS_SALT` and
   `IXOSS_TRUSTED_SIGNATURES` or the service will fail to start.
+- Limit decoded `x-oss-process` chains and `IXOSS_STYLES` definitions to
+  64 KiB, 64 actions and 64 parameters per action. Shorten longer chains
+  to avoid HTTP 400 or a startup failure for invalid styles.
 
 ## Changed
 

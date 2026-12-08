@@ -1,6 +1,7 @@
 package ossprocess
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/vndroid/iXoSS/internal/imagetype"
@@ -205,5 +206,26 @@ func TestOSSFormatName(t *testing.T) {
 	}
 	if got := OSSFormatName(imagetype.PNG); got != "png" {
 		t.Errorf("PNG name = %q, want %q", got, "png")
+	}
+}
+
+func TestParseResourceLimits(t *testing.T) {
+	for _, raw := range []string{
+		"image/" + strings.Repeat("x", maxChainBytes-6),
+		"image" + strings.Repeat("/x", maxActions),
+		"image/x" + strings.Repeat(",x", maxParams),
+	} {
+		if _, err := Parse(raw); err != nil {
+			t.Fatalf("boundary rejected: %v", err)
+		}
+	}
+	for _, raw := range []string{
+		"image/" + strings.Repeat("x", maxChainBytes-5),
+		"image" + strings.Repeat("/x", maxActions+1),
+		"image/x" + strings.Repeat(",x", maxParams+1),
+	} {
+		if _, err := Parse(raw); err == nil {
+			t.Fatal("oversized processing chain accepted")
+		}
 	}
 }

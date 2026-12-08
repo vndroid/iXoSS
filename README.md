@@ -517,6 +517,8 @@ Cache hits, original files and header-only `info` need no slot.
 
 `IXOSS_ROOT` is required and must name an existing directory.
 If the configured root symlink changes targets, readiness fails until restart.
+Decoded processing chains (including style definitions) allow up to 64 KiB,
+64 actions and 64 parameters per action. Longer chains return HTTP 400.
 
 Saved styles use `?x-oss-process=style/thumb` (not combined with other actions).
 For example, set `IXOSS_STYLES=/etc/ixoss/styles.json` and put this in the file:

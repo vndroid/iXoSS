@@ -442,6 +442,8 @@ Docker 镜像使用 libvips 8.19.0 和支持 APNG 的 libpng，转换为 WebP �
 
 `IXOSS_ROOT` 是必需的，必须指定一个已存在的目录。
 如果配置的根目录符号链接改指其他目录，就绪检查会失败，重启后使用新目录。
+解码后的处理链（含样式定义）上限为 64 KiB、64 个操作，每个操作最多 64 个参数。
+请求超限返回 HTTP 400。
 
 保存的样式使用 `?x-oss-process=style/thumb`（不与其他操作组合）。
 例如，设置 `IXOSS_STYLES=/etc/ixoss/styles.json` 并在文件中放入：
