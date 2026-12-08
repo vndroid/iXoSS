@@ -595,12 +595,8 @@ func (s *Server) serveAverageHue(w http.ResponseWriter, r *http.Request) {
 // hueOf reads and decodes obj while holding a processing slot, which is given
 // back before the answer is written. It reports false after writing a failure.
 func (s *Server) hueOf(w http.ResponseWriter, r *http.Request, obj *source.Object) (color.RGB, bool) {
-	ctx := r.Context()
-	if s.cfg.ProcessTimeout > 0 {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, s.cfg.ProcessTimeout)
-		defer cancel()
-	}
+	ctx, cancel := s.processingContext(r.Context())
+	defer cancel()
 	if err := s.acquire(ctx); err != nil {
 		s.failBusy(w, r)
 		return color.RGB{}, false
@@ -727,6 +723,9 @@ func (s *Server) serveInfo(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case rerr == nil:
 			info, err = refined, nil
+		case errors.Is(rerr, context.DeadlineExceeded), errors.Is(rerr, context.Canceled):
+			s.failProcess(w, r, rerr)
+			return
 		case needsGeometry:
 			// Nothing else was going to supply the dimensions.
 			err = rerr
@@ -784,12 +783,14 @@ func (s *Server) infoViaVips(ctx context.Context, obj *source.Object, partial *i
 		return nil, errSourceTooLarge{size: obj.Size, limit: limit}
 	}
 
-	if err := s.acquireWithin(ctx); err != nil {
+	ctx, cancel := s.processingContext(ctx)
+	defer cancel()
+	if err := s.acquire(ctx); err != nil {
 		return nil, err
 	}
 	defer s.release()
 
-	b, err := readAll(obj, limit)
+	b, err := readAllContext(ctx, obj, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -803,7 +804,7 @@ func (s *Server) infoViaVips(ctx context.Context, obj *source.Object, partial *i
 	img := new(vips.Image)
 	defer img.Clear()
 
-	if err := img.Load(data, 1.0, 0, 1); err != nil {
+	if err := img.LoadContext(ctx, data, 1.0, 0, 1); err != nil {
 		return nil, err
 	}
 
@@ -835,7 +836,7 @@ func (s *Server) infoViaVips(ctx context.Context, obj *source.Object, partial *i
 		}
 	}
 
-	return &out, nil
+	return &out, ctx.Err()
 }
 
 // ----------------------------------------------------------------- processed
@@ -1069,15 +1070,12 @@ type processed struct {
 
 // process fetches the source and runs the pipeline over it.
 //
-// ProcessTimeout bounds the encode after the local file has been read.
+// ProcessTimeout covers queueing, reading and encoding.
 func (s *Server) process(ctx context.Context, urlPath string, chain *ossprocess.Chain, negotiated imagetype.Type) (*processed, error) {
 	// The deadline covers the wait for a slot as well as the work, and nothing
 	// is read until the slot is held.
-	if s.cfg.ProcessTimeout > 0 {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, s.cfg.ProcessTimeout)
-		defer cancel()
-	}
+	ctx, cancel := s.processingContext(ctx)
+	defer cancel()
 	if err := s.acquire(ctx); err != nil {
 		return nil, err
 	}
@@ -1098,7 +1096,7 @@ func (s *Server) process(ctx context.Context, urlPath string, chain *ossprocess.
 	// Resolve resize rules from the bytes already in memory.
 	var srcW, srcH int
 	if chain.NeedsSourceSize() {
-		if srcW, srcH, err = s.sourceSize(b, src); err != nil {
+		if srcW, srcH, err = s.sourceSize(ctx, b, src); err != nil {
 			return nil, err
 		}
 	}
@@ -1153,7 +1151,7 @@ func setAutoFormat(o *options.Options, source, negotiated imagetype.Type) {
 // sourceSize reads the source's pixel dimensions as cheaply as the format
 // allows: a header parse for JPEG/PNG/GIF/WebP, a libvips header load otherwise.
 // The caller holds a processing slot.
-func (s *Server) sourceSize(b []byte, data imagedata.ImageData) (int, int, error) {
+func (s *Server) sourceSize(ctx context.Context, b []byte, data imagedata.ImageData) (int, int, error) {
 	info, err := imageinfo.Read(bytes.NewReader(b), int64(len(b)))
 
 	// Same two fallback conditions as the info handler, for the same reasons: a
@@ -1165,7 +1163,7 @@ func (s *Server) sourceSize(b []byte, data imagedata.ImageData) (int, int, error
 	if errors.As(err, &unsupported) || errors.Is(err, imageinfo.ErrHeaderTooShort) {
 		img := new(vips.Image)
 		defer img.Clear()
-		if lerr := img.Load(data, 1.0, 0, 1); lerr != nil {
+		if lerr := img.LoadContext(ctx, data, 1.0, 0, 1); lerr != nil {
 			return 0, 0, lerr
 		}
 		return img.Width(), img.PageHeight(), nil
@@ -1188,7 +1186,7 @@ func (s *Server) fetchAll(ctx context.Context, urlPath string, limit int64) ([]b
 		return nil, source.Info{}, err
 	}
 	defer obj.Close()
-	b, err := readAll(obj, limit)
+	b, err := readAllContext(ctx, obj, limit)
 	return b, obj.Info, err
 }
 
@@ -1198,12 +1196,8 @@ func overLimit(size, limit int64) bool {
 	return limit > 0 && size > limit
 }
 
-// readAll drains an already-open object under the same bound, translating the
+// readAllContext drains an already-open object under the same bound, translating the
 // source's refusal into the one the HTTP layer knows how to answer with.
-func readAll(obj *source.Object, limit int64) ([]byte, error) {
-	return readAllContext(context.Background(), obj, limit)
-}
-
 func readAllContext(ctx context.Context, obj *source.Object, limit int64) ([]byte, error) {
 	if overLimit(obj.Size, limit) {
 		return nil, errSourceTooLarge{size: obj.Size, limit: limit}

@@ -42,15 +42,12 @@ func (s *Server) acquire(ctx context.Context) error {
 
 func (s *Server) release() { <-s.sem }
 
-// acquireWithin is acquire with the wait bounded by ProcessTimeout, for the
-// handlers whose context carries no deadline of its own.
-func (s *Server) acquireWithin(ctx context.Context) error {
+// Use the same deadline for queueing, source reads and processing.
+func (s *Server) processingContext(ctx context.Context) (context.Context, context.CancelFunc) {
 	if s.cfg.ProcessTimeout > 0 {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, s.cfg.ProcessTimeout)
-		defer cancel()
+		return context.WithTimeout(ctx, s.cfg.ProcessTimeout)
 	}
-	return s.acquire(ctx)
+	return ctx, func() {}
 }
 
 func (s *Server) failBusy(w http.ResponseWriter, r *http.Request) {

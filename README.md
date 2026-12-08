@@ -520,7 +520,8 @@ If the configured root symlink changes targets, readiness fails until restart.
 Decoded processing chains (including style definitions) allow up to 64 KiB,
 64 actions and 64 parameters per action. Longer chains return HTTP 400.
 Each response write of up to 64 KiB has a 30-second deadline. Active downloads
-can continue past 30 seconds. Explicit image watermark cache keys track the
+can continue past 30 seconds. The processing deadline also applies when
+`image/info` needs libvips. Explicit image watermark cache keys track the
 file identity, size and modification time. Use atomic replacement when changing
 a watermark while preserving its size and timestamp.
 

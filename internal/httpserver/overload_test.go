@@ -101,6 +101,22 @@ func TestPercentInFileNameIsServed(t *testing.T) {
 	}
 }
 
+func TestInfoFallbackTimeout(t *testing.T) {
+	root := t.TempDir()
+	bmpFile(t, root, "sample.bmp", 4096)
+	s := newLimitedServer(t, root, 8192)
+	s.cfg.ProcessTimeout = time.Nanosecond
+	const target = "/sample.bmp?x-oss-process=image/info"
+	if w := get(s, target); w.Code != 504 || len(s.sem) != 0 {
+		t.Fatalf("after admission: %d, slots %d", w.Code, len(s.sem))
+	}
+	s.sem <- struct{}{}
+	defer s.release()
+	if w := get(s, target); w.Code != 503 || w.Header().Get("Retry-After") != "1" {
+		t.Fatalf("queue: %d", w.Code)
+	}
+}
+
 type deadlineWriter struct {
 	*httptest.ResponseRecorder
 	deadlines int

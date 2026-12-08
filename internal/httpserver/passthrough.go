@@ -2,6 +2,7 @@ package httpserver
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"net/http"
 
@@ -45,12 +46,18 @@ func (s *Server) tryServeOriginal(w http.ResponseWriter, r *http.Request, chain 
 	if chain.NeedsSourceSize() && (width <= 0 || height <= 0) {
 		// Formats without a header parser need a metadata load, not a transcode.
 		// Keep the original bytes for transmission because ReadAll consumes obj.
-		if err := s.acquireWithin(r.Context()); err != nil {
+		ctx, cancel := s.processingContext(r.Context())
+		defer cancel()
+		if err := s.acquire(ctx); err != nil {
 			s.failBusy(w, r)
 			return true
 		}
-		width, height, err = s.measure(obj)
+		width, height, err = s.measure(ctx, obj)
 		if err != nil {
+			if ctx.Err() != nil {
+				s.failProcess(w, r, ctx.Err())
+				return true
+			}
 			var big errSourceTooLarge
 			if errors.As(err, &big) {
 				s.failTooLarge(w, r, big)
@@ -87,9 +94,9 @@ func (s *Server) tryServeOriginal(w http.ResponseWriter, r *http.Request, chain 
 
 // measure reads obj for its dimensions and releases the processing slot the
 // caller acquired.
-func (s *Server) measure(obj *source.Object) (int, int, error) {
+func (s *Server) measure(ctx context.Context, obj *source.Object) (int, int, error) {
 	defer s.release()
-	data, err := readAll(obj, s.cfg.MaxSourceBytes)
+	data, err := readAllContext(ctx, obj, s.cfg.MaxSourceBytes)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -98,5 +105,5 @@ func (s *Server) measure(obj *source.Object) (int, int, error) {
 		return 0, 0, err
 	}
 	defer src.Close()
-	return s.sourceSize(data, src)
+	return s.sourceSize(ctx, data, src)
 }

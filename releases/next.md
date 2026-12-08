@@ -34,6 +34,8 @@ that do not fit in the cache.
   Restart the service to open the new directory.
 - Replacing a `watermark,image_` file invalidates the in-memory watermark
   and the processed image in the disk cache.
+- `image/info` fallback reads and metadata loads now share
+  `IXOSS_PROCESS_TIMEOUT_MS`. Expiry during processing returns HTTP 504.
 
 ## Security
 
