@@ -500,7 +500,7 @@ unchanged:
 | `IXOSS_WATERMARK_CACHE_BYTES` | `67108864` | total memory the watermark cache may hold |
 | `IXOSS_KEY` | *(unset — no signing)* | hex HMAC key, comma-separated for rotation |
 | `IXOSS_SALT` | *(unset — no signing)* | hex HMAC salt, one per key |
-| `IXOSS_SIGNATURE_SIZE` | `32` | bytes of the HMAC kept, 1..32 |
+| `IXOSS_SIGNATURE_SIZE` | `32` | bytes of the HMAC kept, 16..32 |
 | `IXOSS_TRUSTED_SIGNATURES` | *(unset)* | signature strings accepted verbatim |
 | `IXOSS_LOG_LEVEL` | `info` | debug / info / warn / error |
 | `IXOSS_ACCESS_LOG` | `true` | one log line per request |

@@ -143,7 +143,7 @@ func TestVerifyAcceptsAnyConfiguredKey(t *testing.T) {
 // A truncated signature is shorter but still has to match, and a full-length one
 // must not be accepted in its place.
 func TestSignatureSizeIsEnforced(t *testing.T) {
-	short := testChecker(t, [][]byte{key}, [][]byte{salt}, 8)
+	short := testChecker(t, [][]byte{key}, [][]byte{salt}, MinSignatureSize)
 	full := testChecker(t, [][]byte{key}, [][]byte{salt}, 32)
 
 	shortSig, err := short.Sign("/photo.jpg")
@@ -151,7 +151,7 @@ func TestSignatureSizeIsEnforced(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := short.VerifySignature(context.Background(), shortSig, "/photo.jpg"); err != nil {
-		t.Errorf("an 8-byte signature did not validate against its own config: %v", err)
+		t.Errorf("a truncated signature did not validate against its own config: %v", err)
 	}
 
 	fullSig, err := full.Sign("/photo.jpg")
@@ -159,7 +159,7 @@ func TestSignatureSizeIsEnforced(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := short.VerifySignature(context.Background(), fullSig, "/photo.jpg"); err == nil {
-		t.Error("a 32-byte signature validated against an 8-byte config")
+		t.Error("a 32-byte signature validated against a truncated config")
 	}
 }
 
@@ -221,5 +221,24 @@ func TestSigningRejectsEmptyConfigurationEntries(t *testing.T) {
 				t.Fatal("empty entry accepted")
 			}
 		})
+	}
+}
+
+func TestSignatureSizeBounds(t *testing.T) {
+	for _, size := range []int{0, 1, 8, MinSignatureSize - 1, 33} {
+		c := NewDefaultConfig()
+		c.Keys, c.Salts = [][]byte{key}, [][]byte{salt}
+		c.SignatureSize = size
+		if _, err := New(&c); err == nil {
+			t.Errorf("signature size %d accepted", size)
+		}
+	}
+	for _, size := range []int{MinSignatureSize, 32} {
+		c := NewDefaultConfig()
+		c.Keys, c.Salts = [][]byte{key}, [][]byte{salt}
+		c.SignatureSize = size
+		if _, err := New(&c); err != nil {
+			t.Errorf("signature size %d rejected: %v", size, err)
+		}
 	}
 }

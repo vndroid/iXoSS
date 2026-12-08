@@ -476,7 +476,7 @@
     },
     {
       "path": "internal/security/config.go",
-      "local_sha256": "3fdf996cce0275d8fe36402483d71460c7dadb7ca82c172e390521ec70d66f96",
+      "local_sha256": "8b71728bb10e63f79d4a0288d527494cb4528d5d13943ad9b8f13dbe08a182c4",
       "upstream_path": "security/config.go",
       "upstream_sha256": "f3e874fe68fede4bbe825a137ef8de8c05622f8bb89919abdb925166560fbf8f",
       "comparison": "modified"
@@ -727,5 +727,5 @@
       "sha256": "b6c3b704f1b320add27ab41da2a954805a8cf4ff1509c5fd5b7397ef7595e951"
     }
   ],
-  "port_diff_sha256": "c7e75ec958b0756f08f2cf3526d4515e696a1ba28854298e51f67f996c6a6455"
+  "port_diff_sha256": "988a4776ff0ddd5185509339620b8ba15d30083f2258db90fb9dca973f4e62f4"
 }

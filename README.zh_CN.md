@@ -427,7 +427,7 @@ Docker 镜像使用 libvips 8.19.0 和支持 APNG 的 libpng，转换为 WebP �
 | `IXOSS_WATERMARK_CACHE_BYTES` | `67108864` | 水印缓存可持有的总内存 |
 | `IXOSS_KEY` | *（未设置——无签名）* | 十六进制 HMAC 密钥，逗号分隔用于轮换 |
 | `IXOSS_SALT` | *（未设置——无签名）* | 十六进制 HMAC 盐，每个密钥一个 |
-| `IXOSS_SIGNATURE_SIZE` | `32` | 保留的 HMAC 字节数，1..32 |
+| `IXOSS_SIGNATURE_SIZE` | `32` | 保留的 HMAC 字节数，16..32 |
 | `IXOSS_TRUSTED_SIGNATURES` | *（未设置）* | 原样接受的签名字符串 |
 | `IXOSS_LOG_LEVEL` | `info` | debug / info / warn / error |
 | `IXOSS_ACCESS_LOG` | `true` | 每个请求写一行日志 |

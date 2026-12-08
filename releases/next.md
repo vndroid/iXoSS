@@ -19,6 +19,8 @@ that do not fit in the cache.
 - The image listener accepts at most 1024 simultaneous connections by
   default. Set `IXOSS_MAX_CONNECTIONS` higher, or to `0` for no limit,
   if more clients connect directly.
+- `IXOSS_SIGNATURE_SIZE` must be between 16 and 32. Raise smaller values
+  and reissue signed URLs, or the service will fail to start.
 
 ## Changed
 
@@ -53,6 +55,8 @@ that do not fit in the cache.
   processing timeouts return HTTP 504.
 - `IXOSS_MAX_CONNECTIONS` caps open client connections so slow readers
   cannot exhaust file descriptors. Further clients wait in the backlog.
+- Signatures shorter than 16 bytes are refused because they can be
+  guessed with online requests.
 
 ## Upgrade notes
 

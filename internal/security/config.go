@@ -25,6 +25,9 @@ var (
 	IXOSS_MAX_RESULT_DIMENSION           = env.Int("IXOSS_MAX_RESULT_DIMENSION")
 )
 
+// MinSignatureSize is the shortest HMAC, in bytes, that signing accepts.
+const MinSignatureSize = 16
+
 // Config is the package-local configuration
 type Config struct {
 	Keys              [][]byte // List of the HMAC keys
@@ -147,8 +150,10 @@ func (c *Config) Validate() error {
 		IXOSS_SALT.Warn("No salts defined, signature checking is disabled")
 	}
 
-	if c.SignatureSize < 1 || c.SignatureSize > 32 {
-		return IXOSS_SIGNATURE_SIZE.Errorf("invalid size")
+	// Short tags can be guessed online: every byte removed divides the
+	// requests a forger needs per URL by 256.
+	if c.SignatureSize < MinSignatureSize || c.SignatureSize > 32 {
+		return IXOSS_SIGNATURE_SIZE.Errorf("invalid size, must be %d..32", MinSignatureSize)
 	}
 
 	return nil

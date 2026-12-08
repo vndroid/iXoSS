@@ -980,7 +980,11 @@
 +	IXOSS_MAX_ANIMATION_FRAMES           = env.Int("IXOSS_MAX_ANIMATION_FRAMES")
 +	IXOSS_MAX_ANIMATION_FRAME_RESOLUTION = env.MegaInt("IXOSS_MAX_ANIMATION_FRAME_RESOLUTION")
 +	IXOSS_MAX_RESULT_DIMENSION           = env.Int("IXOSS_MAX_RESULT_DIMENSION")
-@@ -28,5 +26,4 @@
+@@ -24,0 +23,3 @@
++
++// MinSignatureSize is the shortest HMAC, in bytes, that signing accepts.
++const MinSignatureSize = 16
+@@ -28,5 +29,4 @@
 -	AllowedSources    []*regexp.Regexp // List of allowed source URL patterns (empty = allow all)
 -	Keys              [][]byte         // List of the HMAC keys
 -	Salts             [][]byte         // List of the HMAC salts
@@ -990,9 +994,9 @@
 +	Salts             [][]byte // List of the HMAC salts
 +	SignatureSize     int      // Size of the HMAC signature in bytes
 +	TrustedSignatures []string // List of trusted signature sources
-@@ -35 +31,0 @@
+@@ -35 +34,0 @@
 -	MaxSrcFileSize              int // Maximum allowed source image file size in bytes
-@@ -39,0 +36,41 @@
+@@ -39,0 +39,41 @@
 +
 +// DefaultMaxAnimationFrames is the frame cap, and the one place iXoSS departs
 +// from imgproxy's defaults on purpose.
@@ -1034,19 +1038,19 @@
 +// Lower it if the deployment does not need OSS's ceiling; 50_000_000 was the
 +// previous default and is a comfortable fit for a small instance.
 +const DefaultMaxSrcResolution = 250_000_000
-@@ -46,3 +83,2 @@
+@@ -46,3 +86,2 @@
 -		MaxSrcResolution:            50_000_000,
 -		MaxSrcFileSize:              0,
 -		MaxAnimationFrames:          1,
 +		MaxSrcResolution:            DefaultMaxSrcResolution,
 +		MaxAnimationFrames:          DefaultMaxAnimationFrames,
-@@ -59,3 +95,2 @@
+@@ -59,3 +98,2 @@
 -		IMGPROXY_ALLOWED_SOURCES.Parse(&c.AllowedSources),
 -		IMGPROXY_SIGNATURE_SIZE.Parse(&c.SignatureSize),
 -		IMGPROXY_TRUSTED_SIGNATURES.Parse(&c.TrustedSignatures),
 +		IXOSS_SIGNATURE_SIZE.Parse(&c.SignatureSize),
 +		IXOSS_TRUSTED_SIGNATURES.Parse(&c.TrustedSignatures),
-@@ -63,5 +98,4 @@
+@@ -63,5 +101,4 @@
 -		IMGPROXY_MAX_SRC_RESOLUTION.Parse(&c.MaxSrcResolution),
 -		IMGPROXY_MAX_SRC_FILE_SIZE.Parse(&c.MaxSrcFileSize),
 -		IMGPROXY_MAX_ANIMATION_FRAMES.Parse(&c.MaxAnimationFrames),
@@ -1056,22 +1060,22 @@
 +		IXOSS_MAX_ANIMATION_FRAMES.Parse(&c.MaxAnimationFrames),
 +		IXOSS_MAX_ANIMATION_FRAME_RESOLUTION.Parse(&c.MaxAnimationFrameResolution),
 +		IXOSS_MAX_RESULT_DIMENSION.Parse(&c.MaxResultDimension),
-@@ -69,2 +103,2 @@
+@@ -69,2 +106,2 @@
 -		IMGPROXY_KEY.Parse(&c.Keys),
 -		IMGPROXY_SALT.Parse(&c.Salts),
 +		IXOSS_KEY.Parse(&c.Keys),
 +		IXOSS_SALT.Parse(&c.Salts),
-@@ -79,5 +113 @@
+@@ -79,5 +116 @@
 -		return IMGPROXY_MAX_SRC_RESOLUTION.ErrorZeroOrNegative()
 -	}
 -
 -	if c.MaxSrcFileSize < 0 {
 -		return IMGPROXY_MAX_SRC_FILE_SIZE.ErrorNegative()
 +		return IXOSS_MAX_SRC_RESOLUTION.ErrorZeroOrNegative()
-@@ -87 +117 @@
+@@ -87 +120 @@
 -		return IMGPROXY_MAX_ANIMATION_FRAMES.ErrorZeroOrNegative()
 +		return IXOSS_MAX_ANIMATION_FRAMES.ErrorZeroOrNegative()
-@@ -96,0 +127,11 @@
+@@ -96,0 +130,11 @@
 +	for i := range c.Keys {
 +		if len(c.Keys[i]) == 0 || len(c.Salts[i]) == 0 {
 +			return fmt.Errorf("IXOSS_KEY and IXOSS_SALT require non-empty entries (pair %d)", i+1)
@@ -1083,15 +1087,19 @@
 +		}
 +	}
 +
-@@ -98 +139 @@
+@@ -98 +142 @@
 -		IMGPROXY_KEY.Warn("No keys defined, signature checking is disabled")
 +		IXOSS_KEY.Warn("No keys defined, signature checking is disabled")
-@@ -102 +143 @@
+@@ -102 +146 @@
 -		IMGPROXY_SALT.Warn("No salts defined, signature checking is disabled")
 +		IXOSS_SALT.Warn("No salts defined, signature checking is disabled")
-@@ -106 +147 @@
+@@ -105,2 +149,4 @@
+-	if c.SignatureSize < 1 || c.SignatureSize > 32 {
 -		return IMGPROXY_SIGNATURE_SIZE.Errorf("invalid size")
-+		return IXOSS_SIGNATURE_SIZE.Errorf("invalid size")
++	// Short tags can be guessed online: every byte removed divides the
++	// requests a forger needs per URL by 256.
++	if c.SignatureSize < MinSignatureSize || c.SignatureSize > 32 {
++		return IXOSS_SIGNATURE_SIZE.Errorf("invalid size, must be %d..32", MinSignatureSize)
 --- upstream/security/errors.go
 +++ internal/security/errors.go
 @@ -14 +14 @@
