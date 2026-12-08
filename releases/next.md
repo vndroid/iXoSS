@@ -25,6 +25,8 @@ that do not fit in the cache.
   images and the original `ETag` even when size and timestamp match.
 - After `POST /admin/v1/cache/purge` finishes background cleanup,
   preserved unknown files no longer block new cache writes.
+- `/readyz` returns HTTP 503 if the `IXOSS_ROOT` symlink changes targets.
+  Restart the service to open the new directory.
 
 ## Security
 

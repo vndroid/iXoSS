@@ -51,3 +51,36 @@ func TestRetargetedSymlinkChangesFileKey(t *testing.T) {
 		}
 	}
 }
+
+func TestReadyDetectsRetargetedRoot(t *testing.T) {
+	base := t.TempDir()
+	link := filepath.Join(base, "live")
+	for _, name := range []string{"a", "b"} {
+		if err := os.Mkdir(filepath.Join(base, name), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink("a", link); err != nil {
+		t.Fatal(err)
+	}
+	l, err := NewLocal(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	if err := l.Ready(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("b", link+".next"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(link+".next", link); err != nil {
+		t.Fatal(err)
+	}
+	if l.Ready() == nil {
+		t.Fatal("ready after configured root changed")
+	}
+	if filepath.Base(l.Root()) != "a" {
+		t.Fatal("pinned root changed")
+	}
+}

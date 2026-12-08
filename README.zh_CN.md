@@ -441,6 +441,7 @@ Docker 镜像使用 libvips 8.19.0 和支持 APNG 的 libpng，转换为 WebP �
 才放弃。缓存命中、原图和只读文件头的 `info` 不需要名额。
 
 `IXOSS_ROOT` 是必需的，必须指定一个已存在的目录。
+如果配置的根目录符号链接改指其他目录，就绪检查会失败，重启后使用新目录。
 
 保存的样式使用 `?x-oss-process=style/thumb`（不与其他操作组合）。
 例如，设置 `IXOSS_STYLES=/etc/ixoss/styles.json` 并在文件中放入：

@@ -12,7 +12,8 @@ import (
 
 // Local serves objects from one directory pinned for the life of the server.
 type Local struct {
-	root *os.Root
+	root       *os.Root
+	configured string
 }
 
 var _ Source = (*Local)(nil)
@@ -34,7 +35,7 @@ func NewLocal(root string) (*Local, error) {
 	if err != nil {
 		return nil, fmt.Errorf("source: root %q: %w", root, err)
 	}
-	return &Local{root: dir}, nil
+	return &Local{root: dir, configured: abs}, nil
 }
 
 func (l *Local) Root() string { return l.root.Name() }
@@ -43,7 +44,7 @@ func (l *Local) Close() error { return l.root.Close() }
 
 // Ready checks that the configured name still points to the directory we serve.
 func (l *Local) Ready() error {
-	current, err := os.Stat(l.Root())
+	current, err := os.Stat(l.configured)
 	if err != nil {
 		return err
 	}

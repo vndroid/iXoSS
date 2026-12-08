@@ -516,6 +516,7 @@ piece of work, which is abandoned only when every client waiting for it has gone
 Cache hits, original files and header-only `info` need no slot.
 
 `IXOSS_ROOT` is required and must name an existing directory.
+If the configured root symlink changes targets, readiness fails until restart.
 
 Saved styles use `?x-oss-process=style/thumb` (not combined with other actions).
 For example, set `IXOSS_STYLES=/etc/ixoss/styles.json` and put this in the file:
