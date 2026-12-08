@@ -36,6 +36,8 @@ that do not fit in the cache.
   and the processed image in the disk cache.
 - `image/info` fallback reads and metadata loads now share
   `IXOSS_PROCESS_TIMEOUT_MS`. Expiry during processing returns HTTP 504.
+- Concurrent writes to `IXOSS_CACHE_DIR` no longer block cache lookups
+  while hashing or writing image data.
 
 ## Security
 

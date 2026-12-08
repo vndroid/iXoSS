@@ -43,6 +43,7 @@ type Disk struct {
 	pressure        int64
 	maxBytes        int64
 	usedBytes       int64
+	reservedBytes   int64
 	generationBytes map[string]int64
 }
 
@@ -175,25 +176,44 @@ func (d *Disk) Put(k Key, b []byte) error {
 }
 
 func (g Generation) Put(k Key, b []byte) error {
+	size := int64(len(b)) + headerSize
+	name := g.path(k)
+	tmp, err := g.reserve(filepath.Dir(name), size)
+	if err != nil || tmp == nil {
+		return err
+	}
+	err = writeEntry(tmp, b)
+	return g.finish(name, tmp.Name(), size, err)
+}
+
+func writeEntry(tmp *os.File, b []byte) error {
+	digest := sha256.Sum256(b)
+	if _, err := tmp.Write(append(cacheMagic[:], digest[:]...)); err != nil {
+		tmp.Close()
+		return err
+	}
+	if _, err := tmp.Write(b); err != nil {
+		tmp.Close()
+		return err
+	}
+	return tmp.Close()
+}
+
+func (g Generation) finish(name, temp string, size int64, writeErr error) error {
 	d := g.disk
+	// Serialize publication with purge, eviction and same-key replacements.
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if g.id != d.active {
-		return nil
-	}
-	size := int64(len(b)) + headerSize
-	// Reserve space for the full temporary entry, including on replacement.
-	if d.maxBytes > 0 {
-		if size > d.maxBytes {
-			return nil
+	// Remove abandoned temporary bytes before making their quota available.
+	defer func() {
+		if temp != "" {
+			os.Remove(temp)
 		}
-		if size > d.maxBytes-d.usedBytes {
-			d.pressure = max(d.pressure, size)
-			return nil
-		}
+	}()
+	d.reservedBytes -= size
+	if writeErr != nil || g.id != d.active {
+		return writeErr
 	}
-
-	name := g.path(k)
 	var oldSize int64
 	if old, err := os.Lstat(name); err == nil {
 		if !old.Mode().IsRegular() {
@@ -204,34 +224,42 @@ func (g Generation) Put(k Key, b []byte) error {
 		return err
 	}
 
-	dir := filepath.Dir(name)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	// Entries lost to a crash are recomputed, so avoid fsync on every write.
+	if err := os.Rename(temp, name); err != nil {
 		return err
+	}
+	temp = "" // Rename consumed the temporary file.
+	d.addUsage(g.id, size-oldSize)
+	return nil
+}
+
+// reserve creates the temporary file before allowing a purge to retire its
+// directory. Hashing and payload I/O run without the generation lock.
+func (g Generation) reserve(dir string, size int64) (*os.File, error) {
+	d := g.disk
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if g.id != d.active {
+		return nil, nil
+	}
+	if d.maxBytes > 0 {
+		if size > d.maxBytes {
+			return nil, nil
+		}
+		if size > d.maxBytes-d.usedBytes-d.reservedBytes {
+			d.pressure = max(d.pressure, size)
+			return nil, nil
+		}
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return nil, err
 	}
 	tmp, err := os.CreateTemp(dir, ".tmp-*")
 	if err != nil {
-		return err
+		return nil, err
 	}
-	defer os.Remove(tmp.Name())
-
-	digest := sha256.Sum256(b)
-	if _, err := tmp.Write(append(cacheMagic[:], digest[:]...)); err != nil {
-		tmp.Close()
-		return err
-	}
-	if _, err := tmp.Write(b); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	// Entries lost to a crash are recomputed, so avoid fsync on every write.
-	if err := os.Rename(tmp.Name(), name); err != nil {
-		return err
-	}
-	d.addUsage(g.id, size-oldSize)
-	return nil
+	d.reservedBytes += size
+	return tmp, nil
 }
 
 // WriteTo copies a cached entry to w.

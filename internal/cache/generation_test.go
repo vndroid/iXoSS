@@ -185,3 +185,43 @@ func TestPurgeReleasesUnrecognizedFilesFromBudget(t *testing.T) {
 		}
 	}
 }
+
+func TestReservedWriteAcrossPurge(t *testing.T) {
+	const size = headerSize + 1
+	d, err := NewBoundedDisk(t.TempDir(), size)
+	if err != nil {
+		t.Fatal(err)
+	}
+	k := Key{SourcePath: "/one"}
+	g := d.Snapshot()
+	name := g.path(k)
+	tmp, err := g.reserve(filepath.Dir(name), size)
+	if err != nil || tmp == nil {
+		t.Fatalf("reserve: %v", err)
+	}
+	defer os.Remove(tmp.Name())
+	if err := writeEntry(tmp, []byte("a")); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Purge(); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Put(k, []byte("b")); err != nil {
+		t.Fatal(err)
+	}
+	if got := totalBytes(t, d); got != 0 {
+		t.Fatal("pending write did not consume capacity")
+	}
+	if err := g.finish(name, tmp.Name(), size, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(name); !os.IsNotExist(err) {
+		t.Fatal("published into retired generation")
+	}
+	if err := d.Put(k, []byte("c")); err != nil {
+		t.Fatal(err)
+	}
+	if got := totalBytes(t, d); got != size {
+		t.Fatal("reservation not released")
+	}
+}
