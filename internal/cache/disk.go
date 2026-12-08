@@ -29,6 +29,9 @@ import (
 // ErrMiss reports that the key is not cached.
 var ErrMiss = errors.New("cache: miss")
 
+// DefaultMaxBytes bounds the cache unless an operator selects another limit.
+const DefaultMaxBytes int64 = 1 << 30
+
 // Disk is a content-addressed cache rooted at a directory.
 type Disk struct {
 	root      string
@@ -37,15 +40,26 @@ type Disk struct {
 	purging   sync.Mutex
 	switching sync.Mutex
 	reclaim   chan struct{}
+	pressure  int64
+	maxBytes  int64
+	usedBytes int64
 }
 
 // NewDisk creates the cache directory if needed.
-func NewDisk(root string) (*Disk, error) {
+func NewDisk(root string) (*Disk, error) { return NewBoundedDisk(root, 0) }
+
+// NewBoundedDisk counts existing entries and limits new writes to maxBytes.
+func NewBoundedDisk(root string, maxBytes int64) (*Disk, error) {
 	if err := os.MkdirAll(root, 0o755); err != nil {
 		return nil, err
 	}
-	d := &Disk{root: root, reclaim: make(chan struct{}, 1)}
+	d := &Disk{
+		root: root, maxBytes: maxBytes, reclaim: make(chan struct{}, 1),
+	}
 	if err := d.loadGeneration(); err != nil {
+		return nil, err
+	}
+	if err := d.loadUsage(); err != nil {
 		return nil, err
 	}
 	return d, nil
@@ -160,57 +174,63 @@ func (d *Disk) Put(k Key, b []byte) error {
 }
 
 func (g Generation) Put(k Key, b []byte) error {
+	d := g.disk
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if g.id != d.active {
+		return nil
+	}
+	size := int64(len(b)) + headerSize
+	// Reserve space for the full temporary entry, including on replacement.
+	if d.maxBytes > 0 {
+		if size > d.maxBytes {
+			return nil
+		}
+		if size > d.maxBytes-d.usedBytes {
+			d.pressure = max(d.pressure, size)
+			return nil
+		}
+	}
+
 	name := g.path(k)
-	tmp, err := g.createTemp(filepath.Dir(name))
-	if err != nil || tmp == nil {
+	var oldSize int64
+	if old, err := os.Lstat(name); err == nil {
+		if !old.Mode().IsRegular() {
+			return fmt.Errorf("cache entry is not a regular file")
+		}
+		oldSize = old.Size()
+	} else if !os.IsNotExist(err) {
 		return err
 	}
-	tmpName := tmp.Name()
 
-	cleanup := func() {
-		tmp.Close()
-		os.Remove(tmpName)
+	dir := filepath.Dir(name)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
 	}
+	tmp, err := os.CreateTemp(dir, ".tmp-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
 
 	digest := sha256.Sum256(b)
 	if _, err := tmp.Write(append(cacheMagic[:], digest[:]...)); err != nil {
-		cleanup()
+		tmp.Close()
 		return err
 	}
 	if _, err := tmp.Write(b); err != nil {
-		cleanup()
+		tmp.Close()
 		return err
 	}
-	// Durability here is deliberately weak: an entry lost to a crash is
-	// recomputed on the next request, so paying for fsync on every write would
-	// buy nothing.
 	if err := tmp.Close(); err != nil {
-		os.Remove(tmpName)
 		return err
 	}
-	g.disk.mu.RLock()
-	defer g.disk.mu.RUnlock()
-	if g.id != g.disk.active {
-		os.Remove(tmpName)
-		return nil
-	}
-	if err := os.Rename(tmpName, name); err != nil {
-		os.Remove(tmpName)
+	// Entries lost to a crash are recomputed, so avoid fsync on every write.
+	if err := os.Rename(tmp.Name(), name); err != nil {
 		return err
 	}
+	d.usedBytes += size - oldSize
 	return nil
-}
-
-func (g Generation) createTemp(dir string) (*os.File, error) {
-	g.disk.mu.RLock()
-	defer g.disk.mu.RUnlock()
-	if g.id != g.disk.active {
-		return nil, nil
-	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return nil, err
-	}
-	return os.CreateTemp(dir, ".tmp-*")
 }
 
 // WriteTo copies a cached entry to w.

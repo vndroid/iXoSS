@@ -139,3 +139,56 @@ func walkFiles(t *testing.T, root string, fn func(string)) {
 		fn(p)
 	}
 }
+
+func TestWriteLimitIncludesRetiredEntriesAndExistingFiles(t *testing.T) {
+	root := t.TempDir()
+	d, err := NewBoundedDisk(root, 2*(headerSize+16))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fill(t, d, 5, 16)
+	if got := totalBytes(t, d); got != 2*(headerSize+16) {
+		t.Fatalf("bytes after admission: %d", got)
+	}
+	d, err = NewBoundedDisk(root, 2*(headerSize+16))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Purge(); err != nil {
+		t.Fatal(err)
+	}
+	fill(t, d, 1, 16)
+	if got := totalBytes(t, d); got != 0 {
+		t.Fatalf("write admitted before retired files were reclaimed: %d", got)
+	}
+	clean := false
+	if err := d.reclaimRetired(make(chan struct{}), &clean); err != nil {
+		t.Fatal(err)
+	}
+	fill(t, d, 1, 16)
+	if got := totalBytes(t, d); got != headerSize+16 {
+		t.Fatalf("write after reclaim: %d", got)
+	}
+}
+
+func TestConcurrentWritesRespectCapacity(t *testing.T) {
+	const capacity = 3 * (headerSize + 32)
+	d, err := NewBoundedDisk(t.TempDir(), capacity)
+	if err != nil {
+		t.Fatal(err)
+	}
+	errs := make(chan error, 20)
+	for i := range cap(errs) {
+		go func() {
+			errs <- d.Put(Key{SourcePath: fmt.Sprintf("image-%d", i)}, make([]byte, 32))
+		}()
+	}
+	for range cap(errs) {
+		if err := <-errs; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := totalBytes(t, d); got != capacity {
+		t.Fatalf("cache contains %d bytes, want %d", got, capacity)
+	}
+}

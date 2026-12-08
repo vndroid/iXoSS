@@ -100,6 +100,37 @@ func (d *Disk) loadGeneration() error {
 	return nil
 }
 
+// loadUsage includes retired generations until those files are reclaimed.
+func (d *Disk) loadUsage() error {
+	count := func(path string, info os.FileInfo) error {
+		if strings.HasPrefix(filepath.Base(path), ".tmp-") {
+			if err := os.Remove(path); err == nil || os.IsNotExist(err) {
+				return nil
+			}
+		}
+		d.usedBytes += info.Size()
+		return nil
+	}
+	if err := walkCacheFiles(d.root, true, count); err != nil {
+		return err
+	}
+	names, err := os.ReadDir(filepath.Join(d.root, generationDir))
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for _, entry := range names {
+		if entry.IsDir() && generationName(entry.Name()) {
+			if err := walkCacheFiles(d.generationRoot(entry.Name()), true, count); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 // Purge publishes an empty generation and schedules reclamation of old files.
 func (d *Disk) Purge() error {
 	if !d.purging.TryLock() {
@@ -212,7 +243,7 @@ func (d *Disk) reclaimRetired(stop <-chan struct{}, legacyCleaned *bool) error {
 		return err
 	}
 	if reclaimLegacy && !*legacyCleaned {
-		complete, err := discardEntries(d.root, stop)
+		complete, err := d.discardEntries(d.root, stop)
 		if err != nil {
 			return err
 		}
@@ -223,7 +254,7 @@ func (d *Disk) reclaimRetired(stop <-chan struct{}, legacyCleaned *bool) error {
 	}
 	for _, id := range retired {
 		path := d.generationRoot(id)
-		complete, err := discardEntries(path, stop)
+		complete, err := d.discardEntries(path, stop)
 		if err != nil || !complete {
 			return err
 		}
@@ -259,7 +290,7 @@ func (d *Disk) retiredGenerations() (bool, []string, error) {
 	return true, retired, nil
 }
 
-func discardEntries(path string, stop <-chan struct{}) (bool, error) {
+func (d *Disk) discardEntries(path string, stop <-chan struct{}) (bool, error) {
 	root, err := os.OpenRoot(path)
 	if err != nil {
 		return false, err
@@ -267,7 +298,7 @@ func discardEntries(path string, stop <-chan struct{}) (bool, error) {
 	defer root.Close()
 
 	complete := true
-	err = walkEntries(path, func(name string, _ os.FileInfo) error {
+	err = walkEntries(path, func(name string, info os.FileInfo) error {
 		select {
 		case <-stop:
 			complete = false
@@ -298,7 +329,11 @@ func discardEntries(path string, stop <-chan struct{}) (bool, error) {
 		if magic != cacheMagic {
 			return nil
 		}
-		if err := root.Remove(relative); err != nil && !os.IsNotExist(err) {
+		if err := root.Remove(relative); err == nil {
+			d.mu.Lock()
+			d.usedBytes -= info.Size()
+			d.mu.Unlock()
+		} else if !os.IsNotExist(err) {
 			return err
 		}
 		dir := filepath.Dir(relative)
@@ -319,6 +354,10 @@ func ignoreDirRemoval(err error) error {
 
 // walkEntries visits only regular files with cache-shaped paths.
 func walkEntries(root string, visit func(string, os.FileInfo) error) error {
+	return walkCacheFiles(root, false, visit)
+}
+
+func walkCacheFiles(root string, includeTemps bool, visit func(string, os.FileInfo) error) error {
 	return filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
 		if os.IsNotExist(err) {
 			return nil
@@ -337,7 +376,7 @@ func walkEntries(root string, visit func(string, os.FileInfo) error) error {
 			}
 			return nil
 		}
-		if info.Mode().IsRegular() && len(parts) == 3 && hexName(parts[2], 60) {
+		if info.Mode().IsRegular() && len(parts) == 3 && (hexName(parts[2], 60) || includeTemps && strings.HasPrefix(parts[2], ".tmp-")) {
 			return visit(path, info)
 		}
 		return nil

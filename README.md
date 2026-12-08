@@ -489,7 +489,7 @@ unchanged:
 | `IXOSS_PROCESS_TIMEOUT_MS` | `20000` | per-request deadline, covering the wait for a slot and the processing |
 | `IXOSS_CACHE_CONTROL` | `public, max-age=300` | successful response cache policy |
 | `IXOSS_CORS_ORIGINS` | *(unset — CORS off)* | comma-separated HTTP(S) origins, or `*` for public reads |
-| `IXOSS_CACHE_MAX_BYTES` | `0` *(unbounded)* | evict least-recently-used entries above this |
+| `IXOSS_CACHE_MAX_BYTES` | `1073741824` (1 GiB) | maximum cached file bytes, zero disables the size bound |
 | `IXOSS_CACHE_MAX_AGE_HOURS` | `0` *(no age bound)* | evict entries untouched for longer |
 | `IXOSS_CACHE_EVICT_INTERVAL_MIN` | `10` | how often to sweep |
 | `IXOSS_AVIF_SPEED` | `8` | 0 slowest/smallest .. 9 fastest/largest |
@@ -561,9 +561,10 @@ histograms, `ixoss_processing_slots`, `ixoss_processing_slots_in_use`,
 `ixoss_cache_write_errors_total`, libvips memory gauges and `ixoss_build_info`.
 Probe requests are not counted.
 
-**Cache size.** Nothing is evicted unless `IXOSS_CACHE_MAX_BYTES` or
-`IXOSS_CACHE_MAX_AGE_HOURS` is set; startup warns when a cache directory is
-configured without either.
+**Cache size.** With a disk cache configured, the default is 1 GiB. Writes
+that exceed the limit are skipped and the image is still returned. The next
+sweep frees space by removing least-recently-used entries. Retired cache files
+count until reclaimed. The byte limit is enforced even with sweeps disabled.
 
 ### Purging the processed image cache
 
@@ -1452,11 +1453,6 @@ identity. Settings that cannot change a successful result are not:
 `IXOSS_SVG_UNLIMITED`, so toggling them keeps existing entries.
 `IXOSS_PNG_UNLIMITED` is excluded only while metadata is stripped: with
 `IXOSS_STRIP_METADATA=false` it decides whether more than 20 PNG text chunks
-reach the output. Upgrades or configuration changes can leave cache files that are no
-longer used. Eviction is disabled by default: both `IXOSS_CACHE_MAX_BYTES` and
-`IXOSS_CACHE_MAX_AGE_HOURS` default to `0`. When eviction is not enabled, stop
-all instances sharing the cache directory and manually clear that dedicated
-cache directory after an upgrade or configuration change to reclaim disk space.
-Keep source images separate. When enabled, normal eviction can remove obsolete
-entries according to its size/age limits. The cache size limit counts
-the digest header as well as the image.
+reach the output. Upgrades or configuration changes can leave unused entries.
+The byte limit counts the digest header as well as the image. Use a filesystem
+quota to bound filesystem overhead and the footprint of open, deleted files.

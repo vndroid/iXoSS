@@ -103,7 +103,7 @@ type Config struct {
 	SourceArchive string
 	// SourceURL offers corresponding source externally when no archive is supplied.
 	SourceURL string
-	// Evict bounds the disk cache. Zero Interval leaves it unbounded.
+	// Evict sets the write budget and optional sweep interval.
 	Evict cache.EvictConfig
 	// Verifier checks request signatures. Nil, or one that reports signing is
 	// unconfigured, serves every request unsigned.
@@ -169,6 +169,7 @@ func NewDefaultConfig() Config {
 		MaxSourceBytes: 100 << 20,
 		ProcessTimeout: 20 * time.Second,
 		CacheControl:   "public, max-age=300",
+		Evict:          cache.EvictConfig{MaxBytes: cache.DefaultMaxBytes, Interval: 10 * time.Minute},
 
 		MaxWatermarkBytes:      DefaultMaxWatermarkBytes,
 		MaxWatermarkResolution: DefaultMaxWatermarkResolution,
@@ -243,7 +244,7 @@ func New(cfg Config, newProcessor func(auximageprovider.Provider) (*processing.P
 
 	var c *cache.Disk
 	if cfg.CacheDir != "" {
-		if c, err = cache.NewDisk(cfg.CacheDir); err != nil {
+		if c, err = cache.NewBoundedDisk(cfg.CacheDir, cfg.Evict.MaxBytes); err != nil {
 			watermarks.Close()
 			return nil, err
 		}

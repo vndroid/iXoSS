@@ -416,7 +416,7 @@ Docker 镜像使用 libvips 8.19.0 和支持 APNG 的 libpng，转换为 WebP �
 | `IXOSS_PROCESS_TIMEOUT_MS` | `20000` | 每请求截止时间，包含排队和处理 |
 | `IXOSS_CACHE_CONTROL` | `public, max-age=300` | 成功响应的缓存策略 |
 | `IXOSS_CORS_ORIGINS` | *（未设置，关闭 CORS）* | 逗号分隔的 HTTP(S) 来源，或用 `*` 允许公开读取 |
-| `IXOSS_CACHE_MAX_BYTES` | `0` *（无限制）* | 超过此值时驱逐最近最少使用的条目 |
+| `IXOSS_CACHE_MAX_BYTES` | `1073741824`（1 GiB） | 缓存文件字节上限，0 关闭容量限制 |
 | `IXOSS_CACHE_MAX_AGE_HOURS` | `0` *（无时间限制）* | 驱逐超过此时间未访问的条目 |
 | `IXOSS_CACHE_EVICT_INTERVAL_MIN` | `10` | 清扫频率 |
 | `IXOSS_AVIF_SPEED` | `8` | 0 最慢/最小 .. 9 最快/最大 |
@@ -478,8 +478,8 @@ libvips 可用、`IXOSS_ROOT` 可列目录、启用缓存时 `IXOSS_CACHE_DIR` �
 `ixoss_processing_rejections_total{reason}`、`ixoss_cache_write_errors_total`、
 libvips 内存指标和 `ixoss_build_info`。探针请求不计数。
 
-**缓存容量。** 只有设置 `IXOSS_CACHE_MAX_BYTES` 或 `IXOSS_CACHE_MAX_AGE_HOURS`
-才会淘汰；配置了缓存目录却两者都未设置时，启动会给出警告。
+**缓存容量。** 默认上限为 1 GiB，剩余空间不足时仍返回图像，但跳过缓存写入。
+下次清理会优先移除最近最少使用的条目。旧世代文件在回收前仍计入总量。
 
 ### 清除处理缓存
 
@@ -1270,6 +1270,4 @@ docker buildx build --target source-export \
 `IXOSS_VIPS_CACHE_TRACE`、`IXOSS_TIFF_UNLIMITED` 和 `IXOSS_SVG_UNLIMITED`，
 切换它们不影响已有缓存。`IXOSS_PNG_UNLIMITED` 仅在剥离元数据时不参与：
 `IXOSS_STRIP_METADATA=false` 时，它决定超过 20 个的 PNG 文本块能否进入输出。升级或修改配置后可能留下不再使用的缓存文件。
-`IXOSS_CACHE_MAX_BYTES` 和 `IXOSS_CACHE_MAX_AGE_HOURS` 默认都为 `0`，不会自动淘汰。
-未开启淘汰时，如需回收空间，应停止所有共享该缓存目录的实例，再手动清空专用缓存目录；
-源图片必须存放在独立目录。开启淘汰后，旧条目可按容量或时间限制清理。
+缓存默认采用 1 GiB 容量上限，过期时间默认关闭。可配合文件系统配额限制文件系统元数据和已打开但已删除的文件占用。

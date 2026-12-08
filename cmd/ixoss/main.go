@@ -156,7 +156,7 @@ func run() error {
 	hc.Verifier = checker
 	hc.HeaderChecker = checker
 	hc.Evict = cache.EvictConfig{
-		MaxBytes: int64(envInt("IXOSS_CACHE_MAX_BYTES", 0)),
+		MaxBytes: int64(envInt("IXOSS_CACHE_MAX_BYTES", int(cache.DefaultMaxBytes))),
 		MaxAge:   time.Duration(envInt("IXOSS_CACHE_MAX_AGE_HOURS", 0)) * time.Hour,
 		Interval: time.Duration(envInt("IXOSS_CACHE_EVICT_INTERVAL_MIN", 10)) * time.Minute,
 	}

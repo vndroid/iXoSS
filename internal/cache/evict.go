@@ -24,13 +24,12 @@ type entry struct {
 	path string
 	size int64
 	used time.Time
+	info os.FileInfo
 }
 
 // StartEvictor runs a sweep every cfg.Interval until stop is closed.
 //
-// Eviction is a background sweep rather than accounting on every write because
-// the cache is content-addressed and written by rename: there is no index to
-// keep, and a stat walk of a few thousand files costs less than maintaining one.
+// When admission pressure occurs, the next sweep frees space for new entries.
 func (d *Disk) StartEvictor(cfg EvictConfig, stop <-chan struct{}) {
 	if cfg.Interval <= 0 || (cfg.MaxBytes <= 0 && cfg.MaxAge <= 0) {
 		return
@@ -40,18 +39,16 @@ func (d *Disk) StartEvictor(cfg EvictConfig, stop <-chan struct{}) {
 		t := time.NewTicker(cfg.Interval)
 		defer t.Stop()
 		for {
+			removed, freed, err := d.Evict(cfg)
+			if err != nil {
+				slog.Warn("cache eviction failed", "error", err)
+			} else if removed > 0 {
+				slog.Info("cache evicted", "entries", removed, "bytes", freed)
+			}
 			select {
 			case <-stop:
 				return
 			case <-t.C:
-				removed, freed, err := d.Evict(cfg)
-				if err != nil {
-					slog.Warn("cache eviction failed", "error", err)
-					continue
-				}
-				if removed > 0 {
-					slog.Info("cache evicted", "entries", removed, "bytes", freed)
-				}
 			}
 		}
 	}()
@@ -59,11 +56,12 @@ func (d *Disk) StartEvictor(cfg EvictConfig, stop <-chan struct{}) {
 
 // Evict performs one sweep and reports what it removed.
 func (d *Disk) Evict(cfg EvictConfig) (removed int, freed int64, err error) {
+	gen := d.Snapshot()
 	var entries []entry
 	var total int64
 
-	err = walkEntries(d.generationRoot(d.Snapshot().id), func(p string, info os.FileInfo) error {
-		entries = append(entries, entry{path: p, size: info.Size(), used: atime(info)})
+	err = walkEntries(d.generationRoot(gen.id), func(p string, info os.FileInfo) error {
+		entries = append(entries, entry{path: p, size: info.Size(), used: atime(info), info: info})
 		total += info.Size()
 		return nil
 	})
@@ -71,12 +69,25 @@ func (d *Disk) Evict(cfg EvictConfig) (removed int, freed int64, err error) {
 		return 0, 0, err
 	}
 
+	// Scan and sort without locking admission. Only remove entries still
+	// present in the same generation and unchanged since the scan.
+	slices.SortFunc(entries, func(a, b entry) int { return a.used.Compare(b.used) })
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if gen.id != d.active {
+		return 0, 0, nil
+	}
 	drop := func(e entry) {
-		if err := os.Remove(e.path); err != nil && !os.IsNotExist(err) {
+		current, err := os.Lstat(e.path)
+		if err != nil || !os.SameFile(e.info, current) {
 			return
 		}
+		if err := os.Remove(e.path); err != nil {
+			return
+		}
+		d.usedBytes -= current.Size()
 		removed++
-		freed += e.size
+		freed += current.Size()
 		total -= e.size
 	}
 
@@ -96,10 +107,17 @@ func (d *Disk) Evict(cfg EvictConfig) (removed int, freed int64, err error) {
 	}
 
 	// Size bound: oldest-used first.
-	if cfg.MaxBytes > 0 && total > cfg.MaxBytes {
-		slices.SortFunc(entries, func(a, b entry) int { return a.used.Compare(b.used) })
+	target := cfg.MaxBytes
+	if target > 0 && d.pressure > 0 {
+		// Retired entries are reclaimed separately. Leave room for both them
+		// and the largest recent rejected entry when sweeping the active set.
+		target = max(target-max(d.pressure, target/10), 0)
+		target = max(target-max(d.usedBytes-total, 0), 0)
+		d.pressure = 0
+	}
+	if cfg.MaxBytes > 0 && total > target {
 		for _, e := range entries {
-			if total <= cfg.MaxBytes {
+			if total <= target {
 				break
 			}
 			drop(e)
