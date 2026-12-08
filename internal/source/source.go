@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 )
 
 // HeaderWindow is the largest prefix Object.Peek can return.
@@ -102,11 +103,32 @@ func (o *Object) Section() *io.SectionReader { return io.NewSectionReader(o.read
 // The limit reads one byte past the bound and fails if that byte exists,
 // including when a file grows after stat. A nonpositive limit means no bound.
 func (o *Object) ReadAll(limit int64) ([]byte, error) {
-	if limit <= 0 {
-		return io.ReadAll(o.br)
+	return readAll(o.br, limit)
+}
+
+// ReadAllContext checks cancellation between reads.
+func (o *Object) ReadAllContext(ctx context.Context, limit int64) ([]byte, error) {
+	return readAll(contextReader{ctx: ctx, Reader: o.br}, limit)
+}
+
+type contextReader struct {
+	ctx context.Context
+	io.Reader
+}
+
+func (r contextReader) Read(b []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.Reader.Read(b)
+}
+
+func readAll(r io.Reader, limit int64) ([]byte, error) {
+	if limit <= 0 || limit == math.MaxInt64 {
+		return io.ReadAll(r)
 	}
 
-	b, err := io.ReadAll(io.LimitReader(o.br, limit+1))
+	b, err := io.ReadAll(io.LimitReader(r, limit+1))
 	if err != nil {
 		return nil, err
 	}

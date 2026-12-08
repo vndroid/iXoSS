@@ -2,6 +2,9 @@
 // Modified by iXoSS, including import paths and/or implementation.
 // See LICENSE-imgproxy, NOTICE and third_party/imgproxy/UPSTREAM.json.
 
+#ifndef IXOSS_VIPS_H
+#define IXOSS_VIPS_H
+
 #include <stdlib.h>
 #include <stdint.h> // uintptr_t
 
@@ -95,7 +98,7 @@ int vips_linear_go(VipsImage *in, VipsImage **out, double a, double b);
 int vips_round_corners_go(VipsImage *in, VipsImage **out, double radius);
 int vips_rotate_go(VipsImage *in, VipsImage **out, double angle);
 int vips_ensure_alpha_go(VipsImage *in, VipsImage **out);
-int vips_average_hue_go(VipsImage *in, double *r, double *g, double *b);
+int vips_average_hue_go(VipsImage *in, double *r, double *g, double *b, uintptr_t ctx);
 int vips_text_go(VipsImage **out, const char *text, const char *font, int dpi, RGB color,
     double shadow_opacity, int shadow_offset, double shadow_sigma);
 
@@ -129,3 +132,5 @@ void vips_error_go(const char *function, const char *message);
 
 int vips_foreign_load_read_full(VipsSource *source, void *buf, size_t len);
 void vips_unref_target(VipsTarget *target);
+
+#endif // IXOSS_VIPS_H

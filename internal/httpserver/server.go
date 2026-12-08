@@ -35,6 +35,7 @@ import (
 	"github.com/vndroid/iXoSS/internal/options/keys"
 	"github.com/vndroid/iXoSS/internal/ossprocess"
 	"github.com/vndroid/iXoSS/internal/processing"
+	"github.com/vndroid/iXoSS/internal/security"
 	"github.com/vndroid/iXoSS/internal/singleflight"
 	"github.com/vndroid/iXoSS/internal/source"
 	"github.com/vndroid/iXoSS/internal/vips"
@@ -594,20 +595,34 @@ func (s *Server) serveAverageHue(w http.ResponseWriter, r *http.Request) {
 // hueOf reads and decodes obj while holding a processing slot, which is given
 // back before the answer is written. It reports false after writing a failure.
 func (s *Server) hueOf(w http.ResponseWriter, r *http.Request, obj *source.Object) (color.RGB, bool) {
-	if err := s.acquireWithin(r.Context()); err != nil {
+	ctx := r.Context()
+	if s.cfg.ProcessTimeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, s.cfg.ProcessTimeout)
+		defer cancel()
+	}
+	if err := s.acquire(ctx); err != nil {
 		s.failBusy(w, r)
 		return color.RGB{}, false
 	}
 	defer s.release()
 
-	b, err := readAll(obj, s.cfg.MaxSourceBytes)
+	b, err := readAllContext(ctx, obj, s.cfg.MaxSourceBytes)
 	if err != nil {
-		s.failFetch(w, r, err)
+		if ctx.Err() != nil {
+			s.failProcess(w, r, ctx.Err())
+		} else {
+			s.failFetch(w, r, err)
+		}
 		return color.RGB{}, false
 	}
-	hue, err := s.averageHue(b)
+	hue, err := s.averageHue(ctx, b)
 	if err != nil {
-		s.fail(w, r, http.StatusUnprocessableEntity, "InvalidImage", "the image could not be read")
+		if ctx.Err() != nil {
+			s.failProcess(w, r, ctx.Err())
+		} else {
+			s.fail(w, r, http.StatusUnprocessableEntity, "InvalidImage", "the image could not be read")
+		}
 		return color.RGB{}, false
 	}
 	return hue, true
@@ -615,7 +630,16 @@ func (s *Server) hueOf(w http.ResponseWriter, r *http.Request, obj *source.Objec
 
 // averageHue decodes one frame and returns its mean colour. The caller holds a
 // processing slot.
-func (s *Server) averageHue(b []byte) (color.RGB, error) {
+func (s *Server) averageHue(ctx context.Context, b []byte) (color.RGB, error) {
+	// Refuse oversized geometry before entering a native loader when the
+	// bounded header parser understands the format.
+	head, _ := imageinfo.Read(bytes.NewReader(b[:min(len(b), imageinfo.HeaderBytes)]), int64(len(b)))
+	if head != nil && head.ImageWidth > 0 && head.ImageHeight > 0 {
+		if err := s.checkHueDimensions(head.ImageWidth, head.ImageHeight); err != nil {
+			return color.RGB{}, err
+		}
+	}
+
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	defer vips.Cleanup()
@@ -631,11 +655,24 @@ func (s *Server) averageHue(b []byte) (color.RGB, error) {
 
 	// One frame is enough: an animation's mean colour is not worth decoding
 	// every frame for, and OSS reports a single value too.
-	if err := img.Load(data, 1.0, 0, 1); err != nil {
+	if err := img.LoadContext(ctx, data, 1.0, 0, 1); err != nil {
+		return color.RGB{}, err
+	}
+	if err := s.checkHueDimensions(img.Width(), img.PageHeight()); err != nil {
 		return color.RGB{}, err
 	}
 
-	return img.AverageHue()
+	return img.AverageHue(ctx)
+}
+
+func (s *Server) checkHueDimensions(width, height int) error {
+	if s.cfg.HeaderChecker != nil {
+		return s.cfg.HeaderChecker.CheckDimensions(options.New(), width, height, 1)
+	}
+	if height <= 0 || width <= 0 || width > security.DefaultMaxSrcResolution/height {
+		return errors.New("source image resolution is too large")
+	}
+	return nil
 }
 
 // ---------------------------------------------------------------------- info
@@ -1144,11 +1181,15 @@ func overLimit(size, limit int64) bool {
 // readAll drains an already-open object under the same bound, translating the
 // source's refusal into the one the HTTP layer knows how to answer with.
 func readAll(obj *source.Object, limit int64) ([]byte, error) {
+	return readAllContext(context.Background(), obj, limit)
+}
+
+func readAllContext(ctx context.Context, obj *source.Object, limit int64) ([]byte, error) {
 	if overLimit(obj.Size, limit) {
 		return nil, errSourceTooLarge{size: obj.Size, limit: limit}
 	}
 
-	b, err := obj.ReadAll(limit)
+	b, err := obj.ReadAllContext(ctx, limit)
 	if errors.Is(err, source.ErrTooLarge) {
 		// The file grew after stat; report the read limit without a stale size.
 		return nil, errSourceTooLarge{size: -1, limit: limit}

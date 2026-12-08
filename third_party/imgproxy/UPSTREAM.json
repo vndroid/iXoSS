@@ -623,21 +623,21 @@
     },
     {
       "path": "internal/vips/vips.c",
-      "local_sha256": "e6498161717f26173919af75bd8916147bb865ec215251ced389848b51fdc0c7",
+      "local_sha256": "d68394dfc47022d7301357cbf9980a8a35251118b56976b3245259ac9d58b5d9",
       "upstream_path": "vips/vips.c",
       "upstream_sha256": "5f406d3499cee82726315389d6eb28f3abbfa7ab29d67f388cfc43d37b0ec089",
       "comparison": "modified"
     },
     {
       "path": "internal/vips/vips.go",
-      "local_sha256": "675a0d37e1918c3446fff8c32f3a9488b68a84d9b7a5ffcbb94af4d4882f9a3c",
+      "local_sha256": "f725f27efb861e3dad129f0ab27fba4631e80547d214c9333e03522714e65ce3",
       "upstream_path": "vips/vips.go",
       "upstream_sha256": "b8ae37055db446e69a7579446077f745dd696f824833e90baa69ed43616febd6",
       "comparison": "modified"
     },
     {
       "path": "internal/vips/vips.h",
-      "local_sha256": "117613f8492fc60b2695b314bac6b81a17d198d387e4ea09fd4ea2773d28290f",
+      "local_sha256": "bbee11841767c7199163f067c497ff44607cabd7ebdc283c28b199479995d807",
       "upstream_path": "vips/vips.h",
       "upstream_sha256": "e338c07d12c1f1cb55f66e7e5d87084bbbd6acbcde813cfa22afe7ca86dea046",
       "comparison": "modified"
@@ -727,5 +727,5 @@
       "sha256": "b6c3b704f1b320add27ab41da2a954805a8cf4ff1509c5fd5b7397ef7595e951"
     }
   ],
-  "port_diff_sha256": "c18beaa617053eb64a3bbfa0ec4ab6f41b955579afd01030d3ea2f8e22eb84bc"
+  "port_diff_sha256": "c7e75ec958b0756f08f2cf3526d4515e696a1ba28854298e51f67f996c6a6455"
 }

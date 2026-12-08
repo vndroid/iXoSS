@@ -23,6 +23,9 @@ that do not fit in the cache.
 
 - Image and watermark reads stay inside the directory opened at startup
   even when a link under `IXOSS_ROOT` changes during lookup.
+- `image/average-hue` enforces `IXOSS_MAX_SRC_RESOLUTION` and
+  `IXOSS_PROCESS_TIMEOUT_MS`. Oversized images return HTTP 422 and
+  processing timeouts return HTTP 504.
 
 ## Upgrade notes
 

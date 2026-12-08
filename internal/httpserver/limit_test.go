@@ -15,6 +15,7 @@ import (
 
 	"github.com/vndroid/iXoSS/internal/auximageprovider"
 	"github.com/vndroid/iXoSS/internal/processing"
+	"github.com/vndroid/iXoSS/internal/security"
 )
 
 func TestOverLimit(t *testing.T) {
@@ -191,4 +192,24 @@ func testJPEG(t *testing.T, w, h, minSize int) []byte {
 		b = append(b, make([]byte, minSize-len(b))...)
 	}
 	return b
+}
+
+func TestAverageHueRefusesOversizedGeometry(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "photo.jpg"), testJPEG(t, 20, 10, 0), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := newLimitedServer(t, dir, 1<<20)
+	cfg := security.NewDefaultConfig()
+	cfg.MaxSrcResolution = 100
+	checker, err := security.New(&cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.cfg.HeaderChecker = checker
+	w := httptest.NewRecorder()
+	s.serveAverageHue(w, httptest.NewRequest(http.MethodGet, "/photo.jpg", nil))
+	if w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("status = %d, body: %s", w.Code, w.Body)
+	}
 }

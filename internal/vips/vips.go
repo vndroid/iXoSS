@@ -15,10 +15,12 @@ import "C"
 import (
 	"context"
 	"fmt"
+	"io"
 	"log/slog"
 	"math"
 	"os"
 	"runtime"
+	"runtime/cgo"
 	"strings"
 	"sync"
 	"time"
@@ -373,9 +375,44 @@ func (img *Image) Load(
 	shrink float64,
 	page, pages int,
 ) error {
+	return img.load(imgdata, imgdata.Reader(), shrink, page, pages)
+}
+
+// LoadContext aborts source reads and seeks when ctx expires.
+func (img *Image) LoadContext(ctx context.Context, imgdata imagedata.ImageData, shrink float64, page, pages int) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	err := img.load(imgdata, contextReadSeeker{ctx: ctx, ReadSeeker: imgdata.Reader()}, shrink, page, pages)
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return err
+}
+
+type contextReadSeeker struct {
+	ctx context.Context
+	io.ReadSeeker
+}
+
+func (r contextReadSeeker) Read(b []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.ReadSeeker.Read(b)
+}
+
+func (r contextReadSeeker) Seek(offset int64, whence int) (int64, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.ReadSeeker.Seek(offset, whence)
+}
+
+func (img *Image) load(imgdata imagedata.ImageData, reader io.ReadSeeker, shrink float64, page, pages int) error {
 	var tmp *C.VipsImage
 
-	source := newVipsImgproxySource(imgdata.Reader())
+	source := newVipsImgproxySource(reader)
 	defer C.unref_imgproxy_source(source)
 
 	lo := newLoadOptions(shrink, page, pages)
@@ -734,14 +771,34 @@ func (img *Image) Rotate(angle int) error {
 // It answers OSS's `image/average-hue`. Transparency is weighted rather than
 // ignored, so a logo on a transparent field reports the logo's colour instead of
 // the black stored behind it.
-func (img *Image) AverageHue() (color.RGB, error) {
-	var r, g, b C.double
-
-	if C.vips_average_hue_go(img.VipsImage, &r, &g, &b) != 0 {
-		return color.RGB{}, Error()
+func (img *Image) AverageHue(ctx context.Context) (color.RGB, error) {
+	if err := ctx.Err(); err != nil {
+		return color.RGB{}, err
 	}
+	handle := cgo.NewHandle(ctx)
+	defer handle.Delete()
 
+	var r, g, b C.double
+	status := C.vips_average_hue_go(img.VipsImage, &r, &g, &b, C.uintptr_t(handle))
+	if status != 0 {
+		err := Error()
+		if ctx.Err() != nil {
+			return color.RGB{}, ctx.Err()
+		}
+		return color.RGB{}, err
+	}
+	if err := ctx.Err(); err != nil {
+		return color.RGB{}, err
+	}
 	return color.RGB{R: clampByte(float64(r)), G: clampByte(float64(g)), B: clampByte(float64(b))}, nil
+}
+
+//export hueContextCanceled
+func hueContextCanceled(handle C.uintptr_t) C.int {
+	if cgo.Handle(handle).Value().(context.Context).Err() != nil {
+		return 1
+	}
+	return 0
 }
 
 // clampByte rounds a channel mean into the 0..255 range. libvips means are

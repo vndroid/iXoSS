@@ -1764,6 +1764,15 @@ vips_text_go(VipsImage **out, const char *text, const char *font, int dpi,
   return ret;
 }
 
+extern int hueContextCanceled(uintptr_t handle);
+
+static void
+cancel_hue(VipsImage *img, VipsProgress *progress, void *data)
+{
+  if (hueContextCanceled(*(uintptr_t *) data))
+    vips_image_set_kill(img, TRUE);
+}
+
 // vips_average_hue_go returns the mean colour of the image, in sRGB.
 //
 // It uses vips_stats rather than three vips_avg calls, and the reason is not
@@ -1783,7 +1792,7 @@ vips_text_go(VipsImage **out, const char *text, const char *font, int dpi,
 // image the two are identical, so this only changes the answer where the flat
 // mean was wrong.
 int
-vips_average_hue_go(VipsImage *in, double *r, double *g, double *b)
+vips_average_hue_go(VipsImage *in, double *r, double *g, double *b, uintptr_t ctx)
 {
   VipsImage *base = vips_image_new();
   VipsImage **t = (VipsImage **) vips_object_local_array(VIPS_OBJECT(base), 4);
@@ -1803,7 +1812,21 @@ vips_average_hue_go(VipsImage *in, double *r, double *g, double *b)
   if (has_alpha)
     img = t[1];
 
-  if (vips_stats(img, &t[2], NULL) || vips_image_wio_input(t[2])) {
+  // Attach cancellation to a private pipeline image and disconnect before
+  // returning, even when libvips still holds references to the operation.
+  if (vips_copy(img, &t[3], NULL)) {
+    VIPS_UNREF(base);
+    return 1;
+  }
+  img = t[3];
+  vips_image_set_progress(img, TRUE);
+  gulong start = g_signal_connect(img, "preeval", G_CALLBACK(cancel_hue), &ctx);
+  gulong progress = g_signal_connect(img, "eval", G_CALLBACK(cancel_hue), &ctx);
+  int failed = vips_stats(img, &t[2], NULL) || vips_image_wio_input(t[2]);
+  g_signal_handler_disconnect(img, start);
+  g_signal_handler_disconnect(img, progress);
+  vips_image_set_progress(img, FALSE);
+  if (failed) {
     VIPS_UNREF(base);
     return 1;
   }
