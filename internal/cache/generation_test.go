@@ -144,3 +144,44 @@ func reopenDisk(t *testing.T, root string) *Disk {
 	}
 	return d
 }
+
+func TestPurgeReleasesUnrecognizedFilesFromBudget(t *testing.T) {
+	const limit = headerSize + 8
+	root := t.TempDir()
+	open := func() *Disk {
+		d, err := NewBoundedDisk(root, limit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	d := open()
+	raw := d.path(Key{SourcePath: "/raw"})
+	if err := os.MkdirAll(filepath.Dir(raw), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(raw, make([]byte, limit), 0600); err != nil {
+		t.Fatal(err)
+	}
+	d = open()
+	for i := range 2 {
+		if err := d.Purge(); err != nil {
+			t.Fatal(err)
+		}
+		if i == 1 {
+			d = open()
+		}
+		for range 2 {
+			if err := d.reclaimRetired(make(chan struct{}), new(bool)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := os.Stat(raw); err != nil {
+			t.Fatal(err)
+		}
+		fill(t, d, 2, 8)
+		if got := totalBytes(t, d); got != limit {
+			t.Fatalf("round %d: got %d bytes, want %d", i, got, limit)
+		}
+	}
+}

@@ -85,7 +85,7 @@ func (d *Disk) Evict(cfg EvictConfig) (removed int, freed int64, err error) {
 		if err := os.Remove(e.path); err != nil {
 			return
 		}
-		d.usedBytes -= current.Size()
+		d.addUsage(gen.id, -current.Size())
 		removed++
 		freed += current.Size()
 		total -= e.size

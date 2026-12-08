@@ -100,15 +100,23 @@ func (d *Disk) loadGeneration() error {
 	return nil
 }
 
+// Call under mu or during initialization.
+func (d *Disk) addUsage(id string, delta int64) {
+	d.usedBytes += delta
+	d.generationBytes[id] += delta
+}
+
 // loadUsage includes retired generations until those files are reclaimed.
 func (d *Disk) loadUsage() error {
+	d.generationBytes = make(map[string]int64)
+	var id string
 	count := func(path string, info os.FileInfo) error {
 		if strings.HasPrefix(filepath.Base(path), ".tmp-") {
 			if err := os.Remove(path); err == nil || os.IsNotExist(err) {
 				return nil
 			}
 		}
-		d.usedBytes += info.Size()
+		d.addUsage(id, info.Size())
 		return nil
 	}
 	if err := walkCacheFiles(d.root, true, count); err != nil {
@@ -123,7 +131,8 @@ func (d *Disk) loadUsage() error {
 	}
 	for _, entry := range names {
 		if entry.IsDir() && generationName(entry.Name()) {
-			if err := walkCacheFiles(d.generationRoot(entry.Name()), true, count); err != nil {
+			id = entry.Name()
+			if err := walkCacheFiles(d.generationRoot(id), true, count); err != nil {
 				return err
 			}
 		}
@@ -243,7 +252,7 @@ func (d *Disk) reclaimRetired(stop <-chan struct{}, legacyCleaned *bool) error {
 		return err
 	}
 	if reclaimLegacy && !*legacyCleaned {
-		complete, err := d.discardEntries(d.root, stop)
+		complete, err := d.discardEntries("", stop)
 		if err != nil {
 			return err
 		}
@@ -254,7 +263,7 @@ func (d *Disk) reclaimRetired(stop <-chan struct{}, legacyCleaned *bool) error {
 	}
 	for _, id := range retired {
 		path := d.generationRoot(id)
-		complete, err := d.discardEntries(path, stop)
+		complete, err := d.discardEntries(id, stop)
 		if err != nil || !complete {
 			return err
 		}
@@ -290,7 +299,8 @@ func (d *Disk) retiredGenerations() (bool, []string, error) {
 	return true, retired, nil
 }
 
-func (d *Disk) discardEntries(path string, stop <-chan struct{}) (bool, error) {
+func (d *Disk) discardEntries(id string, stop <-chan struct{}) (bool, error) {
+	path := d.generationRoot(id)
 	root, err := os.OpenRoot(path)
 	if err != nil {
 		return false, err
@@ -331,7 +341,7 @@ func (d *Disk) discardEntries(path string, stop <-chan struct{}) (bool, error) {
 		}
 		if err := root.Remove(relative); err == nil {
 			d.mu.Lock()
-			d.usedBytes -= info.Size()
+			d.addUsage(id, -info.Size())
 			d.mu.Unlock()
 		} else if !os.IsNotExist(err) {
 			return err
@@ -342,7 +352,16 @@ func (d *Disk) discardEntries(path string, stop <-chan struct{}) (bool, error) {
 		}
 		return ignoreDirRemoval(root.Remove(filepath.Dir(dir)))
 	})
-	return complete && err == nil, err
+	if err != nil || !complete {
+		return false, err
+	}
+	// Retired generations cannot receive writes. After a full pass, any
+	// remaining bytes belong to unrecognized files we deliberately preserve.
+	d.mu.Lock()
+	d.usedBytes -= d.generationBytes[id]
+	delete(d.generationBytes, id)
+	d.mu.Unlock()
+	return true, nil
 }
 
 func ignoreDirRemoval(err error) error {

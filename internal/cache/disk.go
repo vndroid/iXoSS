@@ -34,15 +34,16 @@ const DefaultMaxBytes int64 = 1 << 30
 
 // Disk is a content-addressed cache rooted at a directory.
 type Disk struct {
-	root      string
-	mu        sync.RWMutex // protects the active generation and cache writes
-	active    string
-	purging   sync.Mutex
-	switching sync.Mutex
-	reclaim   chan struct{}
-	pressure  int64
-	maxBytes  int64
-	usedBytes int64
+	root            string
+	mu              sync.RWMutex // protects the active generation and cache writes
+	active          string
+	purging         sync.Mutex
+	switching       sync.Mutex
+	reclaim         chan struct{}
+	pressure        int64
+	maxBytes        int64
+	usedBytes       int64
+	generationBytes map[string]int64
 }
 
 // NewDisk creates the cache directory if needed.
@@ -229,7 +230,7 @@ func (g Generation) Put(k Key, b []byte) error {
 	if err := os.Rename(tmp.Name(), name); err != nil {
 		return err
 	}
-	d.usedBytes += size - oldSize
+	d.addUsage(g.id, size-oldSize)
 	return nil
 }
 

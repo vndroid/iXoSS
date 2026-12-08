@@ -23,6 +23,8 @@ that do not fit in the cache.
 
 - Switching a relative symlink to a different file invalidates processed
   images and the original `ETag` even when size and timestamp match.
+- After `POST /admin/v1/cache/purge` finishes background cleanup,
+  preserved unknown files no longer block new cache writes.
 
 ## Security
 
