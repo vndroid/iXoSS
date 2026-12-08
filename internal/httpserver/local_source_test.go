@@ -180,7 +180,7 @@ func TestCanonicalRedirectPreservesQuery(t *testing.T) {
 		{"//photo.jpg?x-oss-process=image/info&x-ixoss-signature=a%26b%23c%2Bd%20e", "/photo.jpg?x-oss-process=image/info&x-ixoss-signature=a%26b%23c%2Bd%20e"},
 		{"//photo.jpg?x-oss-process=image/resize,w_4/format,png", "/photo.jpg?x-oss-process=image/resize,w_4/format,png"},
 		{"//photo.jpg?x%2Doss%2Dprocess=image%2finfo", "/photo.jpg?x%2Doss%2Dprocess=image%2finfo"},
-		{"//photo.jpg?x-oss-process=image/info&x-oss-process=image/format,png", "/photo.jpg?x-oss-process=image/info&x-oss-process=image/format,png"},
+		{"//photo.jpg?v=2&x-oss-process=image/info&v=1", "/photo.jpg?v=2&x-oss-process=image/info&v=1"},
 		{"//evil.example//photo.jpg", "/evil.example/photo.jpg"},
 		{"//space%20name%3F%23.jpg", "/space%20name%3F%23.jpg"},
 	} {

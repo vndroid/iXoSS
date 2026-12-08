@@ -58,7 +58,8 @@ GET /readyz                                       readiness
 
 Requests with repeated path slashes receive a `308` redirect to a canonical
 URL: `//` becomes `/`, and `//sub//photo.jpg` becomes `/sub/photo.jpg`. Only
-`x-oss-process` and `x-ixoss-signature` affect processing and authentication. Other
+`x-oss-process` and `x-ixoss-signature` affect processing and authentication, and
+each may appear at most once or the request receives `400`. Other
 parameters are ignored without a redirect. Invalid processing options receive
 `400` before any path redirect. Query pairs keep their original order and URL
 encoding, including readable `/` and commas. Required escapes such as `%26`,

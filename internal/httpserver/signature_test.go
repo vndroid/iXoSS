@@ -215,3 +215,34 @@ func TestFailSignatureIsOpaque(t *testing.T) {
 		t.Errorf("body = %s", body)
 	}
 }
+
+// A proxy that keys on the last of two values would cache a result the
+// signature never covered, so repeating either parameter is refused before
+// the verifier runs.
+func TestRepeatedSignedParametersAreRejected(t *testing.T) {
+	s := newLimitedServer(t, t.TempDir(), 1024)
+	v := &recordingVerifier{enabled: true}
+	s.verifier = v
+	for _, target := range []string{
+		"/photo.jpg?x-oss-process=image/info&x-oss-process=image/resize,w_10&x-ixoss-signature=abc",
+		"/photo.jpg?x-oss-process=&x-oss-process=image/info&x-ixoss-signature=abc",
+		"/photo.jpg?x-ixoss-signature=abc&x-ixoss-signature=def",
+		"/photo.jpg?x-oss-process=image/info&x%2Doss%2Dprocess=image/format,png&x-ixoss-signature=abc",
+	} {
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, httptest.NewRequest(http.MethodGet, target, nil))
+		if w.Code != http.StatusBadRequest {
+			t.Errorf("%s: status %d, want 400", target, w.Code)
+		}
+	}
+	if v.calls != 0 {
+		t.Errorf("verifier ran %d times for rejected queries", v.calls)
+	}
+
+	// Other parameters may still repeat.
+	w := httptest.NewRecorder()
+	s.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/photo.jpg?v=1&v=2&x-ixoss-signature=abc", nil))
+	if w.Code == http.StatusBadRequest {
+		t.Errorf("repeated unrelated parameter rejected: %s", w.Body)
+	}
+}

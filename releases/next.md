@@ -21,6 +21,8 @@ that do not fit in the cache.
   if more clients connect directly.
 - `IXOSS_SIGNATURE_SIZE` must be between 16 and 32. Raise smaller values
   and reissue signed URLs, or the service will fail to start.
+- Requests that repeat `x-oss-process` or `x-ixoss-signature` return
+  HTTP 400. Send each parameter at most once.
 
 ## Changed
 
@@ -57,6 +59,8 @@ that do not fit in the cache.
   cannot exhaust file descriptors. Further clients wait in the backlog.
 - Signatures shorter than 16 bytes are refused because they can be
   guessed with online requests.
+- Repeating `x-oss-process` or `x-ixoss-signature` is rejected so a
+  proxy that reads the last value cannot cache an unsigned result.
 
 ## Upgrade notes
 

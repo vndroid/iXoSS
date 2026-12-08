@@ -315,7 +315,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	// being served, and a load balancer has no key.
 	query, err := filterQuery(r.URL.RawQuery)
 	if err != nil {
-		s.fail(w, r, http.StatusBadRequest, "InvalidArgument", "invalid URL query")
+		s.fail(w, r, http.StatusBadRequest, "InvalidArgument", "invalid URL query: "+err.Error())
 		return
 	}
 	if sourceArchive {
@@ -388,8 +388,16 @@ func filterQuery(raw string) (string, error) {
 			return "", fmt.Errorf("invalid query character")
 		}
 	}
-	if _, err := url.ParseQuery(raw); err != nil {
+	values, err := url.ParseQuery(raw)
+	if err != nil {
 		return "", err
+	}
+	// The server and the signature read the first value. A proxy or CDN that
+	// keys on the last one would cache a different result under the same URL.
+	for _, key := range []string{ossprocess.QueryKey, SignatureQueryKey} {
+		if len(values[key]) > 1 {
+			return "", fmt.Errorf("repeated %s parameter", key)
+		}
 	}
 	return raw, nil
 }
