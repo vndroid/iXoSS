@@ -109,7 +109,7 @@ func (l *Local) fileInfo(name string, st os.FileInfo) (Info, error) {
 	if !st.Mode().IsRegular() {
 		return Info{}, ErrNotRegular
 	}
-	return Info{Key: filepath.Join(l.Root(), name), Size: st.Size(), ModTime: st.ModTime().UnixNano()}, nil
+	return Info{Key: fileKey(filepath.Join(l.Root(), name), st), Size: st.Size(), ModTime: st.ModTime().UnixNano()}, nil
 }
 
 // net/http already decoded the URL path. Preserve any remaining percent bytes.

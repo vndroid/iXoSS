@@ -66,7 +66,7 @@ func (s *Server) tryServeOriginal(w http.ResponseWriter, r *http.Request, chain 
 			return true
 		}
 		defer again.Close()
-		if again.Size != obj.Size || again.ModTime != obj.ModTime {
+		if again.Info != obj.Info {
 			return false
 		}
 		body = again

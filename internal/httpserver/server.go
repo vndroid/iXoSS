@@ -914,6 +914,8 @@ func (s *Server) serveProcessed(w http.ResponseWriter, r *http.Request, chain *o
 	}
 
 	if s.cache != nil && !shared {
+		// A symlink may have changed between Stat and Open.
+		key = s.cacheKey(&out.sourceInfo, key.Chain)
 		if err := generation.Put(key, out.data); err != nil {
 			// Serving is not blocked by a cache write failure.
 			s.metrics.cacheWriteErrors.Add(1)
@@ -1043,8 +1045,9 @@ func (s *Server) cacheKey(info *source.Info, chain string) cache.Key {
 }
 
 type processed struct {
-	data []byte
-	mime string
+	sourceInfo source.Info
+	data       []byte
+	mime       string
 }
 
 // process fetches the source and runs the pipeline over it.
@@ -1064,7 +1067,7 @@ func (s *Server) process(ctx context.Context, urlPath string, chain *ossprocess.
 	defer s.release()
 	defer func(held time.Time) { s.metrics.processingTime.observe(time.Since(held)) }(time.Now())
 
-	b, err := s.fetchAll(ctx, urlPath, s.cfg.MaxSourceBytes)
+	b, info, err := s.fetchAll(ctx, urlPath, s.cfg.MaxSourceBytes)
 	if err != nil {
 		return nil, err
 	}
@@ -1106,7 +1109,7 @@ func (s *Server) process(ctx context.Context, urlPath string, chain *ossprocess.
 	// bytes outlive this function in the cache and the response.
 	out := append([]byte(nil), imagedata.Bytes(res.OutData)...)
 
-	return &processed{data: out, mime: res.OutData.Format().Mime()}, nil
+	return &processed{sourceInfo: info, data: out, mime: res.OutData.Format().Mime()}, nil
 }
 
 func (s *Server) usesFixedWatermark(chain *ossprocess.Chain) bool {
@@ -1162,14 +1165,14 @@ func (s *Server) sourceSize(b []byte, data imagedata.ImageData) (int, int, error
 //
 // Check the stat size before reading and enforce the bound again while reading,
 // in case the file grows after stat.
-func (s *Server) fetchAll(ctx context.Context, urlPath string, limit int64) ([]byte, error) {
+func (s *Server) fetchAll(ctx context.Context, urlPath string, limit int64) ([]byte, source.Info, error) {
 	obj, err := s.src.Open(ctx, urlPath)
 	if err != nil {
-		return nil, err
+		return nil, source.Info{}, err
 	}
 	defer obj.Close()
-
-	return readAll(obj, limit)
+	b, err := readAll(obj, limit)
+	return b, obj.Info, err
 }
 
 // overLimit reports whether a declared size is over the bound. Zero or negative

@@ -19,6 +19,11 @@ that do not fit in the cache.
 - The Docker image uses Alpine's libheif packages with AVIF and HEIC encoders.
   The installed APK metadata identifies the matching Alpine source recipe.
 
+## Fixed
+
+- Switching a relative symlink to a different file invalidates processed
+  images and the original `ETag` even when size and timestamp match.
+
 ## Security
 
 - Image and watermark reads stay inside the directory opened at startup

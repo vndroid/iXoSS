@@ -45,7 +45,7 @@ type Source interface {
 // Info identifies an object well enough to build a cache key from it, without
 // reading a byte of the body.
 type Info struct {
-	// Key is the absolute path on disk, never shown to clients.
+	// Key identifies the path and, on Unix, the underlying file, never shown to clients.
 	Key string
 	// Size is the file length in bytes.
 	Size int64
