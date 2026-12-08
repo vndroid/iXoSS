@@ -100,3 +100,33 @@ func TestPercentInFileNameIsServed(t *testing.T) {
 		t.Fatalf("literal %%20 in a name: %d %s", w.Code, w.Body)
 	}
 }
+
+type deadlineWriter struct {
+	*httptest.ResponseRecorder
+	deadlines int
+	writes    int
+}
+
+func (w *deadlineWriter) SetWriteDeadline(deadline time.Time) error {
+	if deadline.After(time.Now()) {
+		w.deadlines++
+	}
+	return nil
+}
+
+func (w *deadlineWriter) Write(b []byte) (int, error) {
+	w.writes++
+	if len(b) > writeChunk || w.deadlines < w.writes {
+		return 0, os.ErrDeadlineExceeded
+	}
+	return w.ResponseRecorder.Write(b)
+}
+
+func TestWriteDeadlineRenewedPerChunk(t *testing.T) {
+	dst := &deadlineWriter{ResponseRecorder: httptest.NewRecorder()}
+	rec := &responseRecorder{ResponseWriter: dst}
+	b := make([]byte, 2*writeChunk+1)
+	if n, err := rec.Write(b); err != nil || n != len(b) || dst.writes != 3 || rec.bytes != int64(n) {
+		t.Fatalf("n=%d writes=%d err=%v", n, dst.writes, err)
+	}
+}

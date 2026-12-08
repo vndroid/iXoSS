@@ -21,6 +21,8 @@ that do not fit in the cache.
 
 - The Docker image uses Alpine's libheif packages with AVIF and HEIC encoders.
   The installed APK metadata identifies the matching Alpine source recipe.
+- HTTP response writes time out after 30 seconds per chunk of up to
+  64 KiB. Downloads can continue while the client keeps reading.
 
 ## Fixed
 

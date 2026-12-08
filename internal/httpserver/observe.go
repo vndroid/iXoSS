@@ -30,7 +30,17 @@ type responseRecorder struct {
 	bytes  int64
 }
 
+// Bound a stalled transfer without charging processing or a whole download
+// against one deadline. Reset it before each bounded write.
+const writeChunk = 64 << 10
+const writeTimeout = 30 * time.Second
+
+func (w *responseRecorder) armWriteDeadline() {
+	_ = http.NewResponseController(w.ResponseWriter).SetWriteDeadline(time.Now().Add(writeTimeout))
+}
+
 func (w *responseRecorder) WriteHeader(code int) {
+	w.armWriteDeadline()
 	if w.status == 0 {
 		w.status = code
 	}
@@ -41,19 +51,26 @@ func (w *responseRecorder) Write(b []byte) (int, error) {
 	if w.status == 0 {
 		w.status = http.StatusOK
 	}
-	n, err := w.ResponseWriter.Write(b)
-	w.bytes += int64(n)
-	return n, err
-}
-
-// ReadFrom keeps the underlying writer's fast path for files.
-func (w *responseRecorder) ReadFrom(r io.Reader) (int64, error) {
-	if w.status == 0 {
-		w.status = http.StatusOK
+	if len(b) == 0 {
+		w.armWriteDeadline()
+		return w.ResponseWriter.Write(b)
 	}
-	n, err := io.Copy(w.ResponseWriter, r)
-	w.bytes += n
-	return n, err
+	written := 0
+	for len(b) > 0 {
+		w.armWriteDeadline()
+		size := min(len(b), writeChunk)
+		n, err := w.ResponseWriter.Write(b[:size])
+		written += n
+		w.bytes += int64(n)
+		if err != nil {
+			return written, err
+		}
+		if n != size {
+			return written, io.ErrShortWrite
+		}
+		b = b[n:]
+	}
+	return written, nil
 }
 
 // Unwrap lets http.ResponseController reach the underlying writer.

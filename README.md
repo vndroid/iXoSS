@@ -519,6 +519,8 @@ Cache hits, original files and header-only `info` need no slot.
 If the configured root symlink changes targets, readiness fails until restart.
 Decoded processing chains (including style definitions) allow up to 64 KiB,
 64 actions and 64 parameters per action. Longer chains return HTTP 400.
+Each response write of up to 64 KiB has a 30-second deadline. Active downloads
+can continue past 30 seconds.
 
 Saved styles use `?x-oss-process=style/thumb` (not combined with other actions).
 For example, set `IXOSS_STYLES=/etc/ixoss/styles.json` and put this in the file:
