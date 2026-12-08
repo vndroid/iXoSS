@@ -17,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/vndroid/iXoSS/internal/auximageprovider"
+	"github.com/vndroid/iXoSS/internal/cache"
 	"github.com/vndroid/iXoSS/internal/imagedata"
 	"github.com/vndroid/iXoSS/internal/imageinfo"
 	"github.com/vndroid/iXoSS/internal/imagetype"
@@ -158,6 +159,7 @@ func (p *watermarkProvider) loadFixed(c auximageprovider.StaticConfig) (string, 
 // watermarkSpec is the request's watermark, read out of the options bag.
 type watermarkSpec struct {
 	path string
+	info source.Info
 
 	text   string
 	font   string
@@ -201,6 +203,13 @@ func (s watermarkSpec) cacheKey() string {
 	return "text:" + hex.EncodeToString(h.Sum(nil))
 }
 
+// The transform and the provider must agree on the watermark version.
+type watermarkSourceKey struct{}
+
+func watermarkIdentity(info source.Info) string {
+	return (cache.Key{SourcePath: info.Key, SourceSize: info.Size, SourceMod: info.ModTime}).Hash()
+}
+
 // Get implements auximageprovider.Provider.
 func (p *watermarkProvider) Get(ctx context.Context, o *options.Options) (imagedata.ImageData, http.Header, error) {
 	spec := readWatermarkSpec(o)
@@ -214,6 +223,18 @@ func (p *watermarkProvider) Get(ctx context.Context, o *options.Options) (imaged
 	}
 
 	key := spec.cacheKey()
+	if spec.path != "" {
+		expected, ok := ctx.Value(watermarkSourceKey{}).(source.Info)
+		if !ok {
+			info, err := p.src.Stat(ctx, "/"+spec.path)
+			if err != nil {
+				return nil, nil, ErrBadWatermark
+			}
+			expected = *info
+		}
+		spec.info = expected
+		key += ":" + watermarkIdentity(expected)
+	}
 
 	if d := p.hit(key, time.Now()); d != nil {
 		return d, make(http.Header), nil
@@ -347,7 +368,7 @@ func (p *watermarkProvider) evictLocked(incoming int64) {
 // and buys the whole existing watermark path unchanged.
 func (p *watermarkProvider) build(ctx context.Context, spec watermarkSpec) (imagedata.ImageData, error) {
 	if spec.text == "" {
-		b, err := p.fetch(ctx, spec.path)
+		b, err := p.fetch(ctx, spec)
 		if err != nil {
 			return nil, err
 		}
@@ -508,7 +529,7 @@ func (p *watermarkProvider) renderTextChecked(spec watermarkSpec) (*vips.Image, 
 // `align_` is how the shorter of the two sits against the taller: top, middle or
 // bottom.
 func (p *watermarkProvider) joinImageAndText(ctx context.Context, text *vips.Image, spec watermarkSpec) error {
-	b, err := p.fetch(ctx, spec.path)
+	b, err := p.fetch(ctx, spec)
 	if err != nil {
 		return err
 	}
@@ -607,7 +628,8 @@ var ErrWatermarkTooLarge = errors.New("watermark image is too large")
 // That is a deliberate loss of detail: this runs inside the pipeline, where the
 // alternative is leaking which watermark keys exist to anyone who can guess at
 // them. The operator gets the real error in the log.
-func (p *watermarkProvider) fetch(ctx context.Context, key string) ([]byte, error) {
+func (p *watermarkProvider) fetch(ctx context.Context, spec watermarkSpec) ([]byte, error) {
+	key := spec.path
 	obj, err := p.src.Open(ctx, "/"+key)
 	if err != nil {
 		slog.Debug("watermark fetch failed", "key", key, "error", err)
@@ -615,8 +637,15 @@ func (p *watermarkProvider) fetch(ctx context.Context, key string) ([]byte, erro
 	}
 	defer obj.Close()
 
-	b, err := readAll(obj, p.maxBytes)
+	// Never publish bytes from a replacement under the old cache identity.
+	if obj.Info != spec.info {
+		return nil, ErrBadWatermark
+	}
+	b, err := readAllContext(ctx, obj, p.maxBytes)
 	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		// Too large is not the same as not found, and reporting it as such
 		// sends an operator hunting for a file that is sitting right there.
 		// The vagueness of ErrBadWatermark buys something real — it stops a

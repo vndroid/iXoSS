@@ -110,7 +110,11 @@ func TestWatermarkReferenceSurvivesEviction(t *testing.T) {
 		}
 		p.store(strconv.Itoa(i), d)
 	}
-	if d := p.hit(watermarkSpec{path: "wm.png"}.cacheKey(), time.Now()); d != nil {
+	info, err := p.src.Stat(t.Context(), "/wm.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := p.hit(watermarkSpec{path: "wm.png"}.cacheKey()+":"+watermarkIdentity(*info), time.Now()); d != nil {
 		d.Close()
 		t.Fatal("original entry was not evicted")
 	}

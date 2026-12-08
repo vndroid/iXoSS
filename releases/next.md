@@ -32,6 +32,8 @@ that do not fit in the cache.
   preserved unknown files no longer block new cache writes.
 - `/readyz` returns HTTP 503 if the `IXOSS_ROOT` symlink changes targets.
   Restart the service to open the new directory.
+- Replacing a `watermark,image_` file invalidates the in-memory watermark
+  and the processed image in the disk cache.
 
 ## Security
 

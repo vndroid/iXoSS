@@ -386,6 +386,25 @@ func decodeOSSBase64(s string) (string, error) {
 	return "", fmt.Errorf("not valid base64: %q", s)
 }
 
+// WatermarkPath mirrors apply: the last non-empty image path wins,
+// including when a later action only supplies text.
+func (c *Chain) WatermarkPath() (string, error) {
+	for i := len(c.Actions) - 1; i >= 0; i-- {
+		a := c.Actions[i]
+		if a.Name != "watermark" {
+			continue
+		}
+		w, err := parseWatermark(a)
+		if err != nil {
+			return "", err
+		}
+		if w.Path != "" {
+			return w.Path, nil
+		}
+	}
+	return "", nil
+}
+
 func (w *Watermark) apply(o *options.Options) {
 	if w.Path != "" {
 		o.Set(KeyWatermarkPath, w.Path)

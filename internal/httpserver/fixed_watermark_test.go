@@ -126,3 +126,35 @@ func TestFixedWatermarkTransformsAndCache(t *testing.T) {
 		t.Fatal("fixed watermark changed an explicit watermark")
 	}
 }
+
+func TestExplicitWatermarkReplacement(t *testing.T) {
+	s, root, _ := observedServer(t)
+	path := filepath.Join(root, "mark.png")
+	target := "/photo.jpg?x-oss-process=image/format,png/watermark,image_" + base64.RawURLEncoding.EncodeToString([]byte("mark.png"))
+	var first []byte
+	for _, side := range []int{4, 16} {
+		if err := os.WriteFile(path+".new", solidPNG(t, side), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(path+".new", path); err != nil {
+			t.Fatal(err)
+		}
+		w := get(s, target)
+		if w.Code != 200 || w.Header().Get("X-IXoSS-Cache") != "MISS" {
+			t.Fatalf("watermark %d: %d %v", side, w.Code, w.Header())
+		}
+		if bytes.Equal(first, w.Body.Bytes()) {
+			t.Fatal("reused old in-memory watermark")
+		}
+		first = w.Body.Bytes()
+		if hit := get(s, target); hit.Header().Get("X-IXoSS-Cache") != "HIT" {
+			t.Fatal("unchanged watermark missed cache")
+		}
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if w := get(s, target); w.Code != 400 {
+		t.Fatalf("removed watermark: %d", w.Code)
+	}
+}

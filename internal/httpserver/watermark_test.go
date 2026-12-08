@@ -204,3 +204,23 @@ func TestWatermarkTraversal(t *testing.T) {
 		}
 	}
 }
+
+func TestWatermarkChangedBetweenStatAndOpen(t *testing.T) {
+	p := newTestProvider(t)
+	defer p.Close()
+	info, err := p.src.Stat(t.Context(), "/wm.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(p.src.(*source.Local).Root(), "wm.png")
+	if err := os.WriteFile(path+".new", solidPNG(t, 9), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(path+".new", path); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.WithValue(t.Context(), watermarkSourceKey{}, *info)
+	if _, _, err := p.Get(ctx, imageOptions("wm.png")); err != ErrBadWatermark || p.size() != 0 {
+		t.Fatalf("stale watermark entry: %v, retained %d", err, p.size())
+	}
+}
