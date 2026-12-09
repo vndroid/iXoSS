@@ -888,7 +888,8 @@ which platform they cover — but if it does not build or does not behave on
 macOS or a BSD, that is not a bug against iXoSS. The macOS notes further
 down are for working on the code, not for running it.
 
-- Go 1.27.4+ (`go.mod` requires it for the net/http and toolchain security fixes)
+- Go 1.27 (`go.mod` says `go 1.27.0`); use the newest 1.27 patch release, which
+  carries the standard library security fixes. Published images always do.
 - libvips 8.13+ with, at minimum: libjpeg, libpng, libwebp (8.16+ only if you
   need to *read* animated JPEG XL — see "Not built yet")
 - TIFF loads on any of those. On libvips 8.17 built against libtiff 4.7+ the
@@ -910,11 +911,13 @@ apk add --no-cache \
   font-wqy-zenhei font-noto-cjk
 ```
 
-Alpine's packaged Go can lag behind this module's Go 1.27.4 requirement and newer
+Alpine's packaged Go can lag behind the newest Go 1.27 patch release and its
 standard-library security fixes. CI and the image below build with the official
 `golang:1.27-alpine3.24` image instead,
 whose tag floats to the newest 1.27.x; outside Docker, install Go from go.dev
-rather than from apk.
+rather than from apk. `tools/check_go_version.py` compares a toolchain with the
+newest release of its series on go.dev: CI warns when the image lags behind,
+and the release workflow refuses to publish.
 
 Runtime only, without the toolchain:
 
@@ -1419,7 +1422,8 @@ upstream NOTICE and additional Go/module/font license files are retained under
 Pushing a `vX.Y.Z` tag that matches `cmd/ixoss/version.go` runs the
 [release workflow](.github/workflows/release.yml): after the CI and govulncheck
 jobs pass, native runners build the `RELEASE` image for `linux/amd64` and
-`linux/arm64`. Each runner pushes and checks its image by digest. The workflow
+`linux/arm64`. Each runner pushes and checks its image by digest; the check
+fails when the image was built with an older Go 1.27 patch than go.dev lists. The workflow
 checks that both builds produced the same source archive, byte for byte (the
 Dockerfile builds it reproducibly), then publishes that one
 `ixoss-source.tar.gz` and its checksum on the GitHub release. Both

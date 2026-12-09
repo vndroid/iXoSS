@@ -60,6 +60,10 @@ in_container() {
 $script"
 }
 
+# go.mod accepts any Go 1.27, so the images decide the patch: pull them as CI
+# does instead of reusing whatever this machine cached.
+docker pull -q golang:1.27-alpine3.24 >/dev/null
+
 echo "== tidy: gofmt and go.mod"
 in_container golang:1.27-alpine3.24 '
 	go version
@@ -73,7 +77,9 @@ in_container golang:1.27-alpine3.24 '
 '
 
 echo "== alpine: Dockerfile build stage"
-docker build --target build -t ixoss-ci:build "$src"
+docker build --pull --target build -t ixoss-ci:build "$src"
+# Warn only, as in CI.
+python3 "$src/tools/check_go_version.py" "$(docker run --rm ixoss-ci:build go version)"
 
 echo "== alpine: build, vet, staticcheck and test"
 in_container ixoss-ci:build '

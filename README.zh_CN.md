@@ -758,7 +758,8 @@ internal/timeout/        iXoSS 从 imgproxy 的 server 包中需要的唯一函�
 不能构建或不能正常工作，那不是 iXoSS 的 bug。
 下面的 macOS 说明是用于开发代码，而不是运行它。
 
-- Go 1.27.4+（`go.mod` 要求该版本，以获得 net/http 和工具链的安全修复）
+- Go 1.27（`go.mod` 写的是 `go 1.27.0`）；请使用 1.27 系列最新的修订版，它带有
+  标准库的安全修复。发布的镜像总是如此。
 - libvips 8.13+，至少需要：libjpeg、libpng、libwebp（8.16+ 仅在需要*读取*
   动画 JPEG XL 时需要——参见"尚未构建"）
 - TIFF 在上述任一版本上加载。在 libvips 8.17 配合 libtiff 4.7+ 构建时，
@@ -779,10 +780,12 @@ apk add --no-cache \
   font-wqy-zenhei font-noto-cjk
 ```
 
-Alpine 自带的 Go 可能落后于本模块要求的 Go 1.27.4 以及后续的标准库安全修复。
+Alpine 自带的 Go 可能落后于 Go 1.27 系列最新的修订版及其标准库安全修复。
 CI 和下面的镜像使用官方的
 `golang:1.27-alpine3.24` 镜像构建，其标签浮动到最新的 1.27.x；
-在 Docker 之外，从 go.dev 安装 Go 而不是从 apk。
+在 Docker 之外，从 go.dev 安装 Go 而不是从 apk。`tools/check_go_version.py`
+会把工具链与 go.dev 上同系列的最新版本比较：CI 在镜像落后时给出警告，发版工作流
+则拒绝发布。
 
 仅运行时，不含工具链：
 
@@ -1243,7 +1246,8 @@ Go/模块/字体许可证文件保留在 `third_party/` 下，并包含在 Docke
 
 推送与 `cmd/ixoss/version.go` 一致的 `vX.Y.Z` tag 会运行
 [发布工作流](.github/workflows/release.yml)。CI 和 govulncheck 通过后，原生 runner
-分别构建 `linux/amd64` 和 `linux/arm64` 的 `RELEASE` 镜像，按 digest 推送并验证。
+分别构建 `linux/amd64` 和 `linux/arm64` 的 `RELEASE` 镜像，按 digest 推送并验证；
+若镜像所用的 Go 比 go.dev 上 1.27 系列的最新修订版旧，验证失败。
 Dockerfile 以可复现的方式打包源码，发布流程确认两次构建导出的源码包逐字节
 相同后，向 GitHub Release 上传这一份 `ixoss-source.tar.gz` 及其校验和。两个镜像的 `IXOSS_SOURCE_URL` 指向同一附件。
 最后将两个架构合并为

@@ -69,7 +69,10 @@ jobs:
       - name: Build, vet, staticcheck and test
         run: |
           mkdir -p .ci-cache/go-mod .ci-cache/go-build
-          docker build --target build -t ixoss-ci:build .
+          # --pull: go.mod accepts any Go 1.27, so the image decides the patch.
+          docker build --pull --target build -t ixoss-ci:build .
+          # Warn only; the release workflow refuses a stale patch.
+          python3 tools/check_go_version.py "$(docker run --rm ixoss-ci:build go version)"
           docker run --rm --cap-add=SYS_NICE \
             -v "$PWD:/src" -w /src \
             -v "$PWD/.ci-cache/go-mod:/gomod" \
@@ -118,6 +121,8 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: '1.27'
+          # Otherwise a 1.27.x preinstalled on the runner is used as it is.
+          check-latest: true
           cache: false
 
       - name: imgproxy source lock

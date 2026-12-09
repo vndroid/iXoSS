@@ -132,6 +132,9 @@ jobs:
           grep -Fx "iXoSS version $VERSION (RELEASE)" <<< "$info"
           test "$(awk '$1 == "Revision:" { print $2 }' <<< "$info")" = "$GITHUB_SHA"
           test "$(awk '$1 == "Platform:" { print $2 }' <<< "$info")" = "$PLATFORM"
+          # go.mod accepts any Go 1.27; publish only with its newest patch.
+          python3 tools/check_go_version.py --strict \
+            "$(awk '$1 == "Runtime:" { print $2 }' <<< "$info")"
           docker run --rm --platform "$PLATFORM" "$REF" sh -c \
             'test "$(id -u)" = 10001 && test "$$" = 1 && test "$1" = "argument with spaces"' \
             sh 'argument with spaces'
