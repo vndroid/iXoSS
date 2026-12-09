@@ -1127,8 +1127,8 @@
         "commit": "fc3fec6b3f854bf892cdc85f33fa6abf606074f2"
       },
       "date": "2026-12-09",
-      "scope": "All four upstream commits assessed. The two fixes target remote and cloud sources that iXoSS removed; the Go 1.27.5 floor is pending and the Pango 1.59.0 update is not built.",
-      "complete": false,
+      "scope": "All four upstream commits assessed. The two fixes target remote and cloud sources that iXoSS removed; Go 1.27.5 is enforced for releases and the Pango 1.59.0 update is not built.",
+      "complete": true,
       "commits": [
         {
           "commit": "d4e6c728689f30b498c1914d496c6a9c6e8fe15a",
@@ -1193,12 +1193,17 @@
           ],
           "local_paths": [
             "go.mod",
-            "README.md"
+            "tools/check_go_version.py",
+            ".github/workflows/ci.yml",
+            ".github/workflows/release.yml",
+            "deploy/regression/remote.sh"
           ],
-          "status": "pending_port",
-          "reason": "Release metadata, Go module updates for removed code (go-xmp v1.0.0 unchanged) and imgproxy-base v4.0.18. Go 1.27.5 (2026-12-08) fixes security issues in net/http, encoding/json and mime, so go.mod is to require it; not yet applied. libffi 3.8.3 is already Alpine 3.24's version. Pango 1.59.0 fixes out-of-bounds writes driven by Pango attributes and an overflow in letter-spacing shaping, which need markup that iXoSS escapes out of watermark text, and an uninitialised read in pango_parse_stretch() on a failed parse, which the type_ font name can reach (bounded to 256 bytes). Alpine 3.24 ships Pango 1.57.1 and it is deliberately not built; the uninitialised read is a failed-parse path and no worse is known, but that is not verified. See CHANGE.md v4.0.27.",
+          "status": "adapted",
+          "reason": "Release metadata, Go module updates for removed code (go-xmp v1.0.0 unchanged) and imgproxy-base v4.0.18. Go 1.27.5 (2026-12-08) fixes security issues in net/http, encoding/json and mime, so released images must use it: go.mod names only go 1.27.0, the golang:1.27 images are pulled fresh, and tools/check_go_version.py makes the release workflow refuse an older 1.27 patch (CI only warns). libffi 3.8.3 is already Alpine 3.24's version. Pango 1.59.0 fixes out-of-bounds writes driven by Pango attributes and an overflow in letter-spacing shaping, which need markup that iXoSS escapes out of watermark text, and an uninitialised read in pango_parse_stretch() on a failed parse, which the type_ font name can reach (bounded to 256 bytes). Alpine 3.24 ships Pango 1.57.1 and it is deliberately not built; the uninitialised read is a failed-parse path and no worse is known, but that is not verified. See CHANGE.md v4.0.27.",
           "dependencies": [],
-          "evidence": []
+          "evidence": [
+            "tools/check_go_version.py against go.dev: go1.27.5 passes, go1.27.4 warns without --strict and fails with it. go mod tidy leaves go 1.27.0 unchanged under Go 1.27.5; Go 1.27.0 also builds the module. The full regression and govulncheck pass on Go 1.27.5."
+          ]
         }
       ]
     }

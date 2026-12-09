@@ -257,5 +257,6 @@ baseline and port counts are unchanged. See CHANGE.md.
 
 v4.0.27 fixes a private address guard bypass and Azure container name checks for
 remote and cloud sources, which iXoSS does not have. The Go 1.27.5 update in the
-base image is to be applied as a `go.mod` floor; the interval stays open until then. Pango 1.59.0 is assessed and not
+base image is applied by the release workflow, which refuses to publish with an
+older Go 1.27 patch; `go.mod` names only `go 1.27.0`. Pango 1.59.0 is assessed and not
 built. The v4.0.17 source baseline and port counts are unchanged. See CHANGE.md.

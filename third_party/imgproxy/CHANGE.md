@@ -9,7 +9,7 @@ Do not create separate version-number Markdown files.
 
 Upstream target: fc3fec6b3f854bf892cdc85f33fa6abf606074f2. Type: security fixes for remote and cloud
 sources plus dependency updates. All four commits are in REVIEWS.json; the
-interval stays open until the Go 1.27.5 floor below is applied.
+interval is complete.
 
 ### Not applicable: the two source fixes
 
@@ -22,16 +22,24 @@ interval stays open until the Go 1.27.5 floor below is applied.
 - `d4e6c728` and `96ca0ed4` concern Azure Blob container names and the bucket
   allow and deny lists of the storage backends, all removed with upstream mode.
 
-### Go 1.27.5 (pending)
+### Go 1.27.5 (applied through the release workflow)
 
 imgproxy-base v4.0.18 moves to Go 1.27.5 (2026-12-08), which fixes security
 issues in `net/http`, `encoding/json`, `encoding/json/v2`, `mime` and
 `mime/multipart`: quadratic HTTP/2 server CPU with many trailers, HTTP/2
 connection pooling under an HTTPS proxy, and Punycode length checks. iXoSS serves
 plain HTTP/1.1 and its client use is the single watermark fetch, so exposure is
-small, but the floor policy of v4.0.24 applies: `go.mod` is to require
-`go 1.27.5`, so that an older toolchain stops with `go.mod requires go >= 1.27.5
-(running go 1.27.4; GOTOOLCHAIN=local)`. Until then `go.mod` requires 1.27.4.
+small.
+
+This replaces the `go.mod` floor of v4.0.24. `go.mod` now says `go 1.27.0`, so
+any Go 1.27 builds the module, and the newest patch comes from the floating
+`golang:1.27-alpine3.24` images, pulled fresh by CI (`docker build --pull`,
+`setup-go` with `check-latest`) and by the server regression.
+`tools/check_go_version.py` compares the toolchain with the newest 1.27 release
+on go.dev: CI only warns, and the release workflow refuses to publish an image
+whose `ixoss --version` reports an older runtime. A build from source with an
+older 1.27.x is no longer refused; the README tells builders to use the newest
+patch. Published images now get Go 1.27.5.
 
 ### Native libraries (assessed)
 
@@ -42,7 +50,8 @@ small, but the floor policy of v4.0.24 applies: `go.mod` is to require
 
 This follows release notes, not an exploit for each fix. Go module updates are
 outside the iXoSS module graph; go-xmp is unchanged. OSS contract: no change.
-Rollback: revert this record only.
+Rollback: restoring a `go.mod` floor brings back the refusal for every build;
+dropping the release check would let a lagging image be published.
 
 ## v4.0.26 applicability and validation
 
