@@ -1116,6 +1116,91 @@
           "evidence": []
         }
       ]
+    },
+    {
+      "from": {
+        "version": "v4.0.26",
+        "commit": "71a252d9459f0f645484b470174356c91d2cf67c"
+      },
+      "to": {
+        "version": "v4.0.27",
+        "commit": "fc3fec6b3f854bf892cdc85f33fa6abf606074f2"
+      },
+      "date": "2026-12-09",
+      "scope": "All four upstream commits assessed. The two fixes target remote and cloud sources that iXoSS removed; the Go 1.27.5 floor is pending and the Pango 1.59.0 update is not built.",
+      "complete": false,
+      "commits": [
+        {
+          "commit": "d4e6c728689f30b498c1914d496c6a9c6e8fe15a",
+          "subject": "Deny invalid container names in Azure",
+          "upstream_paths": [
+            "storage/abs/config.go",
+            "storage/abs/container.go",
+            "storage/abs/container_test.go",
+            "storage/abs/export_test.go",
+            "storage/abs/reader.go",
+            "storage/abs/reader_test.go"
+          ],
+          "local_paths": [],
+          "status": "not_applicable",
+          "reason": "Azure Blob Storage source URLs with invalid container names bypassing the bucket allow and deny lists. The storage backends and bucket lists were removed with upstream mode; iXoSS reads only IXOSS_ROOT.",
+          "dependencies": [],
+          "evidence": []
+        },
+        {
+          "commit": "96ca0ed4b161ed325446d6c97614d48ee543aec1",
+          "subject": "Test that incorrect bucket never reaches storage",
+          "upstream_paths": [
+            "storage/abs/reader_test.go",
+            "storage/gcs/reader_test.go",
+            "storage/s3/reader_test.go",
+            "storage/swift/reader_test.go",
+            "storage/testsuite/reader.go"
+          ],
+          "local_paths": [],
+          "status": "not_applicable",
+          "reason": "Tests for the removed storage backends.",
+          "dependencies": [],
+          "evidence": []
+        },
+        {
+          "commit": "aaa35c37ac1755f77fe050cbb39d4dc1eac14339",
+          "subject": "disable NAT64 local-use IPs",
+          "upstream_paths": [
+            "CHANGELOG.md",
+            "fetcher/transport/generichttp/generic_http_test.go",
+            "privatenet/privatenet.go",
+            "privatenet/privatenet_test.go"
+          ],
+          "local_paths": [],
+          "status": "not_applicable",
+          "reason": "The private address guard did not recognise IPv4 addresses embedded in the NAT64 local-use prefix 64:ff9b:1::/48, a bypass of upstream's SSRF protection for source URLs given by requests. iXoSS has no remote source fetching and no such guard. Its only outbound request is the operator-set IXOSS_WATERMARK_URL, fetched once at startup without following redirects; the operator chooses that host, so a private address is legitimate there and a guard would be wrong.",
+          "dependencies": [],
+          "evidence": []
+        },
+        {
+          "commit": "fc3fec6b3f854bf892cdc85f33fa6abf606074f2",
+          "subject": "v4.0.27",
+          "upstream_paths": [
+            ".devcontainer/docker-compose.yml",
+            ".github/workflows/container-info.yml",
+            "CHANGELOG.md",
+            "docker/Dockerfile",
+            "go.mod",
+            "go.sum",
+            "server/logging.go",
+            "version/version.go"
+          ],
+          "local_paths": [
+            "go.mod",
+            "README.md"
+          ],
+          "status": "pending_port",
+          "reason": "Release metadata, Go module updates for removed code (go-xmp v1.0.0 unchanged) and imgproxy-base v4.0.18. Go 1.27.5 (2026-12-08) fixes security issues in net/http, encoding/json and mime, so go.mod is to require it; not yet applied. libffi 3.8.3 is already Alpine 3.24's version. Pango 1.59.0 fixes out-of-bounds writes driven by Pango attributes and an overflow in letter-spacing shaping, which need markup that iXoSS escapes out of watermark text, and an uninitialised read in pango_parse_stretch() on a failed parse, which the type_ font name can reach (bounded to 256 bytes). Alpine 3.24 ships Pango 1.57.1 and it is deliberately not built; the uninitialised read is a failed-parse path and no worse is known, but that is not verified. See CHANGE.md v4.0.27.",
+          "dependencies": [],
+          "evidence": []
+        }
+      ]
     }
   ],
   "prior_evidence": [

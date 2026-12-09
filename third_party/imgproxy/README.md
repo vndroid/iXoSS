@@ -251,3 +251,11 @@ v4.0.26 forbids dot-only path segments. The local resolver had the matching
 issue, so the rule is ported (7b01e9e); the libexpat floor is raised to 2.11.0
 (47658f4). libvips and GLib updates are assessed and not built. The v4.0.17 source
 baseline and port counts are unchanged. See CHANGE.md.
+
+
+### 2026-12-09: per-release review through v4.0.27
+
+v4.0.27 fixes a private address guard bypass and Azure container name checks for
+remote and cloud sources, which iXoSS does not have. The Go 1.27.5 update in the
+base image is to be applied as a `go.mod` floor; the interval stays open until then. Pango 1.59.0 is assessed and not
+built. The v4.0.17 source baseline and port counts are unchanged. See CHANGE.md.

@@ -5,6 +5,45 @@ patches, intentional exclusions, OSS compatibility, validation and rollback.
 Keep commit-level decisions in REVIEWS.json and the source lock in UPSTREAM.json.
 Do not create separate version-number Markdown files.
 
+## v4.0.27 applicability and validation
+
+Upstream target: fc3fec6b3f854bf892cdc85f33fa6abf606074f2. Type: security fixes for remote and cloud
+sources plus dependency updates. All four commits are in REVIEWS.json; the
+interval stays open until the Go 1.27.5 floor below is applied.
+
+### Not applicable: the two source fixes
+
+- `aaa35c37` makes the private address guard recognise IPv4 addresses embedded
+  in the NAT64 local-use prefix `64:ff9b:1::/48`. It protects source URLs that a
+  request supplies. iXoSS reads only `IXOSS_ROOT`, so there is no such URL and no
+  guard. Its one outbound request is `IXOSS_WATERMARK_URL`, chosen by the
+  operator, fetched once at startup and not redirected; a private address there
+  is a legitimate setup, so a guard would break it.
+- `d4e6c728` and `96ca0ed4` concern Azure Blob container names and the bucket
+  allow and deny lists of the storage backends, all removed with upstream mode.
+
+### Go 1.27.5 (pending)
+
+imgproxy-base v4.0.18 moves to Go 1.27.5 (2026-12-08), which fixes security
+issues in `net/http`, `encoding/json`, `encoding/json/v2`, `mime` and
+`mime/multipart`: quadratic HTTP/2 server CPU with many trailers, HTTP/2
+connection pooling under an HTTPS proxy, and Punycode length checks. iXoSS serves
+plain HTTP/1.1 and its client use is the single watermark fetch, so exposure is
+small, but the floor policy of v4.0.24 applies: `go.mod` is to require
+`go 1.27.5`, so that an older toolchain stops with `go.mod requires go >= 1.27.5
+(running go 1.27.4; GOTOOLCHAIN=local)`. Until then `go.mod` requires 1.27.4.
+
+### Native libraries (assessed)
+
+| Library | Alpine 3.24 / base v4.0.18 | Assessment | Decision |
+| --- | --- | --- | --- |
+| libffi | 3.8.3 / 3.8.3 | Alpine is current; the release fixes closure allocation and struct layout issues | Nothing to do |
+| Pango | 1.57.1 / 1.59.0 | Out-of-bounds writes from unvalidated attribute ranges and a letter-spacing overflow in shaping both need Pango attributes; watermark text is escaped, so a request cannot supply markup. `pango_parse_stretch()` reads an uninitialised width when parsing fails; the `type_` font name goes through Pango's font description parser, so a request can reach it. It is bounded to 256 bytes and no worse than a wrong stretch value is known, which has not been verified | Not built; revisit if Alpine publishes 1.59 or text watermarks misbehave on odd font names |
+
+This follows release notes, not an exploit for each fix. Go module updates are
+outside the iXoSS module graph; go-xmp is unchanged. OSS contract: no change.
+Rollback: revert this record only.
+
 ## v4.0.26 applicability and validation
 
 Upstream target: 71a252d9459f0f645484b470174356c91d2cf67c. Type: security hardening plus bug fixes and

@@ -732,11 +732,11 @@
   ],
   "review_progress": {
     "latest_interval": {
-      "version": "v4.0.26",
-      "commit": "71a252d9459f0f645484b470174356c91d2cf67c"
+      "version": "v4.0.27",
+      "commit": "fc3fec6b3f854bf892cdc85f33fa6abf606074f2"
     },
-    "complete": true,
-    "scope": "Per-release applicability recorded through v4.0.26; dot-only segment rejection ported, libexpat floor raised, GLib and libvips updates assessed and not built. Not a comprehensive native vulnerability audit."
+    "complete": false,
+    "scope": "Per-release applicability recorded through v4.0.27; the two v4.0.27 fixes concern removed remote and cloud sources, the Go 1.27.5 floor is pending and the Pango 1.59.0 update is assessed and not built. Not a comprehensive native vulnerability audit."
   },
   "retained_notices": [
     {
