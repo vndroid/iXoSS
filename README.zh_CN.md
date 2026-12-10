@@ -17,7 +17,7 @@ iXoSS 是一个独立项目，与阿里云无关。"OSS"仅指其实现的 `x-os
 **从 OSS 迁移？** `DIFF.md` 是两者差异的完整清单：
 缺少什么、新增了什么、哪些数值是近似值而非精确匹配，以及限制在哪里。
 
-版本：**0.4.1**。项目处于初始开发阶段，1.0.0 之前接口可能变化。
+版本：**0.5.0**。项目处于初始开发阶段，1.0.0 之前接口可能变化。
 通过 GitHub Actions 发布的版本标记为 `RELEASE` 渠道，镜像为
 `ghcr.io/vndroid/ixoss:<应用版本>-alpine<Alpine 版本>`；自行构建默认为 `DEVELOPMENT`。见
 [Releases](https://github.com/vndroid/iXoSS/releases)。
@@ -1258,7 +1258,7 @@ Dockerfile 以可复现的方式打包源码，发布流程确认两次构建导
 相同后，向 GitHub Release 上传这一份 `ixoss-source.tar.gz` 及其校验和。两个镜像的 `IXOSS_SOURCE_URL` 指向同一附件。
 最后将两个架构合并为
 同一个镜像索引，发布到 `ghcr.io/vndroid/ixoss:<应用版本>-alpine<Alpine 版本>`（例如
-`ghcr.io/vndroid/ixoss:0.4.1-alpine3.24`）和 `:latest`，并删除 GHCR 上超过一天、
+`ghcr.io/vndroid/ixoss:0.5.0-alpine3.24`）和 `:latest`，并删除 GHCR 上超过一天、
 未打标签且没有被任何已打标签镜像引用的版本（例如失败运行留下的 digest）。
 本节其余内容适用于自行构建
 并分发的镜像。
