@@ -37,9 +37,17 @@ func brokenSources() map[string][]byte {
 
 	avif := append([]byte("\x00\x00\x00\x1cftypavif\x00\x00\x00\x00avifmif1miaf"), make([]byte, 64)...)
 
+	// A PNG that ends after its header: libvips fails it without an error
+	// message, which used to be classed as internal.
+	png := make([]byte, 33)
+	copy(png, "\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR")
+	binary.BigEndian.PutUint32(png[16:], 64)
+	binary.BigEndian.PutUint32(png[20:], 64)
+	png[24], png[25] = 8, 2
+
 	return map[string][]byte{
 		"broken.bmp": bmp, "broken.ico": ico, "broken.webp": webp,
-		"broken.tiff": tiff, "broken.avif": avif,
+		"broken.tiff": tiff, "broken.avif": avif, "broken.png": png,
 	}
 }
 

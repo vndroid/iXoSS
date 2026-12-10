@@ -157,9 +157,7 @@ func TestProcessedHeadAgreesWithGetOnSourceLimits(t *testing.T) {
 		path, chain string
 		want        int // 0: any error status, as long as HEAD and GET agree
 	}{
-		// libvips fails this truncated header with an empty error message,
-		// which GET reports as 500; the old HEAD check said 422 instead.
-		{"/huge.png", "image/resize,w_1", 0},
+		{"/huge.png", "image/resize,w_1", http.StatusUnprocessableEntity},
 		{"/broken.jpg", "image/resize,w_1", 0},
 		{"/long.jpg", "image/resize,w_10", http.StatusOK},
 		{"/many.gif", "image/resize,w_1/format,webp", http.StatusUnprocessableEntity},

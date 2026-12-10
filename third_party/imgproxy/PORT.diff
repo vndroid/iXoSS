@@ -1559,14 +1559,16 @@
 +// Each prefix is a *load* domain on purpose. "heif:" is shared with the
 +// encoder, so only libheif's input-side categories count; an encoder failure
 +// is still ours. webp's saver reports as "vips2webp", never "webp:".
-@@ -11,3 +21,3 @@
+@@ -11,3 +21,5 @@
 -	regexp.MustCompile(`^(\S+)load_source: `),
 -	regexp.MustCompile(`^(\S+)2vips: `),
 -	regexp.MustCompile(`^VipsJpeg: `),
 +	regexp.MustCompile(`(?m)^(\S+)load_source: `),
 +	regexp.MustCompile(`(?m)^(\S+)2vips: `),
 +	regexp.MustCompile(`(?m)^VipsJpeg: `),
-@@ -14,0 +25,5 @@
++	// libvips's PNG reader; its writer reports as "vips2png".
++	regexp.MustCompile(`(?m)^vipspng: `),
+@@ -14,0 +27,5 @@
 +	// iXoSS's own BMP and ICO loaders (bmpload.c, icoload.c).
 +	regexp.MustCompile(`(?m)^vips_foreign_load_\S+: `),
 +	regexp.MustCompile(`(?m)^vips__tiff_openin_source: `),
@@ -2283,13 +2285,31 @@
 +	}
 +	Cleanup()
 +
-@@ -138,0 +148,5 @@
+@@ -138,0 +148,23 @@
++// loadError reports a failed load as the source's fault even when libvips
++// gave no reason. Its PNG loader passes libpng errors to g_warning only
++// (vipspng.c), so a PNG cut off after its header fails with an empty error
++// buffer, which would otherwise be reported as an internal error.
++func loadError(t imagetype.Type) error {
++	defer C.vips_error_clear()
++
++	errstr := strings.TrimSpace(C.GoString(C.vips_error_buffer()))
++	if errstr == "" {
++		name := strings.ToLower(t.String())
++		if name == "" {
++			name = "image"
++		}
++		errstr = name + "load_source: unable to read the image"
++	}
++	return newVipsError(errstr)
++}
++
 +// MetaEXIF is libvips's key for the raw EXIF block (VIPS_META_EXIF_NAME). Every
 +// loader that finds EXIF attaches it under this name, whatever the container
 +// wrapped it in, and the bytes are a bare TIFF block.
 +const MetaEXIF = "exif-data"
 +
-@@ -140,0 +155,17 @@
+@@ -140,0 +173,17 @@
 +}
 +
 +// operationHasArgument reports whether a loader or saver takes an argument of
@@ -2307,7 +2327,7 @@
 +// tiffload_source. The loader itself consults the same answer on the C side.
 +func tiffSupportsUnlimited() bool {
 +	return C.vips_tiffload_supports_unlimited() != 0
-@@ -177,0 +209,15 @@
+@@ -177,0 +227,15 @@
 +// SupportsSave reports whether this build can actually produce it.
 +//
 +// Not whether the saver operation was compiled in — that is a weaker question,
@@ -2323,7 +2343,7 @@
 +// So the answer comes from encoding an image: 32x32, once per format, cached.
 +// Init warms the whole set, so no request pays for it. It is the only version of
 +// this question that cannot lie.
-@@ -183,2 +229,10 @@
+@@ -183,2 +247,10 @@
 -	sup := false
 -
 +	sup := hasSaveOperation(it) && probeSave(it)
@@ -2336,31 +2356,31 @@
 +// hasSaveOperation reports whether the saver was compiled in at all. Cheap, and
 +// it spares probeSave from formats that have no chance.
 +func hasSaveOperation(it imagetype.Type) bool {
-@@ -187 +241 @@
+@@ -187 +259 @@
 -		sup = hasOperation("jpegsave_target")
 +		return hasOperation("jpegsave_target")
-@@ -189 +243 @@
+@@ -189 +261 @@
 -		sup = hasOperation("jxlsave_target")
 +		return hasOperation("jxlsave_target")
-@@ -191 +245 @@
+@@ -191 +263 @@
 -		sup = hasOperation("pngsave_target")
 +		return hasOperation("pngsave_target")
-@@ -193 +247 @@
+@@ -193 +265 @@
 -		sup = hasOperation("webpsave_target")
 +		return hasOperation("webpsave_target")
-@@ -195 +249 @@
+@@ -195 +267 @@
 -		sup = hasOperation("gifsave_target")
 +		return hasOperation("gifsave_target")
-@@ -197 +251 @@
+@@ -197 +269 @@
 -		sup = hasOperation("heifsave_target")
 +		return hasOperation("heifsave_target")
-@@ -199 +253 @@
+@@ -199 +271 @@
 -		sup = hasOperation("bmpsave_target")
 +		return hasOperation("bmpsave_target")
-@@ -201 +255 @@
+@@ -201 +273 @@
 -		sup = hasOperation("tiffsave_target")
 +		return hasOperation("tiffsave_target")
-@@ -203,6 +257,62 @@
+@@ -203,6 +275,62 @@
 -		sup = hasOperation("icosave_target")
 -	}
 -
@@ -2429,7 +2449,7 @@
 +		}
 +	}
 +	return out
-@@ -264,3 +374,38 @@
+@@ -264,3 +392,38 @@
 -	var tmp *C.VipsImage
 -
 -	source := newVipsImgproxySource(imgdata.Reader())
@@ -2471,26 +2491,38 @@
 +	var tmp *C.VipsImage
 +
 +	source := newVipsImgproxySource(reader)
-@@ -300,0 +446 @@
+@@ -298,3 +461,4 @@
+-		return Error()
+-	}
+-
++		return loadError(imgdata.Format())
++	}
++
 +	watchRoot(tmp)
-@@ -330,0 +477 @@
+@@ -328,3 +492,4 @@
+-		return Error()
+-	}
+-
++		return loadError(imgdata.Format())
++	}
++
 +	watchRoot(tmp)
-@@ -339 +486 @@
+@@ -339 +504 @@
 -	o *options.Options,
 +	ov SaveOverrides,
-@@ -347 +494 @@
+@@ -347 +512 @@
 -	so := newSaveOptions(o)
 +	so := newSaveOptions(ov)
-@@ -527,0 +675,3 @@
+@@ -527,0 +693,3 @@
 +	if size > math.MaxInt32 {
 +		return nil, newVipsError("blob is too large")
 +	}
-@@ -547,0 +698,4 @@
+@@ -547,0 +716,4 @@
 +	if len(value) == 0 {
 +		return
 +	}
 +
-@@ -612,0 +767,120 @@
+@@ -612,0 +785,120 @@
 +// AverageHue returns the mean colour of the image, in sRGB.
 +//
 +// It answers OSS's `image/average-hue`. Transparency is weighted rather than
@@ -2611,7 +2643,7 @@
 +	return nil
 +}
 +
-@@ -718,0 +993,33 @@
+@@ -718,0 +1011,33 @@
 +// Linear applies out = in*a + b to the colour bands, leaving alpha untouched.
 +//
 +// It is the primitive behind brightness and contrast: both are linear, so a
@@ -2645,7 +2677,7 @@
 +	return nil
 +}
 +
-@@ -840,0 +1148,2 @@
+@@ -840,0 +1166,2 @@
 +	// The copy has no upstream links, so it does not inherit a watch.
 +	watchRoot(tmp)
 --- upstream/vips/vips.h

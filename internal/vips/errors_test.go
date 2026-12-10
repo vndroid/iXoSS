@@ -1,9 +1,14 @@
 package vips
 
 import (
+	"encoding/binary"
 	"errors"
+	"hash/crc32"
 	"net/http"
+	"runtime"
 	"testing"
+
+	"github.com/vndroid/iXoSS/internal/imagedata"
 )
 
 // Messages as libvips 8.15.1 actually produced them for truncated or garbled
@@ -21,6 +26,8 @@ func TestBrokenSourceErrorsAre422(t *testing.T) {
 		// The patterns that were already there must keep working.
 		"jpegload_source: out of order read at line 48",
 		"VipsJpeg: Premature end of JPEG file",
+		// libvips 8.19 with fail_on truncated, PNG data cut off mid-IDAT.
+		"vipspng: libpng read error",
 	} {
 		if got := statusOf(t, newVipsError(msg)); got != http.StatusUnprocessableEntity {
 			t.Errorf("%q: status %d, want 422", msg, got)
@@ -33,6 +40,7 @@ func TestOwnFailuresStay500(t *testing.T) {
 	for _, msg := range []string{
 		"heif: Encoder plugin generated an error: Unsupported bit depth (6.1)",
 		"vips2webp: unable to encode",
+		"vips2png: unable to write to target memory",
 		"vips_foreign_save_bmp_build: unable to write BMP pixel data to target",
 		"out of memory",
 	} {
@@ -49,4 +57,39 @@ func statusOf(t *testing.T, err error) int {
 		t.Fatalf("%v carries no status", err)
 	}
 	return coded.StatusCode()
+}
+
+// libvips's PNG loader sends libpng errors to g_warning only, so a PNG that
+// ends after its header fails with an empty error buffer. That used to be
+// classed as an internal error and answered with 500.
+func TestSilentPNGLoadFailureIs422(t *testing.T) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	defer Cleanup()
+
+	ihdr := make([]byte, 13)
+	binary.BigEndian.PutUint32(ihdr, 64)
+	binary.BigEndian.PutUint32(ihdr[4:], 64)
+	ihdr[8], ihdr[9] = 8, 2
+	png := []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR")
+	png = append(png, ihdr...)
+	png = binary.BigEndian.AppendUint32(png, crc32.ChecksumIEEE(append([]byte("IHDR"), ihdr...)))
+
+	d, err := imagedata.NewFromBytes(png)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	img := new(Image)
+	defer img.Clear()
+	err = img.Load(d, 1.0, 0, 1)
+	if err == nil {
+		t.Fatal("a header-only PNG loaded")
+	}
+	if err.Error() == "" {
+		t.Error("load failure has no message")
+	}
+	if got := statusOf(t, err); got != http.StatusUnprocessableEntity {
+		t.Errorf("%q: status %d, want 422", err, got)
+	}
 }

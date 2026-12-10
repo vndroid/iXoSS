@@ -149,6 +149,24 @@ func Error() error {
 	return newVipsError(errstr)
 }
 
+// loadError reports a failed load as the source's fault even when libvips
+// gave no reason. Its PNG loader passes libpng errors to g_warning only
+// (vipspng.c), so a PNG cut off after its header fails with an empty error
+// buffer, which would otherwise be reported as an internal error.
+func loadError(t imagetype.Type) error {
+	defer C.vips_error_clear()
+
+	errstr := strings.TrimSpace(C.GoString(C.vips_error_buffer()))
+	if errstr == "" {
+		name := strings.ToLower(t.String())
+		if name == "" {
+			name = "image"
+		}
+		errstr = name + "load_source: unable to read the image"
+	}
+	return newVipsError(errstr)
+}
+
 // MetaEXIF is libvips's key for the raw EXIF block (VIPS_META_EXIF_NAME). Every
 // loader that finds EXIF attaches it under this name, whatever the container
 // wrapped it in, and the bytes are a bare TIFF block.
@@ -444,7 +462,7 @@ func (img *Image) load(imgdata imagedata.ImageData, reader io.ReadSeeker, shrink
 		return newVipsError("Usupported image type to load")
 	}
 	if err != 0 {
-		return Error()
+		return loadError(imgdata.Format())
 	}
 
 	watchRoot(tmp)
@@ -475,7 +493,7 @@ func (img *Image) LoadThumbnail(imgdata imagedata.ImageData) error {
 	lo.Thumbnail = 1
 
 	if err := C.vips_heifload_source_go(source, &tmp, lo); err != 0 {
-		return Error()
+		return loadError(imgdata.Format())
 	}
 
 	watchRoot(tmp)

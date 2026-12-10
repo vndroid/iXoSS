@@ -25,6 +25,8 @@ var badImageErrRe = []*regexp.Regexp{
 	regexp.MustCompile(`(?m)^(\S+)load_source: `),
 	regexp.MustCompile(`(?m)^(\S+)2vips: `),
 	regexp.MustCompile(`(?m)^VipsJpeg: `),
+	// libvips's PNG reader; its writer reports as "vips2png".
+	regexp.MustCompile(`(?m)^vipspng: `),
 	regexp.MustCompile(`XML parse error: `),
 	// iXoSS's own BMP and ICO loaders (bmpload.c, icoload.c).
 	regexp.MustCompile(`(?m)^vips_foreign_load_\S+: `),
