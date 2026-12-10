@@ -9,7 +9,7 @@ import (
 )
 
 // Version is the project's SemVer, independent of the imgproxy port baseline.
-const Version = "0.4.0"
+const Version = "0.4.1"
 
 // Build metadata can be supplied with go build -ldflags "-X main.Name=value".
 var (
