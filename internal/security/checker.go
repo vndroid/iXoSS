@@ -78,11 +78,11 @@ func (s *Checker) CheckDimensions(o *options.Options, width, height, frames int)
 
 	maxFrameRes := s.MaxAnimationFrameResolution(o)
 
-	if frames > 1 && maxFrameRes > 0 {
-		if exceedsPixelLimit(width, height, 1, maxFrameRes) {
-			return newImageResolutionError("Source image frame resolution is too big")
-		}
-		return nil
+	// The frame limit is an additional bound, not a replacement: imgproxy
+	// returned here, letting 300 frames each under the frame limit add up to
+	// far more than MaxSrcResolution.
+	if frames > 1 && maxFrameRes > 0 && exceedsPixelLimit(width, height, 1, maxFrameRes) {
+		return newImageResolutionError("Source image frame resolution is too big")
 	}
 
 	if exceedsPixelLimit(width, height, frames, s.MaxSrcResolution(o)) {

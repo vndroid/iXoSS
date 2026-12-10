@@ -194,3 +194,30 @@ func TestCheckAnimationFramesRespectsPerRequestOverride(t *testing.T) {
 		t.Errorf("8 frames against a per-request cap of 10 was refused: %v", err)
 	}
 }
+
+// A frame limit used to replace the total budget: frames that each passed it
+// skipped the width x height x frames check entirely.
+func TestFrameLimitDoesNotReplaceTotalBudget(t *testing.T) {
+	c := NewDefaultConfig()
+	c.MaxSrcResolution = 1_000_000
+	c.MaxAnimationFrameResolution = 500_000
+	checker, err := New(&c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := options.New()
+
+	// 100x100 per frame, well under the frame limit; 200 frames is 2 MP.
+	if err := checker.CheckDimensions(o, 100, 100, 200); err == nil {
+		t.Fatal("frames under the frame limit exceeded the total budget unchecked")
+	}
+	// A single oversized frame is still refused by the frame limit.
+	if err := checker.CheckDimensions(o, 1000, 600, 2); err == nil ||
+		!strings.Contains(err.Error(), "frame resolution") {
+		t.Fatalf("oversized frame: %v", err)
+	}
+	// Within both limits passes.
+	if err := checker.CheckDimensions(o, 100, 100, 50); err != nil {
+		t.Fatalf("animation within both limits: %v", err)
+	}
+}

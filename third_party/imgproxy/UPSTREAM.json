@@ -469,7 +469,7 @@
     },
     {
       "path": "internal/security/checker.go",
-      "local_sha256": "0c577f7ff5ad1ae16b5cff3278d6b451cf95ee197041a4893d474140f5f41c02",
+      "local_sha256": "24225929e043e3d487b6a9896247fb35f000e56913f88203343c1c70d2439f11",
       "upstream_path": "security/checker.go",
       "upstream_sha256": "f69551fc363d62bf31481f1906219472cfe15223bf7e7642fe12101a82f8dd94",
       "comparison": "modified"
@@ -745,5 +745,5 @@
       "sha256": "b6c3b704f1b320add27ab41da2a954805a8cf4ff1509c5fd5b7397ef7595e951"
     }
   ],
-  "port_diff_sha256": "f5dbe031804b83fae2378aa490fafbd8901d3a07c331fa78a379fe0e5c3c878c"
+  "port_diff_sha256": "7d99597c3a81faf28dfefa20e3e5b0314cc296c7d8f8480d56d57538a2adf152"
 }

@@ -428,7 +428,8 @@ served normally.
 > product OSS bounds and now the same 250 MP. At 300 frames that refuses
 > anything past roughly 912x912 per frame, whatever the frame cap says. What
 > the cap governs is the per-frame overhead a pixel count cannot see — a
-> small, endless animation.
+> small, endless animation. `IXOSS_MAX_ANIMATION_FRAME_RESOLUTION` can add a
+> per-frame limit on top; unlike imgproxy, it never replaces the total budget.
 
 One surprise worth knowing about: the output can have **fewer** frames than the
 source, without anything having been dropped. libwebp merges a frame identical
@@ -496,6 +497,8 @@ unchanged:
 | `IXOSS_CACHE_EVICT_INTERVAL_MIN` | `10` | how often to sweep |
 | `IXOSS_AVIF_SPEED` | `8` | 0 slowest/smallest .. 9 fastest/largest |
 | `IXOSS_MAX_ANIMATION_FRAMES` | `300` | refuse animations longer than this |
+| `IXOSS_MAX_SRC_RESOLUTION` | `250` *(megapixels)* | refuse sources of more pixels than this, counting every frame |
+| `IXOSS_MAX_ANIMATION_FRAME_RESOLUTION` | `0` *(off)* | also refuse animations with any frame of more megapixels than this |
 | `IXOSS_MAX_WATERMARK_RESOLUTION` | `8` *(megapixels)* | refuse a watermark of more pixels than this — see [Watermark limits](#watermark-limits) |
 | `IXOSS_MAX_WATERMARK_BYTES` | `16777216` | refuse a watermark larger than this on the wire |
 | `IXOSS_WATERMARK_CACHE_BYTES` | `67108864` | total memory the watermark cache may hold |

@@ -982,9 +982,17 @@
 +	return nil
 +}
 +
-@@ -59 +78 @@
+@@ -58,5 +77,5 @@
+-	if frames > 1 && maxFrameRes > 0 {
 -		if width*height > maxFrameRes {
-+		if exceedsPixelLimit(width, height, 1, maxFrameRes) {
+-			return newImageResolutionError("Source image frame resolution is too big")
+-		}
+-		return nil
++	// The frame limit is an additional bound, not a replacement: imgproxy
++	// returned here, letting 300 frames each under the frame limit add up to
++	// far more than MaxSrcResolution.
++	if frames > 1 && maxFrameRes > 0 && exceedsPixelLimit(width, height, 1, maxFrameRes) {
++		return newImageResolutionError("Source image frame resolution is too big")
 @@ -65 +84 @@
 -	if width*height*frames > s.MaxSrcResolution(o) {
 +	if exceedsPixelLimit(width, height, frames, s.MaxSrcResolution(o)) {

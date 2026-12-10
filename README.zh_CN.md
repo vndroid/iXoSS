@@ -363,6 +363,8 @@ iXoSS 也将其应用于 PNG，其等价物是 Adam7 隔行扫描：
 > `IXOSS_MAX_SRC_RESOLUTION`，与 OSS 限制相同的乘积，现在也是 250 MP。
 > 在 300 帧时，这会拒绝每帧超过约 912x912 的任何内容，无论帧数上限如何。
 > 帧数上限管理的是像素数无法看到的每帧开销——一个小型的、无尽的动画。
+> `IXOSS_MAX_ANIMATION_FRAME_RESOLUTION` 可以额外限制单帧大小；与 imgproxy
+> 不同，它不会取代总预算。
 
 一个值得知道的意外：输出可能比源有**更少**的帧，而没有丢弃任何内容。
 libwebp 将与前一帧相同的帧合并到其中并延长该帧的持续时间。
@@ -423,6 +425,8 @@ Docker 镜像使用 libvips 8.19.0 和支持 APNG 的 libpng，转换为 WebP �
 | `IXOSS_CACHE_EVICT_INTERVAL_MIN` | `10` | 清扫频率 |
 | `IXOSS_AVIF_SPEED` | `8` | 0 最慢/最小 .. 9 最快/最大 |
 | `IXOSS_MAX_ANIMATION_FRAMES` | `300` | 拒绝超过此长度的动画 |
+| `IXOSS_MAX_SRC_RESOLUTION` | `250` *（百万像素）* | 拒绝像素数超过此值的源图，动画计入所有帧 |
+| `IXOSS_MAX_ANIMATION_FRAME_RESOLUTION` | `0` *（关闭）* | 另外拒绝任一帧超过此百万像素数的动画 |
 | `IXOSS_MAX_WATERMARK_RESOLUTION` | `8` *（百万像素）* | 拒绝超过此像素数的水印——参见[水印限制](#水印限制) |
 | `IXOSS_MAX_WATERMARK_BYTES` | `16777216` | 拒绝线路上大于此值的水印 |
 | `IXOSS_WATERMARK_CACHE_BYTES` | `67108864` | 水印缓存可持有的总内存 |
