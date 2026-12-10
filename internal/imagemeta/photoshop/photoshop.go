@@ -43,7 +43,8 @@ func Parse(data []byte, m PhotoshopMap) {
 
 		// Skip name
 		// Name is zero terminated string padded to even
-		for buf.Len() > 0 && buf.Next(2)[1] != 0 {
+		if !skipName(buf) {
+			break
 		}
 
 		if buf.Len() < 4 {
@@ -59,6 +60,25 @@ func Parse(data []byte, m PhotoshopMap) {
 
 		m[string(resoureceID)] = blockData
 	}
+}
+
+// skipName consumes a resource name: a Pascal string (length byte, then
+// that many bytes) padded so the whole field has an even length. It reports
+// false when the data ends inside the field.
+//
+// imgproxy read two bytes at a time until the second was zero, indexing past
+// the end when one byte remained, so a truncated block panicked the request.
+func skipName(buf *bytes.Buffer) bool {
+	if buf.Len() < 1 {
+		return false
+	}
+	size := int(buf.Bytes()[0]) + 1 // length byte and the name itself
+	size += size % 2                // pad to even
+	if buf.Len() < size {
+		return false
+	}
+	buf.Next(size)
+	return true
 }
 
 func (m PhotoshopMap) Dump() []byte {

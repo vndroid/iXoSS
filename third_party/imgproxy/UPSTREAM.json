@@ -6,7 +6,7 @@
     "commit": "2c89e4ebff3384caf6752db2ec861b4ef5fe675c",
     "meaning": "Audited release baseline with ICO security fixes backported; not a claim of unmodified upstream code or exact historical origin."
   },
-  "audit_date": "2026-12-08",
+  "audit_date": "2026-12-10",
   "historical_origin": "Unrecorded; reconstructed as 4.0 release code mixed with master changes and iXoSS modifications.",
   "additional_comparison": {
     "branch": "master",
@@ -178,10 +178,10 @@
     },
     {
       "path": "internal/imagemeta/photoshop/photoshop.go",
-      "local_sha256": "1d6c659758967fcc8f50598a2693a842d0a9de38b120b88fead6224d01b18cc3",
+      "local_sha256": "5d315d420a366c20332b2e61bc7ecb49cfe4f5ac6f85ee5642a107f946d19125",
       "upstream_path": "imagemeta/photoshop/photoshop.go",
       "upstream_sha256": "2c1c7706d927bbde657916728361faef22779223a27d78dc37c422a4f951650a",
-      "comparison": "identical_after_import_rewrite"
+      "comparison": "modified"
     },
     {
       "path": "internal/imagetype/defs.go",
@@ -669,8 +669,8 @@
     }
   ],
   "summary": {
-    "identical_after_import_rewrite": 47,
-    "modified": 35,
+    "identical_after_import_rewrite": 46,
+    "modified": 36,
     "local_only": 6
   },
   "components": [
@@ -745,5 +745,5 @@
       "sha256": "b6c3b704f1b320add27ab41da2a954805a8cf4ff1509c5fd5b7397ef7595e951"
     }
   ],
-  "port_diff_sha256": "23669d1abc55734a3250549fb6fe846904778ae052fe2b0338d7c937026dfdd6"
+  "port_diff_sha256": "f5dbe031804b83fae2378aa490fafbd8901d3a07c331fa78a379fe0e5c3c878c"
 }

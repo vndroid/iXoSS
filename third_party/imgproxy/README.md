@@ -17,11 +17,12 @@ The audit on 2026-10-22 compared every non-test Go/C/header file in the 13
 derived directories listed in NOTICE. Only the import prefix was normalized
 from `github.com/vndroid/iXoSS/internal/` to
 `github.com/imgproxy/imgproxy/v4/`; comments, whitespace and code were not
-normalized. Against v4.0.17, 47 files match exactly after that rewrite, 35
+normalized. Against v4.0.17, 46 files match exactly after that rewrite, 36
 contain modifications, and 6 have no upstream counterpart. (The 2026-10-22
 audit found 51 and 31; the v4.0.21 backport moved vips/bmpsave.c and
-vips/source.go from identical to modified, and the v4.0.25 backport moved
-imagemeta/iptc/iptc.go.) UPSTREAM.json
+vips/source.go from identical to modified, the v4.0.25 backport moved
+imagemeta/iptc/iptc.go, and the bounded resource-name parser moved
+imagemeta/photoshop/photoshop.go.) UPSTREAM.json
 records the local and upstream SHA-256 values and classification for each file.
 [PORT.diff](PORT.diff) contains the complete normalized source differences
 (a unified diff without context lines),
@@ -57,7 +58,7 @@ cherry-picked or that every master change was imported.
 
 ## Intentional differences
 
-The 35 modified files fall into these groups; the per-file list is in the lock:
+The 36 modified files fall into these groups; the per-file list is in the lock:
 
 | Area | Differences retained by iXoSS |
 | --- | --- |
@@ -67,6 +68,7 @@ The 35 modified files fall into these groups; the per-file list is in the lock:
 | auximageprovider (3 files) | Close interface, startup-loaded fixed watermarks with bounded HTTP(S) reads, and removal of inactive fallback configuration |
 | env (3 files), imagetype/type | Removal of cloud-config support, IXOSS prefix handling, master logging/type changes and the v4.0.24 wildcard fix |
 | imagemeta/iptc | The v4.0.25 dataset length check |
+| imagemeta/photoshop | Resource names parsed by their length byte, so truncated metadata ends parsing instead of panicking (unfixed upstream as of v4.0.27) |
 
 The six local-only files are processing/adjust.go, rotate_free.go and
 round_corners.go, and vips/watch.c, watch.go and watch.h, which let a
