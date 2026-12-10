@@ -109,16 +109,14 @@ type Config struct {
 	// Verifier checks request signatures. Nil, or one that reports signing is
 	// unconfigured, serves every request unsigned.
 	Verifier SignatureVerifier
-	// HeaderChecker applies source limits when a cold HEAD can determine the
-	// geometry from its bounded header window.
+	// HeaderChecker applies the source pixel budget where the server measures
+	// an image outside the processor: average hue and original-byte shortcuts.
 	HeaderChecker HeaderChecker
 }
 
-// HeaderChecker is the subset of the processing security policy needed by a
-// cheap processed HEAD. *security.Checker implements it.
+// HeaderChecker is the subset of the processing security policy the server
+// applies itself. *security.Checker implements it.
 type HeaderChecker interface {
-	MaxAnimationFrames(*options.Options) int
-	CheckAnimationFrames(*options.Options, int) error
 	CheckDimensions(*options.Options, int, int, int) error
 }
 
@@ -913,10 +911,10 @@ func (s *Server) serveProcessed(w http.ResponseWriter, r *http.Request, chain *o
 		s.fail(w, r, http.StatusBadRequest, "InvalidArgument", err.Error())
 		return
 	}
-	if r.Method == http.MethodHead {
-		s.serveProcessedHeadMiss(w, r, chain, negotiated)
-		return
-	}
+	// HEAD takes the same path as GET, minus the body: a separate cheap check
+	// for HEAD would have to repeat every limit the pipeline applies, and each
+	// copy has drifted from GET before. Doing the work also gives HEAD the real
+	// ETag and length, and leaves the result cached for the GET that follows.
 
 	// Collapse duplicate work: a page referencing the same transform twelve
 	// times should cost one encode, not twelve.
@@ -950,114 +948,6 @@ func (s *Server) serveProcessed(w http.ResponseWriter, r *http.Request, chain *o
 	}
 
 	s.writeImageBytes(w, r, out.data, out.mime, status)
-}
-
-// A cache miss on HEAD must not turn into an entire fetch and encode just to
-// discover Content-Length. Only advertise a type when the chain fixes it;
-// otherwise it depends on decoded alpha/animation and encoder preferences.
-func (s *Server) serveProcessedHeadMiss(w http.ResponseWriter, r *http.Request, chain *ossprocess.Chain, negotiated imagetype.Type) {
-	obj, err := s.src.Open(r.Context(), r.URL.Path)
-	if err != nil {
-		s.failSource(w, r, err)
-		return
-	}
-	defer obj.Close()
-	if overLimit(obj.Size, s.cfg.MaxSourceBytes) {
-		s.failTooLarge(w, r, errSourceTooLarge{size: obj.Size, limit: s.cfg.MaxSourceBytes})
-		return
-	}
-	b, err := obj.Peek(originalSniffBytes)
-	if err != nil {
-		s.failSource(w, r, err)
-		return
-	}
-	if _, err := imagetype.Detect(bytes.NewReader(b), "", ""); err != nil {
-		s.fail(w, r, http.StatusUnprocessableEntity, "InvalidArgument", "source is not a supported image")
-		return
-	}
-	if !s.preflightProcessedHead(w, r, obj, b, chain, negotiated) {
-		return
-	}
-	if t, ok := chain.FixedOutputFormat(); ok {
-		w.Header().Set("Content-Type", t.Mime())
-	}
-	w.Header().Set("Cache-Control", s.cfg.CacheControl)
-	w.Header().Set("X-IXoSS-Cache", "MISS")
-	if notModified(w, r, "") {
-		return
-	}
-	w.WriteHeader(http.StatusOK)
-}
-
-// preflightProcessedHead rejects only facts established by the available
-// prefix. A missing JPEG SOF is not a failure while source bytes remain, and
-// an incomplete GIF count is only a lower bound.
-func (s *Server) preflightProcessedHead(w http.ResponseWriter, r *http.Request, obj *source.Object, header []byte, chain *ossprocess.Chain, negotiated imagetype.Type) bool {
-	info, err := imageinfo.Read(bytes.NewReader(header), obj.Size)
-	if err != nil {
-		if info != nil && info.Format == imagetype.JPEG &&
-			errors.Is(err, imageinfo.ErrHeaderTooShort) &&
-			obj.Size >= 0 && obj.Size <= int64(len(header)) {
-			s.fail(w, r, http.StatusUnprocessableEntity, "InvalidImage", "the JPEG header is incomplete")
-			return false
-		}
-		return true
-	}
-	if info == nil || s.cfg.HeaderChecker == nil || info.ImageWidth <= 0 || info.ImageHeight <= 0 {
-		return true
-	}
-	o := options.New()
-	if err := chain.Apply(o, info.ImageWidth, info.ImageHeight, info.Format); err != nil {
-		s.failProcess(w, r, err)
-		return false
-	}
-	if chain.IsAutoFormat() {
-		setAutoFormat(o, info.Format, negotiated)
-	}
-	// A format the operator has GET pass through untouched is still measured,
-	// but only as the single frame GET loaded to decide that: no frame cap, and
-	// a pixel budget of width × height. So skipping turns off the animation
-	// accounting below and nothing else — returning early here would let HEAD
-	// wave through a source whose first frame alone is over budget.
-	skipped := s.proc != nil && s.proc.SkipsProcessing(o, info.Format)
-	frames := 1
-	if !skipped && info.FrameCount > 1 && s.cfg.HeaderChecker.MaxAnimationFrames(o) > 1 &&
-		decodesAnimation(info.Format) && s.producesAnimation(o, info.Format) {
-		if err := s.cfg.HeaderChecker.CheckAnimationFrames(o, info.FrameCount); err != nil {
-			s.failProcess(w, r, err)
-			return false
-		}
-		frames = info.FrameCount
-	}
-	if !info.Format.IsVector() {
-		if err := s.cfg.HeaderChecker.CheckDimensions(o, info.ImageWidth, info.ImageHeight, frames); err != nil {
-			s.failProcess(w, r, err)
-			return false
-		}
-	}
-	return true
-}
-
-// producesAnimation asks the processor whether GET would write this source as
-// an animation. That depends on more than a named format — with none, or with
-// format,auto, it follows the source and IXOSS_PREFERRED_FORMATS — so the
-// processor answers rather than a second copy of its rules living here. The
-// fallback, for a server built without a processor, only trusts a named format.
-func (s *Server) producesAnimation(o *options.Options, source imagetype.Type) bool {
-	if s.proc != nil {
-		return s.proc.ProducesAnimation(o, source)
-	}
-	return options.Get(o, keys.Format, imagetype.Unknown).SupportsAnimationSave()
-}
-
-// decodesAnimation reports whether libvips reads a container's frames. Only for
-// those does GET hold the source to the frame cap and multiply its pixel budget
-// by the frame count. APNG is the case that matters: iXoSS's header parser sees
-// its frames and this libvips does not, so GET treats it as a still (or refuses
-// it for a different reason), and counting its frames here could refuse what
-// GET would serve.
-func decodesAnimation(t imagetype.Type) bool {
-	return t == imagetype.GIF || t == imagetype.WEBP
 }
 
 // cacheKey preserves the local cache identity: path, size, mtime and chain.

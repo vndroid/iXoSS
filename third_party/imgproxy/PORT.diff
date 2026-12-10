@@ -771,7 +771,7 @@
 -	switch {
 -	case format == imagetype.SVG:
 +	if format == imagetype.SVG {
-@@ -299,0 +421,33 @@
+@@ -299,0 +421,23 @@
 +	}
 +	format = p.resolveOutputFormat(po, imgdata.Format(), animated, expectTransparency)
 +
@@ -784,19 +784,9 @@
 +	return format, nil
 +}
 +
-+// SkipsProcessing reports whether ProcessImage would hand a source of type
-+// source back untouched under o (IXOSS_SKIP_PROCESSING_FORMATS). Such a source
-+// is never measured against the frame cap or the pixel budget, so a caller that
-+// checks those early has to stand aside for it too.
-+func (p *Processor) SkipsProcessing(o *options.Options, source imagetype.Type) bool {
-+	return p.shouldSkipStandardProcessing(source, p.NewProcessingOptions(o))
-+}
-+
 +// resolveOutputFormat is the choice determineOutputFormat makes, with the
 +// decoded image reduced to the two facts it consults: whether the result is
-+// animated, and whether it may need alpha. Kept separate so ProducesAnimation
-+// can ask the same question before anything is decoded — two copies of this
-+// switch would drift.
++// animated, and whether it may need alpha.
 +func (p *Processor) resolveOutputFormat(
 +	po ProcessingOptions,
 +	source imagetype.Type,
@@ -805,12 +795,12 @@
 +	format := po.Format()
 +
 +	switch {
-@@ -308,2 +462,2 @@
+@@ -308,2 +452,2 @@
 -		case p.isImageTypePreferred(imgdata.Format()):
 -			format = imgdata.Format()
 +		case p.isImageTypePreferred(source):
 +			format = source
-@@ -321,7 +475,27 @@
+@@ -321,7 +465 @@
 -	po.SetFormat(format)
 -
 -	if !vips.SupportsSave(format) {
@@ -819,45 +809,19 @@
 -
 -	return format, nil
 +	return format
-+}
-+
-+// ProducesAnimation reports whether ProcessImage, given an animated source of
-+// type source, would write an animated result — and so would hold the source to
-+// the frame cap and to the pixel budget for every frame.
-+//
-+// It answers from options alone, for a caller that has only the source's
-+// header. Transparency is the one decoded fact the choice can turn on (through
-+// the preferred-format fallback), so both possibilities are tried and the
-+// answer is yes only when they agree. A caller using this to refuse early can
-+// therefore only ever refuse what ProcessImage itself would refuse.
-+func (p *Processor) ProducesAnimation(o *options.Options, source imagetype.Type) bool {
-+	po := p.NewProcessingOptions(o)
-+	if po.MaxAnimationFrames() <= 1 {
-+		return false
-+	}
-+	if po.Format() == imagetype.SVG || p.shouldSkipStandardProcessing(source, po) {
-+		return false
-+	}
-+	for _, alpha := range [...]bool{false, true} {
-+		f := p.resolveOutputFormat(po, source, true, alpha)
-+		if !f.SupportsAnimationSave() || !vips.SupportsSave(f) {
-+			return false
-+		}
-+	}
-+	return true
-@@ -436 +610 @@
+@@ -436 +574 @@
 -		if err = p.mainPipeline().Run(ctx, frame, po, nil); err != nil {
 +		if err = p.mainPipeline().RunFrame(ctx, frame, po, framesCount); err != nil {
-@@ -447 +621 @@
+@@ -447 +585 @@
 -			if err = server.CheckTimeout(ctx); err != nil {
 +			if err = timeout.Check(ctx); err != nil {
-@@ -525,0 +700,2 @@
+@@ -525,0 +664,2 @@
 +	ov := po.saveOverrides()
 +
-@@ -527 +703 @@
+@@ -527 +667 @@
 -		return saveImageToFitBytes(ctx, img, outFormat, quality, maxBytes, po.Options)
 +		return saveImageToFitBytes(ctx, img, outFormat, quality, maxBytes, po.Options, ov)
-@@ -531,2 +707,2 @@
+@@ -531,2 +671,2 @@
 -	return img.Save(outFormat, quality, po.Options)
 -}
 +	return img.Save(outFormat, quality, ov)

@@ -119,26 +119,37 @@ func TestResponseValidators(t *testing.T) {
 	}
 }
 
-func TestConditionalColdHeadDoesNotEncode(t *testing.T) {
+// A cold processed HEAD computes the result like GET, so conditional HEAD
+// requests are judged against the real content ETag rather than only "*".
+func TestConditionalColdHeadUsesTheContentETag(t *testing.T) {
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "photo.jpg"), testJPEG(t, 8, 6, 0), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s := newLimitedServer(t, root, 1024)
-	// This server has no processor: encoding would panic rather than pass.
+	s := newFullServer(t, root, nil)
+	const target = "/photo.jpg?x-oss-process=image/resize,w_4/format,png"
+
+	get := httptest.NewRecorder()
+	s.ServeHTTP(get, httptest.NewRequest(http.MethodGet, target, nil))
+	etag := get.Header().Get("ETag")
+	if get.Code != http.StatusOK || etag == "" {
+		t.Fatalf("GET: %d %v", get.Code, get.Header())
+	}
+
 	for _, tc := range []struct {
 		tag    string
 		status int
 	}{
 		{`"old-output"`, http.StatusOK},
+		{etag, http.StatusNotModified},
 		{"*", http.StatusNotModified},
 	} {
-		r := httptest.NewRequest(http.MethodHead, "/photo.jpg?x-oss-process=image/resize,w_4/format,png", nil)
+		r := httptest.NewRequest(http.MethodHead, target, nil)
 		r.Header.Set("If-None-Match", tc.tag)
 		w := httptest.NewRecorder()
 		s.ServeHTTP(w, r)
-		if w.Code != tc.status || w.Header().Get("ETag") != "" || w.Header().Get("Content-Length") != "" || w.Body.Len() != 0 {
-			t.Fatalf("cold HEAD: %d %v %s", w.Code, w.Header(), w.Body)
+		if w.Code != tc.status || w.Header().Get("ETag") != etag || w.Body.Len() != 0 {
+			t.Fatalf("HEAD If-None-Match %s: %d %v %q", tc.tag, w.Code, w.Header(), w.Body)
 		}
 	}
 }

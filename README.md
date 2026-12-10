@@ -105,11 +105,12 @@ returns `206 Partial Content`. A range outside the file returns `416` with
 ETag in `If-Range` falls back to the full response. Generated representations
 continue to use their content ETags and return full bodies for GET requests.
 
-A HEAD request that requires processing and misses the cache remains cheap:
-it does not encode an image and omits the ETag and output length. Only `If-None-Match: *` can produce a `304`
-in that case after the existing source checks. Cached HEAD uses the same
-content ETag as GET. Conditional requests save response bandwidth; an uncached
-processed GET still needs to produce the output to calculate its content ETag.
+A HEAD request that requires processing does the same work as GET and
+returns the same status and headers, including the content ETag and output
+length, without the body. On a cache miss it encodes the image and stores the
+result, so the GET that follows is a cache hit. Conditional requests save
+response bandwidth; an uncached processed request still needs to produce the
+output to calculate its content ETag.
 
 ### Unchanged image requests
 

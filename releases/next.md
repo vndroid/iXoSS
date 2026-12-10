@@ -7,6 +7,14 @@
 - Results larger than `IXOSS_MAX_SRC_RESOLUTION` (250 MP by default,
   counting every frame) return HTTP 422. This includes padding and
   rotation that enlarge the canvas.
+- A processed HEAD request that misses the cache now does the same work
+  as GET: it returns GET's status, `ETag` and `Content-Length`, encodes
+  the image and stores it in the cache.
+
+## Fixed
+
+- HEAD no longer answers 200 for processed requests that GET refuses,
+  such as results over the pixel budget.
 
 ## Security
 
@@ -21,3 +29,5 @@
 ## Upgrade notes
 
 - Raise `IXOSS_MAX_SRC_RESOLUTION` if legitimate results exceed 250 MP.
+- Cold HEAD requests from CDNs or link checkers now cost an encode,
+  and the result serves the following GET from the cache.

@@ -14,8 +14,6 @@ import (
 	"testing"
 
 	"github.com/vndroid/iXoSS/internal/auximageprovider"
-	"github.com/vndroid/iXoSS/internal/imagetype"
-	"github.com/vndroid/iXoSS/internal/ossprocess"
 	"github.com/vndroid/iXoSS/internal/processing"
 	"github.com/vndroid/iXoSS/internal/security"
 	"github.com/vndroid/iXoSS/internal/singleflight"
@@ -28,38 +26,6 @@ func TestRecoveredFlightPanicIsHTTP500(t *testing.T) {
 		singleflight.PanicError{Value: "boom"})
 	if w.Code != http.StatusInternalServerError || strings.Contains(w.Body.String(), "boom") {
 		t.Fatalf("status = %d, body = %q", w.Code, w.Body.String())
-	}
-}
-
-func TestProcessedHeadMissSkipsEncoding(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "a.jpg"), testJPEG(t, 20, 20, 0), 0600); err != nil {
-		t.Fatal(err)
-	}
-	s, err := New(Config{Root: dir}, func(auximageprovider.Provider) (*processing.Processor, error) {
-		// A HEAD that reaches the encoder would panic on the nil processor.
-		return nil, nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { s.Close() })
-
-	for _, tc := range []struct{ chain, mime string }{
-		{"image/resize,w_10/format,png", "image/png"},
-		{"image/resize,w_10", ""},
-	} {
-		w := httptest.NewRecorder()
-		s.ServeHTTP(w, httptest.NewRequest(http.MethodHead, "/a.jpg?x-oss-process="+tc.chain, nil))
-		if w.Code != http.StatusOK || w.Body.Len() != 0 {
-			t.Fatalf("HEAD %q: status %d, body %q", tc.chain, w.Code, w.Body.String())
-		}
-		if got := w.Header().Get("Content-Length"); got != "" {
-			t.Errorf("HEAD %q: Content-Length = %q, want omitted", tc.chain, got)
-		}
-		if got := w.Header().Get("Content-Type"); got != tc.mime {
-			t.Errorf("HEAD %q: Content-Type = %q, want %q", tc.chain, got, tc.mime)
-		}
 	}
 }
 
@@ -93,90 +59,122 @@ func TestOriginalNonImagePolicy(t *testing.T) {
 	}
 }
 
-func newHeadCheckedServer(t *testing.T, root string) *Server {
-	t.Helper()
-	c := security.NewDefaultConfig()
-	checker, err := security.New(&c)
+// A cold processed HEAD used to answer from a separate, cheap header check
+// that repeated some of GET's limits. Each new limit had to be copied there,
+// and copies drifted: HEAD said 200 for requests GET refused. HEAD now does
+// the same work as GET, so it also reports the real ETag and length, and the
+// result it computed serves the next GET from the cache.
+func TestProcessedHeadMatchesGetAndWarmsCache(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "a.jpg"), testJPEG(t, 20, 20, 0), 0600); err != nil {
+		t.Fatal(err)
+	}
+	sc := security.NewDefaultConfig()
+	checker, err := security.New(&sc)
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := New(Config{Root: root, MaxSourceBytes: 100 << 20, HeaderChecker: checker},
-		func(auximageprovider.Provider) (*processing.Processor, error) { return nil, nil })
+	pc := processing.NewDefaultConfig()
+	s, err := New(Config{Root: dir, CacheDir: t.TempDir(), MaxSourceBytes: 1 << 20, HeaderChecker: checker},
+		func(p auximageprovider.Provider) (*processing.Processor, error) {
+			return processing.New(&pc, checker, p)
+		})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { s.Close() })
-	return s
+
+	url := "/a.jpg?x-oss-process=image/resize,w_10/format,png"
+	head := httptest.NewRecorder()
+	s.ServeHTTP(head, httptest.NewRequest(http.MethodHead, url, nil))
+	if head.Code != http.StatusOK || head.Body.Len() != 0 {
+		t.Fatalf("HEAD: status %d, body %d bytes", head.Code, head.Body.Len())
+	}
+	if got := head.Header().Get("X-IXoSS-Cache"); got != "MISS" {
+		t.Errorf("HEAD cache status = %q, want MISS", got)
+	}
+
+	get := httptest.NewRecorder()
+	s.ServeHTTP(get, httptest.NewRequest(http.MethodGet, url, nil))
+	if get.Code != http.StatusOK || get.Body.Len() == 0 {
+		t.Fatalf("GET: status %d, body %d bytes", get.Code, get.Body.Len())
+	}
+	if got := get.Header().Get("X-IXoSS-Cache"); got != "HIT" {
+		t.Errorf("GET after HEAD: cache status = %q, want HIT", got)
+	}
+	for _, h := range []string{"Content-Type", "Content-Length", "ETag"} {
+		if head.Header().Get(h) == "" || head.Header().Get(h) != get.Header().Get(h) {
+			t.Errorf("%s: HEAD %q, GET %q", h, head.Header().Get(h), get.Header().Get(h))
+		}
+	}
 }
 
-func TestProcessedHeadPreflightRejectsKnownBadHeaders(t *testing.T) {
+// Cases the old HEAD check judged from the header window alone. HEAD and GET
+// must now give the same answer for each.
+func TestProcessedHeadAgreesWithGetOnSourceLimits(t *testing.T) {
 	dir := t.TempDir()
+
+	// A PNG with only a header, claiming 252 MP.
 	png := make([]byte, 33)
 	copy(png, "\x89PNG\r\n\x1a\n")
 	copy(png[12:], "IHDR")
 	binary.BigEndian.PutUint32(png[16:], 20_000)
 	binary.BigEndian.PutUint32(png[20:], 12_600)
-	if err := os.WriteFile(filepath.Join(dir, "huge.png"), png, 0600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "broken.jpg"),
-		[]byte{0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10}, 0600); err != nil {
-		t.Fatal(err)
-	}
-	s := newHeadCheckedServer(t, dir)
-	for _, path := range []string{"/huge.png", "/broken.jpg"} {
-		w := httptest.NewRecorder()
-		chain, err := ossprocess.Parse("image/resize,w_1")
-		if err != nil {
+	write := func(name string, b []byte) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), b, 0600); err != nil {
 			t.Fatal(err)
 		}
-		s.serveProcessedHeadMiss(w, httptest.NewRequest(http.MethodHead, path, nil), chain, imagetype.Unknown)
-		if w.Code != http.StatusUnprocessableEntity {
-			t.Errorf("%s: HEAD status = %d, want 422", path, w.Code)
-		}
 	}
-}
+	write("huge.png", png)
+	write("broken.jpg", []byte{0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10})
 
-func TestProcessedHeadKeepsLongButValidJPEGHeaderOptimistic(t *testing.T) {
-	dir := t.TempDir()
+	// A valid JPEG whose SOF sits past a long APP segment.
 	base := testJPEG(t, 20, 20, 0)
 	app := make([]byte, 32760)
 	app[0], app[1] = 0xff, 0xe2
 	binary.BigEndian.PutUint16(app[2:], uint16(len(app)-2))
-	long := append(append(append([]byte{}, base[:2]...), app...), base[2:]...)
-	if err := os.WriteFile(filepath.Join(dir, "long.jpg"), long, 0600); err != nil {
-		t.Fatal(err)
-	}
-	s := newHeadCheckedServer(t, dir)
-	chain, _ := ossprocess.Parse("image/resize,w_10")
-	w := httptest.NewRecorder()
-	s.serveProcessedHeadMiss(w, httptest.NewRequest(http.MethodHead, "/long.jpg", nil), chain, imagetype.Unknown)
-	if w.Code != http.StatusOK {
-		t.Errorf("long JPEG header: HEAD status = %d, want optimistic 200", w.Code)
-	}
-}
+	write("long.jpg", append(append(append([]byte{}, base[:2]...), app...), base[2:]...))
 
-func TestProcessedHeadRejectsKnownExcessFrames(t *testing.T) {
-	dir := t.TempDir()
+	// More frames than the default cap of 300.
 	pal := color.Palette{color.Black, color.White}
 	g := &gif.GIF{}
 	for range 400 {
-		frame := image.NewPaletted(image.Rect(0, 0, 1, 1), pal)
-		g.Image = append(g.Image, frame)
+		g.Image = append(g.Image, image.NewPaletted(image.Rect(0, 0, 1, 1), pal))
 		g.Delay = append(g.Delay, 1)
 	}
 	var buf bytes.Buffer
 	if err := gif.EncodeAll(&buf, g); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "many.gif"), buf.Bytes(), 0600); err != nil {
-		t.Fatal(err)
-	}
-	s := newHeadCheckedServer(t, dir)
-	chain, _ := ossprocess.Parse("image/resize,w_1/format,webp")
-	w := httptest.NewRecorder()
-	s.serveProcessedHeadMiss(w, httptest.NewRequest(http.MethodHead, "/many.gif", nil), chain, imagetype.Unknown)
-	if w.Code != http.StatusUnprocessableEntity {
-		t.Errorf("400-frame GIF: HEAD status = %d, want 422", w.Code)
+	write("many.gif", buf.Bytes())
+
+	// A strip that passes every source limit but pads to four billion pixels.
+	writeStrip(t, dir, "strip.png", 1, 65536)
+
+	s := newFullServer(t, dir, nil)
+	for _, tc := range []struct {
+		path, chain string
+		want        int // 0: any error status, as long as HEAD and GET agree
+	}{
+		// libvips fails this truncated header with an empty error message,
+		// which GET reports as 500; the old HEAD check said 422 instead.
+		{"/huge.png", "image/resize,w_1", 0},
+		{"/broken.jpg", "image/resize,w_1", 0},
+		{"/long.jpg", "image/resize,w_10", http.StatusOK},
+		{"/many.gif", "image/resize,w_1/format,webp", http.StatusUnprocessableEntity},
+		{"/strip.png", "image/resize,m_pad,w_65536,h_65536/format,png", http.StatusUnprocessableEntity},
+	} {
+		url := tc.path + "?x-oss-process=" + tc.chain
+		head := status(s, http.MethodHead, url, "")
+		get := status(s, http.MethodGet, url, "")
+		switch {
+		case head != get:
+			t.Errorf("%s %s: HEAD %d, GET %d", tc.path, tc.chain, head, get)
+		case tc.want != 0 && head != tc.want:
+			t.Errorf("%s %s: status %d, want %d", tc.path, tc.chain, head, tc.want)
+		case tc.want == 0 && head < 400:
+			t.Errorf("%s %s: status %d, want an error", tc.path, tc.chain, head)
+		}
 	}
 }
