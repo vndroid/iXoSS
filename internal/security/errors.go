@@ -61,6 +61,24 @@ func newMalformedSignatureError(ctx context.Context) error {
 	)}
 }
 
+// newResultResolutionError reports a requested output over the pixel budget.
+// Unlike a source that is too large, the caller can fix this by asking for a
+// smaller result, so the public message says what was asked for.
+func newResultResolutionError(width, height, frames, limit int) error {
+	msg := fmt.Sprintf("Result image of %dx%d", width, height)
+	if frames > 1 {
+		msg += fmt.Sprintf(" with %d frames", frames)
+	}
+	msg += fmt.Sprintf(" exceeds the limit of %d pixels", limit)
+	return ImageResolutionError{errctx.NewTextError(
+		msg,
+		1,
+		errctx.WithStatusCode(http.StatusUnprocessableEntity),
+		errctx.WithPublicMessage(msg),
+		errctx.WithShouldReport(false),
+	)}
+}
+
 func newImageResolutionError(msg string) error {
 	return ImageResolutionError{errctx.NewTextError(
 		msg,

@@ -1,6 +1,7 @@
 package security
 
 import (
+	"errors"
 	"math"
 	"net/http"
 	"strings"
@@ -219,5 +220,37 @@ func TestFrameLimitDoesNotReplaceTotalBudget(t *testing.T) {
 	// Within both limits passes.
 	if err := checker.CheckDimensions(o, 100, 100, 50); err != nil {
 		t.Fatalf("animation within both limits: %v", err)
+	}
+}
+
+func TestResultBudget(t *testing.T) {
+	c := NewDefaultConfig()
+	c.MaxSrcResolution = 1_000_000
+	checker, err := New(&c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := options.New()
+
+	if err := checker.CheckResultDimensions(o, 1000, 1000, 1); err != nil {
+		t.Fatalf("result at the budget: %v", err)
+	}
+	err = checker.CheckResultDimensions(o, 65536, 65536, 1)
+	if err == nil {
+		t.Fatal("oversized result accepted")
+	}
+	var coded interface{ StatusCode() int }
+	var pub interface{ PublicMessage() string }
+	if !errors.As(err, &coded) || coded.StatusCode() != http.StatusUnprocessableEntity {
+		t.Fatalf("status: %v", err)
+	}
+	if !errors.As(err, &pub) || !strings.Contains(pub.PublicMessage(), "65536x65536") {
+		t.Fatalf("public message should name the requested size: %v", err)
+	}
+	if err := checker.CheckResultDimensions(o, 500, 500, 5); err == nil {
+		t.Fatal("frames were not counted against the result budget")
+	}
+	if err := checker.CheckResultDimensions(o, math.MaxInt, math.MaxInt, math.MaxInt); err == nil {
+		t.Fatal("overflowing result dimensions passed")
 	}
 }

@@ -611,7 +611,7 @@ func (p *Processor) transformAnimated(
 		// Transform the frame using the main pipeline.
 		// We don't provide imgdata here to prevent scale-on-load.
 		// Watermarking is disabled for individual frames (see above)
-		if err = p.mainPipeline().Run(ctx, frame, po, nil); err != nil {
+		if err = p.mainPipeline().RunFrame(ctx, frame, po, framesCount); err != nil {
 			return err
 		}
 

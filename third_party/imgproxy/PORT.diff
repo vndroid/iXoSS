@@ -553,13 +553,49 @@
 +
 +func (po ProcessingOptions) RoundedCornersRadius() int {
 +	return po.GetInt(keys.RoundedCornersRadius, 0)
+@@ -299,0 +355,5 @@
++// CheckResultDimensions applies the output pixel budget.
++func (po ProcessingOptions) CheckResultDimensions(width, height, frames int) error {
++	return po.securityChecker.CheckResultDimensions(po.Main(), width, height, frames)
++}
++
 --- upstream/processing/pipeline.go
 +++ internal/processing/pipeline.go
 @@ -7 +7 @@
 -	"github.com/imgproxy/imgproxy/v4/server"
 +	"github.com/imgproxy/imgproxy/v4/timeout"
-@@ -89 +89 @@
+@@ -80,0 +81,21 @@
++	return p.run(ctx, img, po, imgdata, 1)
++}
++
++// RunFrame runs the pipeline over one of frames animation frames, charging
++// every frame's output against the pixel budget.
++func (p Pipeline) RunFrame(
++	ctx context.Context,
++	img *vips.Image,
++	po ProcessingOptions,
++	frames int,
++) error {
++	return p.run(ctx, img, po, nil, frames)
++}
++
++func (p Pipeline) run(
++	ctx context.Context,
++	img *vips.Image,
++	po ProcessingOptions,
++	imgdata imagedata.ImageData,
++	frames int,
++) error {
+@@ -89 +110,9 @@
 -		if err := server.CheckTimeout(ctx); err != nil {
++		// libvips knows a step's output size before computing any of it, and
++		// steps that force evaluation do so on their input. Checking here
++		// refuses an oversized result before the next step or the encoder
++		// spends time and memory on it.
++		if err := po.CheckResultDimensions(pctx.Img.Width(), pctx.Img.Height(), frames); err != nil {
++			return err
++		}
++
 +		if err := timeout.Check(ctx); err != nil {
 --- upstream/processing/processing.go
 +++ internal/processing/processing.go
@@ -809,6 +845,9 @@
 +		}
 +	}
 +	return true
+@@ -436 +610 @@
+-		if err = p.mainPipeline().Run(ctx, frame, po, nil); err != nil {
++		if err = p.mainPipeline().RunFrame(ctx, frame, po, framesCount); err != nil {
 @@ -447 +621 @@
 -			if err = server.CheckTimeout(ctx); err != nil {
 +			if err = timeout.Check(ctx); err != nil {
@@ -996,7 +1035,22 @@
 @@ -65 +84 @@
 -	if width*height*frames > s.MaxSrcResolution(o) {
 +	if exceedsPixelLimit(width, height, frames, s.MaxSrcResolution(o)) {
-@@ -70,0 +90,12 @@
+@@ -70,0 +90,27 @@
++
++// CheckResultDimensions refuses an output larger than the source pixel budget.
++//
++// The source checks bound what is decoded, not what a request asks for: a
++// 1x65536 strip padded to 65536x65536 passes every source limit and still asks
++// libvips for four billion pixels. Output is held to the same budget as input,
++// counting every frame of an animation.
++func (s *Checker) CheckResultDimensions(o *options.Options, width, height, frames int) error {
++	frames = max(frames, 1)
++	limit := s.MaxSrcResolution(o)
++	if exceedsPixelLimit(width, height, frames, limit) {
++		return newResultResolutionError(width, height, frames, limit)
++	}
++	return nil
++}
 +
 +// Compare by division before multiplication: dimensions and frame counts come
 +// from untrusted headers, and a wrapped product could pass the pixel budget.
@@ -1179,7 +1233,26 @@
 +		errctx.WithShouldReport(false),
 +	)}
 +}
-@@ -51,11 +69,0 @@
+@@ -40,0 +60,18 @@
++// newResultResolutionError reports a requested output over the pixel budget.
++// Unlike a source that is too large, the caller can fix this by asking for a
++// smaller result, so the public message says what was asked for.
++func newResultResolutionError(width, height, frames, limit int) error {
++	msg := fmt.Sprintf("Result image of %dx%d", width, height)
++	if frames > 1 {
++		msg += fmt.Sprintf(" with %d frames", frames)
++	}
++	msg += fmt.Sprintf(" exceeds the limit of %d pixels", limit)
++	return ImageResolutionError{errctx.NewTextError(
++		msg,
++		1,
++		errctx.WithStatusCode(http.StatusUnprocessableEntity),
++		errctx.WithPublicMessage(msg),
++		errctx.WithShouldReport(false),
++	)}
++}
++
+@@ -51,11 +87,0 @@
 -
 -func newSourceURLError(imageURL string) error {
 -	return SourceURLError{errctx.NewTextError(

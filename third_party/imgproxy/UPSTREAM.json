@@ -352,7 +352,7 @@
     },
     {
       "path": "internal/processing/options.go",
-      "local_sha256": "6c92249304989743249a299b714cbca330761b0c5c958c1a51bc272565777fa8",
+      "local_sha256": "749afaaef4b26d4503b30e65a609890aed7776e2cec53d54d9b5ebd6acd9cb94",
       "upstream_path": "processing/options.go",
       "upstream_sha256": "bb80845fcd49a8557c1b73add8e832e2927f3a2fbbd12009c60848a752423bb3",
       "comparison": "modified"
@@ -366,7 +366,7 @@
     },
     {
       "path": "internal/processing/pipeline.go",
-      "local_sha256": "e52902cd3741e6f4f07d8c325d16841fa502e2265e890c8a99a45d446e07bcc8",
+      "local_sha256": "1ae9c9a4cbc2e291a9aa1872a1263aa887de76a5c4c4ef9829cbb4b37f50bcb7",
       "upstream_path": "processing/pipeline.go",
       "upstream_sha256": "c28307136d4495aa3611dc859de7b46f001c2e131e8919ece305f2ae48d44ad5",
       "comparison": "modified"
@@ -380,7 +380,7 @@
     },
     {
       "path": "internal/processing/processing.go",
-      "local_sha256": "45a048bcf910b6b2da7deaf48432fc34bb780dd32e58f65d99e30bf8fc56984c",
+      "local_sha256": "b7098cd4c08f19195dcdaf00ccfb667e649814b51dd7879e0164b3afb744da3e",
       "upstream_path": "processing/processing.go",
       "upstream_sha256": "1191ba6363b4c7f6d48a01a03cbda7a00d09975e3aa1ba23fcc49ad1fe21aa59",
       "comparison": "modified"
@@ -469,7 +469,7 @@
     },
     {
       "path": "internal/security/checker.go",
-      "local_sha256": "24225929e043e3d487b6a9896247fb35f000e56913f88203343c1c70d2439f11",
+      "local_sha256": "b51749f23bb469fa3188f2fb8681c38dfb746cb050426c83a39dbac9c1712767",
       "upstream_path": "security/checker.go",
       "upstream_sha256": "f69551fc363d62bf31481f1906219472cfe15223bf7e7642fe12101a82f8dd94",
       "comparison": "modified"
@@ -483,7 +483,7 @@
     },
     {
       "path": "internal/security/errors.go",
-      "local_sha256": "23681d8abea4e16284c57be78b8d51a23ed64d72ce0731c7420d4b06b51004fa",
+      "local_sha256": "367189e1b1d3d187ef1b25b266cedea43fc08fce5e4ec372a333d9831d04eb41",
       "upstream_path": "security/errors.go",
       "upstream_sha256": "da94c4a9b603be2601fbd885a11ed3d2b18b114c5007327a2e225ac852ff7090",
       "comparison": "modified"
@@ -745,5 +745,5 @@
       "sha256": "b6c3b704f1b320add27ab41da2a954805a8cf4ff1509c5fd5b7397ef7595e951"
     }
   ],
-  "port_diff_sha256": "7d99597c3a81faf28dfefa20e3e5b0314cc296c7d8f8480d56d57538a2adf152"
+  "port_diff_sha256": "051138b410c7dd26257aadeb427a110c656d3af0d764da07945fcdacc5214602"
 }

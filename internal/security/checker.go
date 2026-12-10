@@ -92,6 +92,21 @@ func (s *Checker) CheckDimensions(o *options.Options, width, height, frames int)
 	return nil
 }
 
+// CheckResultDimensions refuses an output larger than the source pixel budget.
+//
+// The source checks bound what is decoded, not what a request asks for: a
+// 1x65536 strip padded to 65536x65536 passes every source limit and still asks
+// libvips for four billion pixels. Output is held to the same budget as input,
+// counting every frame of an animation.
+func (s *Checker) CheckResultDimensions(o *options.Options, width, height, frames int) error {
+	frames = max(frames, 1)
+	limit := s.MaxSrcResolution(o)
+	if exceedsPixelLimit(width, height, frames, limit) {
+		return newResultResolutionError(width, height, frames, limit)
+	}
+	return nil
+}
+
 // Compare by division before multiplication: dimensions and frame counts come
 // from untrusted headers, and a wrapped product could pass the pixel budget.
 func exceedsPixelLimit(width, height, frames, limit int) bool {

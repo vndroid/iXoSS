@@ -82,11 +82,40 @@ func (p Pipeline) Run(
 	po ProcessingOptions,
 	imgdata imagedata.ImageData,
 ) error {
+	return p.run(ctx, img, po, imgdata, 1)
+}
+
+// RunFrame runs the pipeline over one of frames animation frames, charging
+// every frame's output against the pixel budget.
+func (p Pipeline) RunFrame(
+	ctx context.Context,
+	img *vips.Image,
+	po ProcessingOptions,
+	frames int,
+) error {
+	return p.run(ctx, img, po, nil, frames)
+}
+
+func (p Pipeline) run(
+	ctx context.Context,
+	img *vips.Image,
+	po ProcessingOptions,
+	imgdata imagedata.ImageData,
+	frames int,
+) error {
 	pctx := p.newContext(ctx, img, po, imgdata)
 	pctx.CalcParams()
 
 	for _, step := range p {
 		if err := step(&pctx); err != nil {
+			return err
+		}
+
+		// libvips knows a step's output size before computing any of it, and
+		// steps that force evaluation do so on their input. Checking here
+		// refuses an oversized result before the next step or the encoder
+		// spends time and memory on it.
+		if err := po.CheckResultDimensions(pctx.Img.Width(), pctx.Img.Height(), frames); err != nil {
 			return err
 		}
 

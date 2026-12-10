@@ -356,6 +356,11 @@ func (po ProcessingOptions) StripColorProfile() bool {
 	return po.Main().GetBool(keys.StripColorProfile, po.config.StripColorProfile)
 }
 
+// CheckResultDimensions applies the output pixel budget.
+func (po ProcessingOptions) CheckResultDimensions(width, height, frames int) error {
+	return po.securityChecker.CheckResultDimensions(po.Main(), width, height, frames)
+}
+
 func (po ProcessingOptions) MaxSrcResolution() int {
 	return po.securityChecker.MaxSrcResolution(po.Main())
 }
