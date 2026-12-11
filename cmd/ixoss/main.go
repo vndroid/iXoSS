@@ -59,6 +59,15 @@ func main() {
 	}
 }
 
+// cacheLimits are the security.Config fields that decide whether a result may
+// be served and how large it is.
+type cacheLimits struct {
+	MaxSrcResolution            int
+	MaxAnimationFrames          int
+	MaxAnimationFrameResolution int
+	MaxResultDimension          int
+}
+
 // cacheVariant includes pipeline and encoder configuration so restarts cannot
 // reuse output produced with different settings.
 //
@@ -69,7 +78,13 @@ func main() {
 // not cached; SVG input is never processed. The PNG limit also caps how many
 // text chunks are read (20 of more), which reaches the output only when
 // metadata is kept, so it stays in the key then.
-func cacheVariant(pc processing.Config, vc vips.Config) (string, error) {
+//
+// The security limits are included because a cache hit is served before any of
+// them is checked: without them, results made under looser limits outlive a
+// tightened one, and a new IXOSS_MAX_RESULT_DIMENSION returns the old size.
+// They are named one by one because security.Config also holds the signing
+// keys, which must not reach the key and may be rotated without losing it.
+func cacheVariant(pc processing.Config, vc vips.Config, sc security.Config) (string, error) {
 	vc.LeakCheck, vc.CacheTrace = false, false
 	vc.TiffUnlimited, vc.SvgUnlimited = false, false
 	if pc.StripMetadata {
@@ -78,7 +93,13 @@ func cacheVariant(pc processing.Config, vc vips.Config) (string, error) {
 	variant, err := json.Marshal(struct {
 		Processing processing.Config
 		Vips       vips.Config
-	}{Processing: pc, Vips: vc})
+		Limits     cacheLimits
+	}{Processing: pc, Vips: vc, Limits: cacheLimits{
+		MaxSrcResolution:            sc.MaxSrcResolution,
+		MaxAnimationFrames:          sc.MaxAnimationFrames,
+		MaxAnimationFrameResolution: sc.MaxAnimationFrameResolution,
+		MaxResultDimension:          sc.MaxResultDimension,
+	}})
 	return string(variant), err
 }
 
@@ -125,7 +146,7 @@ func run() error {
 		return err
 	}
 	hc.AllowOriginalPassthrough = !pc.StripMetadata && !pc.StripColorProfile
-	variant, err := cacheVariant(pc, vc)
+	variant, err := cacheVariant(pc, vc, sc)
 	if err != nil {
 		return err
 	}

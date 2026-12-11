@@ -481,7 +481,7 @@ unchanged:
 | variable | default | meaning |
 |---|---|---|
 | `IXOSS_ROOT` | *(required)* | directory images are served from |
-| `IXOSS_CACHE_DIR` | *(unset — no cache)* | where transcoded results are stored |
+| `IXOSS_CACHE_DIR` | *(unset — no cache)* | where transcoded results are stored; changing an output or pixel limit setting starts new entries |
 | `IXOSS_STYLES` | *(unset)* | JSON file mapping style names to `image/...` chains; loaded and validated at startup |
 | `IXOSS_PASSTHROUGH_NON_IMAGES` | `false` | allow the original-object endpoint to serve bytes that are not a registered image type; otherwise return `415` |
 | `IXOSS_BIND` | `:8080` | listen address |

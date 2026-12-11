@@ -407,7 +407,7 @@ Docker 镜像使用 libvips 8.19.0 和支持 APNG 的 libpng，转换为 WebP �
 | 变量 | 默认值 | 含义 |
 |---|---|---|
 | `IXOSS_ROOT` | *（必需）* | 图像服务的目录 |
-| `IXOSS_CACHE_DIR` | *（未设置——无缓存）* | 转码结果的存储位置 |
+| `IXOSS_CACHE_DIR` | *（未设置——无缓存）* | 转码结果的存储位置；更改影响输出的设置或像素限制后会重新生成条目 |
 | `IXOSS_STYLES` | *（未设置）* | 将样式名映射到 `image/...` 链的 JSON 文件；启动时加载和验证 |
 | `IXOSS_PASSTHROUGH_NON_IMAGES` | `false` | 允许原始对象端点提供非注册图像类型的字节；否则返回 `415` |
 | `IXOSS_BIND` | `:8080` | 监听地址 |
