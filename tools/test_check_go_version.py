@@ -40,6 +40,15 @@ class GoVersion(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("error:", out)
 
+    def test_patch_above_the_list_is_not_the_newest(self):
+        code, out = run("go1.27.6", "--strict")
+        self.assertEqual(code, 1)
+        self.assertIn("go.dev does not list", out)
+        code, out = run("go1.27.6")
+        self.assertEqual(code, 0)
+        self.assertIn("::warning", out)
+        self.assertNotIn("is the newest 1.27 release", out)
+
     def test_unknown_release_list_is_not_a_pass(self):
         self.assertEqual(run("go1.27.5", "--strict", releases=[])[0], 1)
         self.assertEqual(run("nonsense", "--strict")[0], 1)

@@ -923,8 +923,8 @@ standard-library security fixes. CI and the image below build with the official
 `golang:1.27-alpine3.24` image instead,
 whose tag floats to the newest 1.27.x; outside Docker, install Go from go.dev
 rather than from apk. `tools/check_go_version.py` compares a toolchain with the
-newest release of its series on go.dev: CI warns when the image lags behind,
-and the release workflow refuses to publish.
+newest release of its series on go.dev: CI warns when the two differ, and the
+release workflow refuses to publish.
 
 Runtime only, without the toolchain:
 
