@@ -9,7 +9,7 @@ for why those two go together.
 iXoSS is an independent project and is not affiliated with Alibaba Cloud. "OSS"
 refers only to the `x-oss-process` URL grammar it implements.
 
-Version: **0.5.0**. The project is in initial development;
+Version: **0.5.1**. The project is in initial development;
 interfaces may change before 1.0.0. Releases published by GitHub Actions report
 the `RELEASE` channel and ship as
 `ghcr.io/vndroid/ixoss:<app-version>-alpine<alpine-version>`; builds you
@@ -1437,7 +1437,7 @@ Dockerfile builds it reproducibly), then publishes that one
 images use the same `IXOSS_SOURCE_URL`. The workflow then publishes one image
 index for both platforms under
 `ghcr.io/vndroid/ixoss:<app-version>-alpine<alpine-version>` (for example,
-`ghcr.io/vndroid/ixoss:0.5.0-alpine3.24`) and `:latest`, and removes untagged
+`ghcr.io/vndroid/ixoss:0.5.1-alpine3.24`) and `:latest`, and removes untagged
 GHCR versions older than a day that no tagged image references, such as the
 digests of a failed run. The rest of this section
 is for images you build and distribute yourself.
