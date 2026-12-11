@@ -156,6 +156,21 @@ func (p *watermarkProvider) loadFixed(c auximageprovider.StaticConfig) (string, 
 	return fmt.Sprintf("%x", sha256.Sum256(b)), nil
 }
 
+// limitsIdentity names the limits a request's watermark was accepted under, for
+// the processed cache key. A cache hit is served before the watermark is built,
+// so without them a result made under looser limits outlives a tightened one.
+//
+// These are the effective values: a small cache budget lowers maxBytes. Only a
+// watermark file has encoded bytes to limit, so text alone keeps its entries
+// when that limit changes. The fixed watermark is checked at startup instead.
+func (p *watermarkProvider) limitsIdentity(hasFile bool) string {
+	id := fmt.Sprintf("\x00watermark-limits-v1:%d", p.maxResolution)
+	if hasFile {
+		id += fmt.Sprintf(":%d", p.maxBytes)
+	}
+	return id
+}
+
 // watermarkSpec is the request's watermark, read out of the options bag.
 type watermarkSpec struct {
 	path string

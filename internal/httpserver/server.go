@@ -889,6 +889,9 @@ func (s *Server) serveProcessed(w http.ResponseWriter, r *http.Request, chain *o
 		}
 		variant += "\x00image-watermark-v1:" + watermarkIdentity(*mark)
 	}
+	if hasWatermark(chain) {
+		variant += s.watermarks.limitsIdentity(path != "")
+	}
 	key := s.cacheKey(info, "processed-v2\x00"+variant+"\x00"+raw+"\x00"+accept)
 	flightKey := key.Hash()
 	var generation cache.Generation
@@ -1026,7 +1029,11 @@ func (s *Server) process(ctx context.Context, urlPath string, chain *ossprocess.
 }
 
 func (s *Server) usesFixedWatermark(chain *ossprocess.Chain) bool {
-	return s.fixedWatermarkDigest != "" && !slices.ContainsFunc(chain.Actions, func(action ossprocess.Action) bool {
+	return s.fixedWatermarkDigest != "" && !hasWatermark(chain)
+}
+
+func hasWatermark(chain *ossprocess.Chain) bool {
+	return slices.ContainsFunc(chain.Actions, func(action ossprocess.Action) bool {
 		return action.Name == "watermark"
 	})
 }
