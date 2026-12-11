@@ -78,8 +78,12 @@ in_container golang:1.27-alpine3.24 '
 
 echo "== alpine: Dockerfile build stage"
 docker build --pull --target build -t ixoss-ci:build "$src"
-# Warn only, as in CI.
-python3 "$src/tools/check_go_version.py" "$(docker run --rm ixoss-ci:build go version)"
+# Warn only, as in CI. This host needs no python3, so do without it there.
+if command -v python3 >/dev/null; then
+	python3 "$src/tools/check_go_version.py" "$(docker run --rm ixoss-ci:build go version)"
+else
+	echo "python3 not found: skipping the Go patch check (CI runs it)" >&2
+fi
 
 echo "== alpine: build, vet, staticcheck and test"
 in_container ixoss-ci:build '

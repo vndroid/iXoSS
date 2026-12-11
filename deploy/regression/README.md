@@ -23,6 +23,8 @@ push.
 
 - Docker, usable by the ssh user without `sudo` (in the `docker` group)
 - `rsync`
+- `python3`, optional: warns when the Go image is not the newest patch. If it
+  is missing, the check is skipped with a message and CI runs it.
 - key-based ssh login from your machine
 - internet access: it pulls `golang:1.27-alpine3.24`, Alpine packages, Go
   modules and the Go vulnerability database

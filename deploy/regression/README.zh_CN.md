@@ -21,6 +21,8 @@ GitHub CI（`ci.yml` 和 `govulncheck.yml`）相同的镜像跑相同的任务�
 
 - Docker，ssh 用户无需 `sudo` 就能使用（已加入 `docker` 组）
 - `rsync`
+- `python3`，可选：Go 镜像不是最新补丁版本时给出警告。没有 python3 时跳过这项
+  检查并给出提示，CI 仍会运行它。
 - 你的机器能用密钥免密 ssh 登录
 - 能访问外网：要拉取 `golang:1.27-alpine3.24`、Alpine 软件包、Go 模块和 Go
   漏洞库
