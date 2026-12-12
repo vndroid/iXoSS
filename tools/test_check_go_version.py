@@ -49,6 +49,21 @@ class GoVersion(unittest.TestCase):
         self.assertIn("::warning", out)
         self.assertNotIn("is the newest 1.27 release", out)
 
+    def test_only_the_exact_release_name_passes(self):
+        for text in ("go1.27.5-custom", "go1.27.5.1", "go1.27.5+auto", "go1.27.05",
+                     "go1.27.5rc1", "go version go1.27.5.1 linux/amd64",
+                     "  Runtime: go1.27.5-custom", "devel go1.27-abc"):
+            code, out = run(text, "--strict")
+            self.assertEqual(code, 1, text)
+            self.assertIn("error:", out, text)
+            self.assertNotIn("is the newest", out, text)
+            code, out = run(text)
+            self.assertEqual(code, 0, text)
+            self.assertIn("::warning", out, text)
+            self.assertNotIn("is the newest", out, text)
+        with self.assertRaises(ValueError):
+            check.parse("go1.27.5-custom")
+
     def test_unknown_release_list_is_not_a_pass(self):
         self.assertEqual(run("go1.27.5", "--strict", releases=[])[0], 1)
         self.assertEqual(run("nonsense", "--strict")[0], 1)
