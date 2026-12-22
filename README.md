@@ -558,7 +558,14 @@ path, status, body bytes, duration, peer address, the `x-oss-process` value and
 the cache status. `forwarded_for` repeats the `X-Forwarded-For` header as
 received, and `client_gone` marks a client that hung up. No other query
 parameter is logged, including `x-ixoss-signature`. Probe requests are logged
-only at `debug`.
+only at `debug`. At `IXOSS_LOG_LEVEL=debug` the line also carries `host`,
+`proto`, the `local` address, `query_keys` (the other query parameter names,
+without values), a fixed set of request headers under lower-case names
+(`user-agent`, `referer`, `accept`, `accept-encoding`, `origin`, `range`,
+`if-none-match`, `if-modified-since`, `forwarded`, `x-forwarded-host`,
+`x-forwarded-proto`, `x-forwarded-port`, `x-real-ip`, `via`) and the response's
+`resp_content-type` and `resp_etag`. `Authorization`, `Cookie` and other headers
+are never logged.
 
 **Probes.** `GET /healthz` is liveness: libvips answers. `GET /readyz` is
 readiness: libvips answers, `IXOSS_ROOT` can be listed and, when caching, a file

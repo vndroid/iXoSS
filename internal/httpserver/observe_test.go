@@ -74,6 +74,44 @@ func TestAccessLogOmitsTheSignature(t *testing.T) {
 	}
 }
 
+// At debug level the request line also says where the request arrived and what
+// the client sent, still without credentials or query values.
+func TestAccessLogDetailsAtDebug(t *testing.T) {
+	s, _, _ := observedServer(t)
+	var buf bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+
+	r := httptest.NewRequest(http.MethodGet,
+		"http://img.example.test/photo.jpg?x-oss-process=image/resize,w_16&x-ixoss-signature=SECRET&utm=SECRET2", nil)
+	r.Header.Set("User-Agent", "probe/1.0")
+	r.Header.Set("X-Forwarded-Host", "cdn.example.test")
+	r.Header.Set("Authorization", "Bearer SECRET3")
+	r.Header.Set("Cookie", "session=SECRET4")
+	s.ServeHTTP(httptest.NewRecorder(), r)
+
+	out := buf.String()
+	for _, want := range []string{"host=img.example.test", "proto=HTTP/1.1", "user-agent=probe/1.0",
+		"x-forwarded-host=cdn.example.test", "query_keys=utm,x-ixoss-signature", "resp_content-type=image/jpeg"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("debug log lacks %s:\n%s", want, out)
+		}
+	}
+	for _, never := range []string{"SECRET", "authorization", "cookie"} {
+		if strings.Contains(out, never) {
+			t.Errorf("debug log contains %s:\n%s", never, out)
+		}
+	}
+
+	// Without debug the line stays as it was.
+	log := captureLog(t)
+	s.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "http://img.example.test/photo.jpg", nil))
+	if strings.Contains(log.String(), "host=") {
+		t.Errorf("info log carries debug details:\n%s", log.String())
+	}
+}
+
 func TestMetricsCountRequests(t *testing.T) {
 	s, _, _ := observedServer(t)
 	for range 2 {

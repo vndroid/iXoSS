@@ -476,6 +476,12 @@ Docker 镜像使用 libvips 8.19.0 和支持 APNG 的 libpng，转换为 WebP �
 耗时、对端地址、`x-oss-process` 值和缓存状态。`forwarded_for` 原样记录
 `X-Forwarded-For`，`client_gone` 表示客户端已断开。其他查询参数（包括
 `x-ixoss-signature`）都不记录。探针请求只在 `debug` 级别记录。
+`IXOSS_LOG_LEVEL=debug` 时同一行还会记录 `host`、`proto`、本机地址 `local`、
+`query_keys`（其他查询参数的名称，不含值）、一组固定的请求头（小写名：`user-agent`、
+`referer`、`accept`、`accept-encoding`、`origin`、`range`、`if-none-match`、
+`if-modified-since`、`forwarded`、`x-forwarded-host`、`x-forwarded-proto`、
+`x-forwarded-port`、`x-real-ip`、`via`），以及响应的 `resp_content-type` 和
+`resp_etag`。`Authorization`、`Cookie` 等其他请求头一律不记录。
 
 **探针。** `GET /healthz` 为存活探针：libvips 可用。`GET /readyz` 为就绪探针：
 libvips 可用、`IXOSS_ROOT` 可列目录、启用缓存时 `IXOSS_CACHE_DIR` 可写入文件。

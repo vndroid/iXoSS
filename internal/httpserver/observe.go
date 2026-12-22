@@ -4,7 +4,10 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/vndroid/iXoSS/internal/ossprocess"
@@ -137,7 +140,55 @@ func (s *Server) observe(r *http.Request, rec *responseRecorder, status int, d t
 	if r.Context().Err() != nil {
 		attrs = append(attrs, slog.Bool("client_gone", true))
 	}
+	if slog.Default().Enabled(r.Context(), slog.LevelDebug) {
+		attrs = append(attrs, requestDetails(r, rec)...)
+	}
 	slog.LogAttrs(r.Context(), level, "request", attrs...)
+}
+
+// debugHeaders are the request headers added to the access log at debug level,
+// under their lower-case names. It is a fixed list rather than every header so
+// that Authorization, Cookie and whatever credentials a proxy adds stay out.
+var debugHeaders = []string{
+	"User-Agent", "Referer", "Accept", "Accept-Encoding", "Origin",
+	"Range", "If-None-Match", "If-Modified-Since",
+	"Forwarded", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Forwarded-Port",
+	"X-Real-IP", "Via",
+}
+
+// requestDetails describes where a request arrived and what the client sent,
+// for tracing a request through proxies and CDNs. Query values other than
+// x-oss-process are not logged, only their names: x-ixoss-signature is a
+// credential, and so may be the tokens other systems append.
+func requestDetails(r *http.Request, rec *responseRecorder) []slog.Attr {
+	attrs := []slog.Attr{
+		slog.String("host", clip(r.Host)),
+		slog.String("proto", r.Proto),
+	}
+	if a, ok := r.Context().Value(http.LocalAddrContextKey).(net.Addr); ok {
+		attrs = append(attrs, slog.String("local", a.String()))
+	}
+	var keys []string
+	for k := range r.URL.Query() {
+		if k != ossprocess.QueryKey {
+			keys = append(keys, k)
+		}
+	}
+	if len(keys) > 0 {
+		slices.Sort(keys)
+		attrs = append(attrs, slog.String("query_keys", clip(strings.Join(keys, ","))))
+	}
+	for _, h := range debugHeaders {
+		if v := r.Header.Values(h); len(v) > 0 {
+			attrs = append(attrs, slog.String(strings.ToLower(h), clip(strings.Join(v, ", "))))
+		}
+	}
+	for _, h := range []string{"Content-Type", "ETag"} {
+		if v := rec.Header().Get(h); v != "" {
+			attrs = append(attrs, slog.String("resp_"+strings.ToLower(h), clip(v)))
+		}
+	}
+	return attrs
 }
 
 func clip(s string) string {

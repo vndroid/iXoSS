@@ -7,6 +7,13 @@ their pixels are decoded, closing a memory exhaustion path.
 
 None.
 
+## Added
+
+- At `IXOSS_LOG_LEVEL=debug` the access log line also records the host,
+  protocol, local address, query parameter names and a fixed set of
+  request headers such as `user-agent` and `x-forwarded-host`, plus the
+  response content type and ETag. Credentials are never logged.
+
 ## Security
 
 - Refuse source images and watermark images with more than five bands
