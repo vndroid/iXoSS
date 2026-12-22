@@ -52,6 +52,11 @@
       "commit": "47634b8fced5a86d88c72832f17200cc309026e3",
       "release": "v4.0.26",
       "scope": "Reject dot-only path segments in the local source resolver, for image paths and watermark keys."
+    },
+    {
+      "commit": "a44923bbe7d749cc7392f7286c8d67954598b1e8",
+      "release": "v4.0.28",
+      "scope": "Refuse sources with more than five bands after the libvips header load, also for average-hue and watermarks decoded outside the processor."
     }
   ],
   "normalization": "Remove only the exact iXoSS modification-notice prefix and rewrite the Go import prefix; preserve all original notices, other comments, whitespace and logic. Raw local hashes include the added notice.",
@@ -732,11 +737,11 @@
   ],
   "review_progress": {
     "latest_interval": {
-      "version": "v4.0.27",
-      "commit": "fc3fec6b3f854bf892cdc85f33fa6abf606074f2"
+      "version": "v4.0.28",
+      "commit": "6413d16fc1dacf9c9cc0ed2d768a202912f40a89"
     },
     "complete": true,
-    "scope": "Per-release applicability recorded through v4.0.27; the two v4.0.27 fixes concern removed remote and cloud sources, Go 1.27.5 is enforced for releases and the Pango 1.59.0 update is assessed and not built. Not a comprehensive native vulnerability audit."
+    "scope": "Per-release applicability recorded through v4.0.28; the v4.0.28 band limit is ported, the SVG sanitizer fix does not apply because SVG is refused, and the imgproxy-base v4.0.19 library updates are assessed and not built. Not a comprehensive native vulnerability audit."
   },
   "retained_notices": [
     {

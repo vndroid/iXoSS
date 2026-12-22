@@ -68,7 +68,7 @@ The 36 modified files fall into these groups; the per-file list is in the lock:
 | auximageprovider (3 files) | Close interface, startup-loaded fixed watermarks with bounded HTTP(S) reads, and removal of inactive fallback configuration |
 | env (3 files), imagetype/type | Removal of cloud-config support, IXOSS prefix handling, master logging/type changes and the v4.0.24 wildcard fix |
 | imagemeta/iptc | The v4.0.25 dataset length check |
-| imagemeta/photoshop | Resource names parsed by their length byte, so truncated metadata ends parsing instead of panicking (unfixed upstream as of v4.0.27) |
+| imagemeta/photoshop | Resource names parsed by their length byte, so truncated metadata ends parsing instead of panicking (unfixed upstream as of v4.0.28) |
 
 The six local-only files are processing/adjust.go, rotate_free.go and
 round_corners.go, and vips/watch.c, watch.go and watch.h, which let a
@@ -262,3 +262,11 @@ remote and cloud sources, which iXoSS does not have. The Go 1.27.5 update in the
 base image is applied by the release workflow, which refuses to publish with an
 older Go 1.27 patch; `go.mod` names only `go 1.27.0`. Pango 1.59.0 is assessed and not
 built. The v4.0.17 source baseline and port counts are unchanged. See CHANGE.md.
+
+### 2026-12-22: per-release review through v4.0.28
+
+v4.0.28 limits sources to five bands, which is reachable through TIFF and is
+ported (693dde2), and fixes SVG sanitizer bypasses, which do not apply because
+SVG is refused. The imgproxy-base v4.0.19 updates (PCRE2, libjpeg-turbo, librsvg,
+GLib) are assessed and not built. The v4.0.17 source baseline and port counts are
+unchanged. See CHANGE.md.

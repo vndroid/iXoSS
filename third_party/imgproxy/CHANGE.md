@@ -5,6 +5,59 @@ patches, intentional exclusions, OSS compatibility, validation and rollback.
 Keep commit-level decisions in REVIEWS.json and the source lock in UPSTREAM.json.
 Do not create separate version-number Markdown files.
 
+## v4.0.28 applicability and validation
+
+Upstream target: 6413d16fc1dacf9c9cc0ed2d768a202912f40a89. Type: two security
+fixes plus dependency and base image updates. All three commits are in
+REVIEWS.json; the interval is complete.
+
+### Source band limit (ported in 693dde2)
+
+`a44923bb` refuses sources with more than five bands (CMYK plus alpha). The
+pixel budget counts pixels, not bytes, and a TIFF can declare thousands of extra
+samples, so a source inside `IXOSS_MAX_SRC_RESOLUTION` could still exhaust
+memory once decoded. TIFF is a supported source here, so the fix applies.
+
+- Upstream adds a `bands` argument to `CheckDimensions`. iXoSS adds
+  `security.CheckBands` instead, because the header-only callers of
+  `CheckDimensions` (passthrough and the average-hue pre-check) have no band
+  count. It runs after the libvips header load, before pixels are decoded.
+- Callers: the processor's `checkImageSize` (main image, skipped processing and
+  image watermarks), `average-hue`, the fixed watermark at startup and the
+  object-key watermark joined to text, which are decoded outside the processor.
+- Refusals are `ImageResolutionError`, HTTP 422 with "Invalid source image".
+  An identity request still serves the original bytes, since nothing is decoded.
+- `MaxSrcBands` joins the cache identity, so results made for such sources
+  before the limit are not served from an existing `IXOSS_CACHE_DIR`. Every
+  existing entry misses once after the upgrade.
+- Tests rebuild upstream's 5- and 6-band CMYK TIFFs in code and fail rather than
+  skip without TIFF support. 6 bands: 422 for format, resize, average-hue and as
+  an image watermark, on GET and HEAD, and for fixed and mixed watermarks.
+  5 bands: 200.
+
+### Not applicable: SVG sanitizer bypass
+
+`11f5ec13` decodes character references in SMIL `attributeName` and blocks
+`on*` targets, closing script injection through sanitized SVG. iXoSS has no SVG
+sanitizer and refuses SVG instead of serving or rasterizing it, so there is no
+sanitized output to bypass.
+
+### Release commit and native libraries (assessed)
+
+`6413d16f` updates Go modules for code iXoSS removed; the iXoSS module graph is
+only go-xmp v1.0.0, unchanged. imgproxy-base v4.0.19 updates four libraries:
+
+| Library | Alpine 3.24 / base v4.0.19 | Assessment | Decision |
+| --- | --- | --- | --- |
+| PCRE2 | 10.49 / 10.50 | Twelve advisories. PCRE2 is linked only through GLib's GRegex; nothing in iXoSS calls it, and no library on the request path compiles or matches a regex on request data | Not built; revisit if Alpine publishes 10.50 |
+| libjpeg-turbo | 3.1.3 / 3.2.2 | Fixes are in TJBench, the TurboJPEG API and Java wrapper, the in-tree zlib, and a merged-upsampler read at scaling factors above 1. libvips uses the classic libjpeg API and only shrinks | Not applicable |
+| librsvg | 2.62.3 / 2.63.5 | Needs SVG input, which is refused | Not applicable |
+| GLib | 2.88.4 / 2.91.1 | Development release; the base changelog says 2.91.2 but `versions.sh` pins 2.91.1 | Nothing to do |
+
+This follows release notes, not an exploit for each fix. OSS contract: sources
+with more than five bands now return 422. Rollback: revert 693dde2 and
+regenerate the source lock; the cache identity change would then repeat.
+
 ## v4.0.27 applicability and validation
 
 Upstream target: fc3fec6b3f854bf892cdc85f33fa6abf606074f2. Type: security fixes for remote and cloud

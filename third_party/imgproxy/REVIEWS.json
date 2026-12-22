@@ -1206,6 +1206,86 @@
           ]
         }
       ]
+    },
+    {
+      "from": {
+        "version": "v4.0.27",
+        "commit": "fc3fec6b3f854bf892cdc85f33fa6abf606074f2"
+      },
+      "to": {
+        "version": "v4.0.28",
+        "commit": "6413d16fc1dacf9c9cc0ed2d768a202912f40a89"
+      },
+      "date": "2026-12-22",
+      "scope": "All three upstream commits assessed. The band limit is ported; the SVG sanitizer fix has no target because iXoSS refuses SVG; imgproxy-base v4.0.19 library updates are assessed and not built.",
+      "complete": true,
+      "commits": [
+        {
+          "commit": "11f5ec13da7ed20029fcc98a233f892a42651478",
+          "subject": "Fixed SVG sanitizer bypasses via SMIL attributeName",
+          "upstream_paths": [
+            "CHANGELOG.md",
+            "processing/svg/svg.go",
+            "processing/svg/svg_test.go"
+          ],
+          "local_paths": [],
+          "status": "not_applicable",
+          "reason": "SMIL animate/set elements whose attributeName used character references or an on* event name passed the SVG sanitizer, so a served SVG could run script. iXoSS has no SVG sanitizer and never serves or rasterizes SVG: SVG detection was dropped and skipStandardProcessing refuses the format, so there is no sanitized output to bypass.",
+          "dependencies": [],
+          "evidence": []
+        },
+        {
+          "commit": "a44923bbe7d749cc7392f7286c8d67954598b1e8",
+          "subject": "Limit source images number of bands",
+          "upstream_paths": [
+            "CHANGELOG.md",
+            "processing/processing.go",
+            "processing/processing_test.go",
+            "security/checker.go",
+            "testdata/tiff-5-bands.tif",
+            "testdata/tiff-6-bands.tif",
+            "vips/vips.go"
+          ],
+          "local_paths": [
+            "internal/security/checker.go",
+            "internal/processing/processing.go",
+            "internal/vips/vips.go",
+            "internal/httpserver/server.go",
+            "internal/httpserver/watermark.go",
+            "internal/httpserver/bands_test.go",
+            "internal/security/frames_test.go",
+            "cmd/ixoss/main.go",
+            "cmd/ixoss/cache_test.go"
+          ],
+          "status": "ported",
+          "reason": "Memory exhaustion fix reachable here: TIFF is a supported source and a file can declare thousands of extra samples, which the pixel budget does not count. Sources with more than five bands (CMYK plus alpha) are refused with 422 after the libvips header load. Upstream adds a bands argument to CheckDimensions; iXoSS uses a separate security.CheckBands so header-only callers keep their signature, and also applies it to average-hue, the fixed watermark and the watermark joined to text, which decode outside the processor. The constant joins the cache identity so earlier results for such sources are not served from an existing cache. Upstream's TIFF fixtures are rebuilt in code.",
+          "dependencies": [],
+          "evidence": [
+            "693dde2: 6-band CMYK TIFFs return 422 for format, resize, average-hue and as an image watermark, on GET and HEAD; 5-band ones return 200; fixed and mixed watermarks with 6 bands are refused. The tests fail rather than skip without TIFF support. Full regression and govulncheck passed on Go 1.27.5; source lock regenerated against the v4.0.17 baseline."
+          ],
+          "local_commit": "693dde2d886fb4efe160a5ec9e2d9c53e730d733"
+        },
+        {
+          "commit": "6413d16fc1dacf9c9cc0ed2d768a202912f40a89",
+          "subject": "v4.0.28",
+          "upstream_paths": [
+            ".devcontainer/docker-compose.yml",
+            ".github/workflows/container-info.yml",
+            "CHANGELOG.md",
+            "bin/upgrade-go-tools.sh",
+            "bin/upgrade-mod.sh",
+            "docker/Dockerfile",
+            "go.mod",
+            "go.sum",
+            "version/version.go"
+          ],
+          "local_paths": [],
+          "status": "not_applicable",
+          "reason": "Release metadata, developer scripts, Go module updates for code iXoSS removed (go-xmp v1.0.0 unchanged; golang.org/x/net and x/crypto are not in the iXoSS module graph) and imgproxy-base v4.0.19. Its native updates are not built: PCRE2 10.50 fixes twelve advisories, but PCRE2 is linked only through GLib's GRegex, and no library iXoSS calls compiles or matches a regex on request data; Alpine 3.24 ships 10.49. libjpeg-turbo 3.2.2 fixes TJBench, the TurboJPEG API and Java wrapper, its in-tree zlib and an upsampler read only at scaling factors above 1; libvips uses the classic libjpeg API and only shrinks (Alpine 3.24 ships 3.1.3). librsvg 2.63.5 needs SVG input, which iXoSS refuses. GLib 2.91.1 is a development release; Alpine 3.24 ships 2.88.4. See CHANGE.md v4.0.28.",
+          "dependencies": [],
+          "evidence": []
+        }
+      ]
     }
   ],
   "prior_evidence": [
