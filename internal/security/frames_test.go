@@ -254,3 +254,14 @@ func TestResultBudget(t *testing.T) {
 		t.Fatal("overflowing result dimensions passed")
 	}
 }
+
+// imgproxy v4.0.28 (a44923bb): CMYK plus alpha is the most a source may have.
+func TestCheckBands(t *testing.T) {
+	for bands, ok := range map[int]bool{1: true, 3: true, 4: true, MaxSrcBands: true, MaxSrcBands + 1: false, 1000: false} {
+		err := CheckBands(bands)
+		var refused ImageResolutionError
+		if ok != (err == nil) || (!ok && !errors.As(err, &refused)) {
+			t.Errorf("CheckBands(%d) = %v", bands, err)
+		}
+	}
+}

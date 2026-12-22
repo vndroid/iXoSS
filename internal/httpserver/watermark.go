@@ -23,6 +23,7 @@ import (
 	"github.com/vndroid/iXoSS/internal/imagetype"
 	"github.com/vndroid/iXoSS/internal/options"
 	"github.com/vndroid/iXoSS/internal/ossprocess"
+	"github.com/vndroid/iXoSS/internal/security"
 	"github.com/vndroid/iXoSS/internal/singleflight"
 	"github.com/vndroid/iXoSS/internal/source"
 	"github.com/vndroid/iXoSS/internal/vips"
@@ -149,6 +150,9 @@ func (p *watermarkProvider) loadFixed(c auximageprovider.StaticConfig) (string, 
 	img := new(vips.Image)
 	defer img.Clear()
 	if err := img.Load(d, 1, 0, 1); err != nil {
+		return "", err
+	}
+	if err := security.CheckBands(img.Bands()); err != nil {
 		return "", err
 	}
 	p.fixed = d.Ref()
@@ -560,6 +564,9 @@ func (p *watermarkProvider) joinImageAndText(ctx context.Context, text *vips.Ima
 
 	if err := pic.Load(data, 1.0, 0, 1); err != nil {
 		return ErrBadWatermark
+	}
+	if err := security.CheckBands(pic.Bands()); err != nil {
+		return err
 	}
 
 	// Both layers need an alpha channel: the canvas is transparent everywhere

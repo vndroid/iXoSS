@@ -15,6 +15,7 @@ import (
 	"github.com/vndroid/iXoSS/internal/imageinfo"
 	"github.com/vndroid/iXoSS/internal/imagetype"
 	"github.com/vndroid/iXoSS/internal/options"
+	"github.com/vndroid/iXoSS/internal/security"
 	"github.com/vndroid/iXoSS/internal/timeout"
 	"github.com/vndroid/iXoSS/internal/vips"
 )
@@ -309,6 +310,10 @@ func (p *Processor) checkImageSize(
 	if imgtype.IsVector() {
 		// We don't check vector image dimensions as we can render it in any size
 		return width, height, nil
+	}
+
+	if err := security.CheckBands(img.Bands()); err != nil {
+		return width, height, err
 	}
 
 	err := p.securityChecker.CheckDimensions(po.Options, width, height, frames)

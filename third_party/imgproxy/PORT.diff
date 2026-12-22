@@ -601,16 +601,17 @@
 +++ internal/processing/processing.go
 @@ -10,0 +11 @@
 +	"github.com/imgproxy/imgproxy/v4/imageinfo"
-@@ -13 +14 @@
+@@ -13 +14,2 @@
 -	"github.com/imgproxy/imgproxy/v4/server"
++	"github.com/imgproxy/imgproxy/v4/security"
 +	"github.com/imgproxy/imgproxy/v4/timeout"
-@@ -28,0 +30 @@
+@@ -28,0 +31 @@
 +		p.rotateFree,
-@@ -29,0 +32 @@
+@@ -29,0 +33 @@
 +		p.adjust,
-@@ -32,0 +36 @@
+@@ -32,0 +37 @@
 +		p.roundCorners,
-@@ -70,0 +75,19 @@
+@@ -70,0 +76,19 @@
 +	// The checks between steps cannot stop a single long libvips operation,
 +	// so let ctx interrupt decoding, transforms and encoding as they run.
 +	defer vips.WatchContext(ctx)()
@@ -630,14 +631,14 @@
 +	imgdata imagedata.ImageData,
 +	o *options.Options,
 +) (*Result, error) {
-@@ -92,0 +116,6 @@
+@@ -92,0 +117,6 @@
 +	// The format the caller actually named, read before determineOutputFormat
 +	// overwrites the same key with what it resolved. Unknown here means the
 +	// caller named none — a bare transform, or format,auto — and that difference
 +	// is what checkAnimationIsReadable turns on.
 +	requestedFormat := po.Format()
 +
-@@ -102,0 +132,7 @@
+@@ -102,0 +133,7 @@
 +
 +	// An animation libvips cannot see is not the same thing as a still.
 +	if !animated {
@@ -645,7 +646,7 @@
 +			return nil, err
 +		}
 +	}
-@@ -163,0 +200,69 @@
+@@ -163,0 +201,69 @@
 +// checkAnimationIsReadable refuses a source whose container holds an animation
 +// this build of libvips cannot see, when the caller explicitly asked for a
 +// format that could have carried it.
@@ -715,11 +716,11 @@
 +	return info.FrameCount
 +}
 +
-@@ -165 +270,2 @@
+@@ -165 +271,2 @@
 -// For animated images, it loads all frames up to MaxAnimationFrames.
 +// For animated images, it loads every frame, having first checked there are not
 +// too many.
-@@ -172,2 +278,6 @@
+@@ -172,2 +279,6 @@
 -	// If we are going to process the image as animated, we need to load all frames
 -	// up to MaxAnimationFrames
 +	// This was min(img.Pages(), po.MaxAnimationFrames()), which quietly produced
@@ -728,7 +729,7 @@
 +	// the frame count it multiplies by is the *loaded* one, so truncating first
 +	// makes its arithmetic pass every time. Hence the check here, before the
 +	// load, where the real count is still known.
-@@ -175,2 +285,5 @@
+@@ -175,2 +286,5 @@
 -		frames := min(img.Pages(), po.MaxAnimationFrames())
 -		return img.Load(imgdata, 1.0, 0, frames)
 +		pages := img.Pages()
@@ -736,7 +737,12 @@
 +			return err
 +		}
 +		return img.Load(imgdata, 1.0, 0, pages)
-@@ -265,6 +378,11 @@
+@@ -194,0 +309,4 @@
++	}
++
++	if err := security.CheckBands(img.Bands()); err != nil {
++		return width, height, err
+@@ -265,6 +383,11 @@
 -	imgdata, err = p.svg.Process(po.Options, imgdata)
 -	if err != nil {
 -		return nil, err
@@ -754,24 +760,24 @@
 +
 +	processedData := imgdata.Ref()
 +
-@@ -272 +390 @@
+@@ -272 +395 @@
 -		OutData:      imgdata,
 +		OutData:      processedData,
-@@ -290,0 +409,3 @@
+@@ -290,0 +414,3 @@
 +	// circle and rounded-corners punch holes in an otherwise opaque image, so
 +	// they have to count here too: without them a `circle/format,auto` request
 +	// would be answered with JPEG and the corners flattened to the background.
-@@ -292 +413,3 @@
+@@ -292 +418,3 @@
 -		(img.HasAlpha() || po.PaddingEnabled() || po.ExtendEnabled())
 +		(img.HasAlpha() || po.PaddingEnabled() || po.ExtendEnabled() ||
 +			po.CircleEnabled() || po.RoundedCornersEnabled() ||
 +			po.RotateFreeEnabled())
-@@ -295,3 +418 @@
+@@ -295,3 +423 @@
 -
 -	switch {
 -	case format == imagetype.SVG:
 +	if format == imagetype.SVG {
-@@ -299,0 +421,23 @@
+@@ -299,0 +426,23 @@
 +	}
 +	format = p.resolveOutputFormat(po, imgdata.Format(), animated, expectTransparency)
 +
@@ -795,12 +801,12 @@
 +	format := po.Format()
 +
 +	switch {
-@@ -308,2 +452,2 @@
+@@ -308,2 +457,2 @@
 -		case p.isImageTypePreferred(imgdata.Format()):
 -			format = imgdata.Format()
 +		case p.isImageTypePreferred(source):
 +			format = source
-@@ -321,7 +465 @@
+@@ -321,7 +470 @@
 -	po.SetFormat(format)
 -
 -	if !vips.SupportsSave(format) {
@@ -809,19 +815,19 @@
 -
 -	return format, nil
 +	return format
-@@ -436 +574 @@
+@@ -436 +579 @@
 -		if err = p.mainPipeline().Run(ctx, frame, po, nil); err != nil {
 +		if err = p.mainPipeline().RunFrame(ctx, frame, po, framesCount); err != nil {
-@@ -447 +585 @@
+@@ -447 +590 @@
 -			if err = server.CheckTimeout(ctx); err != nil {
 +			if err = timeout.Check(ctx); err != nil {
-@@ -525,0 +664,2 @@
+@@ -525,0 +669,2 @@
 +	ov := po.saveOverrides()
 +
-@@ -527 +667 @@
+@@ -527 +672 @@
 -		return saveImageToFitBytes(ctx, img, outFormat, quality, maxBytes, po.Options)
 +		return saveImageToFitBytes(ctx, img, outFormat, quality, maxBytes, po.Options, ov)
-@@ -531,2 +671,2 @@
+@@ -531,2 +676,2 @@
 -	return img.Save(outFormat, quality, po.Options)
 -}
 +	return img.Save(outFormat, quality, ov)
@@ -954,13 +960,16 @@
 +		imgdata, err := img.Save(format, quality, ov)
 --- upstream/security/checker.go
 +++ internal/security/checker.go
-@@ -29,5 +28,0 @@
+@@ -3,0 +4,2 @@
++	"fmt"
++
+@@ -29,5 +30,0 @@
 -// MaxSrcFileSize returns the maximum allowed source file size
 -func (s *Checker) MaxSrcFileSize(o *options.Options) int {
 -	return o.GetInt(keys.MaxSrcFileSize, s.config.MaxSrcFileSize)
 -}
 -
-@@ -51,0 +47,24 @@
+@@ -51,0 +49,42 @@
 +// CheckAnimationFrames refuses a source with more frames than the cap allows.
 +//
 +// Separate from CheckDimensions for two reasons. It has to run *before* the
@@ -985,7 +994,25 @@
 +	return nil
 +}
 +
-@@ -58,5 +77,5 @@
++// MaxSrcBands is the most channels a source image may have: CMYK plus alpha.
++//
++// The pixel budget counts pixels, not bytes, and every band multiplies the
++// memory each one takes. A TIFF can declare thousands of extra samples, so a
++// source well inside MaxSrcResolution could still exhaust memory once decoded.
++const MaxSrcBands = 5
++
++// CheckBands refuses a decoded source with more bands than MaxSrcBands. Call it
++// after a libvips load, which reads the band count from the header without
++// decoding pixels.
++func CheckBands(bands int) error {
++	if bands > MaxSrcBands {
++		return newImageResolutionError(fmt.Sprintf(
++			"Source image has %d bands, limit is %d", bands, MaxSrcBands))
++	}
++	return nil
++}
++
+@@ -58,5 +97,5 @@
 -	if frames > 1 && maxFrameRes > 0 {
 -		if width*height > maxFrameRes {
 -			return newImageResolutionError("Source image frame resolution is too big")
@@ -996,10 +1023,10 @@
 +	// far more than MaxSrcResolution.
 +	if frames > 1 && maxFrameRes > 0 && exceedsPixelLimit(width, height, 1, maxFrameRes) {
 +		return newImageResolutionError("Source image frame resolution is too big")
-@@ -65 +84 @@
+@@ -65 +104 @@
 -	if width*height*frames > s.MaxSrcResolution(o) {
 +	if exceedsPixelLimit(width, height, frames, s.MaxSrcResolution(o)) {
-@@ -70,0 +90,27 @@
+@@ -70,0 +110,27 @@
 +
 +// CheckResultDimensions refuses an output larger than the source pixel budget.
 +//
@@ -2449,7 +2476,13 @@
 +		}
 +	}
 +	return out
-@@ -264,3 +392,38 @@
+@@ -235,0 +364,5 @@
++}
++
++// Bands is the number of channels per pixel, alpha included.
++func (img *Image) Bands() int {
++	return int(img.VipsImage.Bands)
+@@ -264,3 +397,38 @@
 -	var tmp *C.VipsImage
 -
 -	source := newVipsImgproxySource(imgdata.Reader())
@@ -2491,7 +2524,7 @@
 +	var tmp *C.VipsImage
 +
 +	source := newVipsImgproxySource(reader)
-@@ -298,3 +461,4 @@
+@@ -298,3 +466,4 @@
 -		return Error()
 -	}
 -
@@ -2499,7 +2532,7 @@
 +	}
 +
 +	watchRoot(tmp)
-@@ -328,3 +492,4 @@
+@@ -328,3 +497,4 @@
 -		return Error()
 -	}
 -
@@ -2507,22 +2540,22 @@
 +	}
 +
 +	watchRoot(tmp)
-@@ -339 +504 @@
+@@ -339 +509 @@
 -	o *options.Options,
 +	ov SaveOverrides,
-@@ -347 +512 @@
+@@ -347 +517 @@
 -	so := newSaveOptions(o)
 +	so := newSaveOptions(ov)
-@@ -527,0 +693,3 @@
+@@ -527,0 +698,3 @@
 +	if size > math.MaxInt32 {
 +		return nil, newVipsError("blob is too large")
 +	}
-@@ -547,0 +716,4 @@
+@@ -547,0 +721,4 @@
 +	if len(value) == 0 {
 +		return
 +	}
 +
-@@ -612,0 +785,120 @@
+@@ -612,0 +790,120 @@
 +// AverageHue returns the mean colour of the image, in sRGB.
 +//
 +// It answers OSS's `image/average-hue`. Transparency is weighted rather than
@@ -2643,7 +2676,7 @@
 +	return nil
 +}
 +
-@@ -718,0 +1011,33 @@
+@@ -718,0 +1016,33 @@
 +// Linear applies out = in*a + b to the colour bands, leaving alpha untouched.
 +//
 +// It is the primitive behind brightness and contrast: both are linear, so a
@@ -2677,7 +2710,7 @@
 +	return nil
 +}
 +
-@@ -840,0 +1166,2 @@
+@@ -840,0 +1171,2 @@
 +	// The copy has no upstream links, so it does not inherit a watch.
 +	watchRoot(tmp)
 --- upstream/vips/vips.h

@@ -663,6 +663,9 @@ func (s *Server) averageHue(ctx context.Context, b []byte) (color.RGB, error) {
 	if err := s.checkHueDimensions(img.Width(), img.PageHeight()); err != nil {
 		return color.RGB{}, err
 	}
+	if err := security.CheckBands(img.Bands()); err != nil {
+		return color.RGB{}, err
+	}
 
 	return img.AverageHue(ctx)
 }

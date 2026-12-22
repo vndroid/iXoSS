@@ -6,7 +6,7 @@
     "commit": "2c89e4ebff3384caf6752db2ec861b4ef5fe675c",
     "meaning": "Audited release baseline with ICO security fixes backported; not a claim of unmodified upstream code or exact historical origin."
   },
-  "audit_date": "2026-12-10",
+  "audit_date": "2026-12-22",
   "historical_origin": "Unrecorded; reconstructed as 4.0 release code mixed with master changes and iXoSS modifications.",
   "additional_comparison": {
     "branch": "master",
@@ -380,7 +380,7 @@
     },
     {
       "path": "internal/processing/processing.go",
-      "local_sha256": "40cf3a4dd4eacda6d726ea0ca3e3ddfa8ea95b31bb9e7b5abf9c583e4795f77f",
+      "local_sha256": "655915f5d96a7054625ec083ddf1931f1e7126818b7a4ca33bea5134dceb0a7d",
       "upstream_path": "processing/processing.go",
       "upstream_sha256": "1191ba6363b4c7f6d48a01a03cbda7a00d09975e3aa1ba23fcc49ad1fe21aa59",
       "comparison": "modified"
@@ -469,7 +469,7 @@
     },
     {
       "path": "internal/security/checker.go",
-      "local_sha256": "b51749f23bb469fa3188f2fb8681c38dfb746cb050426c83a39dbac9c1712767",
+      "local_sha256": "e84e1ba2cbd8ac41898787a80c4814640a7885efc32b39f7624caa8df1c6a955",
       "upstream_path": "security/checker.go",
       "upstream_sha256": "f69551fc363d62bf31481f1906219472cfe15223bf7e7642fe12101a82f8dd94",
       "comparison": "modified"
@@ -630,7 +630,7 @@
     },
     {
       "path": "internal/vips/vips.go",
-      "local_sha256": "975653da059e785a085ce0aae3591884daf23fe102d6e4d12dd9ca7c398794f9",
+      "local_sha256": "52fceff55c28915a648c10fa01c7be6ef33571c4c710b4324212ff043a8a7f49",
       "upstream_path": "vips/vips.go",
       "upstream_sha256": "b8ae37055db446e69a7579446077f745dd696f824833e90baa69ed43616febd6",
       "comparison": "modified"
@@ -745,5 +745,5 @@
       "sha256": "b6c3b704f1b320add27ab41da2a954805a8cf4ff1509c5fd5b7397ef7595e951"
     }
   ],
-  "port_diff_sha256": "854f9dbb07497b7e9e2fbe4a732abfd216f385c869db4297f31e8313cc915182"
+  "port_diff_sha256": "967102fafa3178059f535f80d0443c3f0e05ada6bcb44e22784a6680844cc780"
 }

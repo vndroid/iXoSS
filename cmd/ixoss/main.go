@@ -66,6 +66,9 @@ type cacheLimits struct {
 	MaxAnimationFrames          int
 	MaxAnimationFrameResolution int
 	MaxResultDimension          int
+	// MaxSrcBands is a constant, keyed so results made before it existed are
+	// not served for sources it now refuses.
+	MaxSrcBands int
 }
 
 // cacheVariant includes pipeline and encoder configuration so restarts cannot
@@ -99,6 +102,7 @@ func cacheVariant(pc processing.Config, vc vips.Config, sc security.Config) (str
 		MaxAnimationFrames:          sc.MaxAnimationFrames,
 		MaxAnimationFrameResolution: sc.MaxAnimationFrameResolution,
 		MaxResultDimension:          sc.MaxResultDimension,
+		MaxSrcBands:                 security.MaxSrcBands,
 	}})
 	return string(variant), err
 }

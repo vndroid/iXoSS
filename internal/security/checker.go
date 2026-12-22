@@ -5,6 +5,8 @@
 package security
 
 import (
+	"fmt"
+
 	"github.com/vndroid/iXoSS/internal/options"
 	"github.com/vndroid/iXoSS/internal/options/keys"
 )
@@ -68,6 +70,24 @@ func (s *Checker) MaxResultDimension(o *options.Options) int {
 func (s *Checker) CheckAnimationFrames(o *options.Options, frames int) error {
 	if limit := s.MaxAnimationFrames(o); frames > limit {
 		return newAnimationFramesError(frames, limit)
+	}
+	return nil
+}
+
+// MaxSrcBands is the most channels a source image may have: CMYK plus alpha.
+//
+// The pixel budget counts pixels, not bytes, and every band multiplies the
+// memory each one takes. A TIFF can declare thousands of extra samples, so a
+// source well inside MaxSrcResolution could still exhaust memory once decoded.
+const MaxSrcBands = 5
+
+// CheckBands refuses a decoded source with more bands than MaxSrcBands. Call it
+// after a libvips load, which reads the band count from the header without
+// decoding pixels.
+func CheckBands(bands int) error {
+	if bands > MaxSrcBands {
+		return newImageResolutionError(fmt.Sprintf(
+			"Source image has %d bands, limit is %d", bands, MaxSrcBands))
 	}
 	return nil
 }

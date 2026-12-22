@@ -128,8 +128,9 @@ func TestPNGLimitKeyedWhenMetadataKept(t *testing.T) {
 }
 
 // Clearing settings must not move default deployments to new keys. The shape
-// last changed when the limits joined it, deliberately: entries written before
-// then may hold results the current limits refuse, and nothing marks which.
+// last changed when the band limit joined the limits, deliberately: entries
+// written before then may hold results the current limits refuse, and nothing
+// marks which.
 func TestDefaultCacheIdentityUnchanged(t *testing.T) {
 	pc, vc, sc := processing.NewDefaultConfig(), vips.NewDefaultConfig(), security.NewDefaultConfig()
 	previous, err := json.Marshal(struct {
@@ -141,8 +142,8 @@ func TestDefaultCacheIdentityUnchanged(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := strings.TrimSuffix(string(previous), "{}}") + fmt.Sprintf(
-		`{"MaxSrcResolution":%d,"MaxAnimationFrames":%d,"MaxAnimationFrameResolution":0,"MaxResultDimension":0}}`,
-		security.DefaultMaxSrcResolution, security.DefaultMaxAnimationFrames)
+		`{"MaxSrcResolution":%d,"MaxAnimationFrames":%d,"MaxAnimationFrameResolution":0,"MaxResultDimension":0,"MaxSrcBands":%d}}`,
+		security.DefaultMaxSrcResolution, security.DefaultMaxAnimationFrames, security.MaxSrcBands)
 	variant, err := cacheVariant(pc, vc, sc)
 	if err != nil {
 		t.Fatal(err)
