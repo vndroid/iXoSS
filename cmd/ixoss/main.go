@@ -293,8 +293,9 @@ func run() error {
 	case err := <-errCh:
 		return err
 	case <-stop:
-		slog.Info("shutting down")
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		grace := shutdownGrace(hc.ProcessTimeout)
+		slog.Info("shutting down", "grace", grace)
+		ctx, cancel := context.WithTimeout(context.Background(), grace)
 		defer cancel()
 		var err error
 		if adminSrv != nil {
@@ -305,8 +306,22 @@ func run() error {
 		if metricsSrv != nil {
 			err = errors.Join(err, metricsSrv.Shutdown(ctx))
 		}
+		if errors.Is(err, context.DeadlineExceeded) {
+			// The stop was asked for and has happened; requests still running are
+			// cut off. That is worth a warning, not a fatal exit status.
+			slog.Warn("shutdown grace ended with requests still running", "grace", grace)
+			return nil
+		}
 		return err
 	}
+}
+
+// shutdownGrace is how long a stop waits for requests in flight: the longest
+// a transform may run, plus time to send its result. A grace shorter than the
+// processing timeout cut off work the timeout still allowed.
+func shutdownGrace(processTimeout time.Duration) time.Duration {
+	const minGrace, send = 15 * time.Second, 5 * time.Second
+	return max(minGrace, processTimeout+send)
 }
 
 // formatNames spells a list of types the way a request would, so what the log

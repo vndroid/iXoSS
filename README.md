@@ -1024,6 +1024,12 @@ docker compose -f compose.example.yaml up -d --build
 Both examples add `SYS_NICE` to allow the HEIC encoder's NUMA memory policy
 calls and avoid `set_mempolicy: Operation not permitted` messages at startup.
 
+On `SIGTERM` the server stops accepting requests and gives those in flight
+`IXOSS_PROCESS_TIMEOUT_MS` plus five seconds, at least 15 seconds, to finish.
+Docker kills a container 10 seconds after asking it to stop unless told
+otherwise, so the Compose example sets `stop_grace_period: 30s`; with
+`docker run`, pass `--stop-timeout 30`.
+
 Ubuntu 24.04:
 
 ```sh

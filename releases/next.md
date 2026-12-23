@@ -28,8 +28,14 @@
 - `x-oss-process=image/average-hue` answers are cached and concurrent
   requests for the same image share one decode; the response now
   carries `X-IXoSS-Cache`.
+- On `SIGTERM` requests in flight get `IXOSS_PROCESS_TIMEOUT_MS` plus
+  five seconds, at least 15 seconds, instead of a fixed 15 seconds, and
+  running out of that time is a warning with exit status 0 instead of a
+  fatal error.
 
 ## Upgrade notes
 
 - A deployment that started with an `ignoring unparseable value`
   warning now fails to start until that variable is fixed or removed.
+- Give the container at least 30 seconds to stop, for example
+  `stop_grace_period: 30s` in Compose or `docker run --stop-timeout 30`.

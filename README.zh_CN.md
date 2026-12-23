@@ -878,6 +878,11 @@ docker compose -f compose.example.yaml up -d --build
 两个示例都添加了 `SYS_NICE` 以允许 HEIC 编码器的 NUMA 内存策略调用，
 避免启动时出现 `set_mempolicy: Operation not permitted` 消息。
 
+收到 `SIGTERM` 后，服务停止接受新请求，并给正在处理的请求留出
+`IXOSS_PROCESS_TIMEOUT_MS` 加 5 秒（至少 15 秒）完成。Docker 默认在要求停止
+10 秒后强制结束容器，所以 Compose 示例设置了 `stop_grace_period: 30s`；
+使用 `docker run` 时请加 `--stop-timeout 30`。
+
 Ubuntu 24.04：
 
 ```sh

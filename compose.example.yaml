@@ -7,6 +7,10 @@ services:
       context: .
     image: ixoss:alpine3.24
     restart: unless-stopped
+    # A stop lets requests in flight finish for the processing timeout
+    # (IXOSS_PROCESS_TIMEOUT_MS, 20 s by default) plus 5 s. Docker's own
+    # default is 10 s before it kills the container.
+    stop_grace_period: 30s
     ports:
       - "8080:8080"
     environment:
