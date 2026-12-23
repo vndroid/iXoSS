@@ -28,6 +28,7 @@ import (
 
 	"github.com/vndroid/iXoSS/internal/auximageprovider"
 	"github.com/vndroid/iXoSS/internal/cache"
+	"github.com/vndroid/iXoSS/internal/decode"
 	"github.com/vndroid/iXoSS/internal/imagedata"
 	"github.com/vndroid/iXoSS/internal/imageinfo"
 	"github.com/vndroid/iXoSS/internal/imagetype"
@@ -40,6 +41,7 @@ import (
 	"github.com/vndroid/iXoSS/internal/source"
 	"github.com/vndroid/iXoSS/internal/vips"
 	"github.com/vndroid/iXoSS/internal/vips/color"
+	"github.com/vndroid/iXoSS/internal/watermark"
 )
 
 // The info handler asks the source for exactly imageinfo's header window, so
@@ -138,28 +140,6 @@ type SignatureVerifier interface {
 // real filename. A query parameter leaves the key alone.
 const SignatureQueryKey = "x-ixoss-signature"
 
-// Watermark budgets. See the watermarkProvider doc comment for why there are
-// three of them and what each one actually stops.
-const (
-	// DefaultMaxWatermarkBytes is one watermark on the wire. Generous for a
-	// logo, and small enough that the cache budget below holds several.
-	DefaultMaxWatermarkBytes = 16 << 20
-
-	// DefaultMaxWatermarkResolution is one watermark in pixels.
-	//
-	// 8 MP is a 2828x2828 square or a 4000x2000 banner — far more than any
-	// real watermark needs, and 31x below the source image's 250 MP budget,
-	// which is the ceiling this replaces. Measured cost scales at roughly
-	// 3 MB of RSS per megapixel, so 8 MP is about 25 MB per concurrent use;
-	// the 144 MP image that prompted this was 444 MB. Raise it if a deployment
-	// genuinely composites something huge, and multiply by IXOSS_CONCURRENCY
-	// when deciding how far.
-	DefaultMaxWatermarkResolution = 8_000_000
-
-	// DefaultWatermarkCacheBytes is every retained watermark added together.
-	DefaultWatermarkCacheBytes = 64 << 20
-)
-
 // NewDefaultConfig returns usable defaults.
 func NewDefaultConfig() Config {
 	return Config{
@@ -170,9 +150,9 @@ func NewDefaultConfig() Config {
 		CacheControl:   "public, max-age=300",
 		Evict:          cache.EvictConfig{MaxBytes: cache.DefaultMaxBytes, Interval: 10 * time.Minute},
 
-		MaxWatermarkBytes:      DefaultMaxWatermarkBytes,
-		MaxWatermarkResolution: DefaultMaxWatermarkResolution,
-		WatermarkCacheBytes:    DefaultWatermarkCacheBytes,
+		MaxWatermarkBytes:      watermark.DefaultMaxBytes,
+		MaxWatermarkResolution: watermark.DefaultMaxResolution,
+		WatermarkCacheBytes:    watermark.DefaultCacheBytes,
 	}
 }
 
@@ -196,7 +176,7 @@ type Server struct {
 
 	// watermarks is handed to the processor at construction time; it reads the
 	// requested object key out of each request's options.
-	watermarks           *watermarkProvider
+	watermarks           *watermark.Provider
 	fixedWatermarkDigest string
 
 	// verifier is nil unless a key and salt are configured, so the check costs
@@ -237,8 +217,13 @@ func New(cfg Config, newProcessor func(auximageprovider.Provider) (*processing.P
 			src.Close()
 		}
 	}()
-	watermarks := newWatermarkProvider(src, cfg)
-	fixedDigest, err := watermarks.loadFixed(cfg.FixedWatermark)
+	watermarks := watermark.New(src, watermark.Config{
+		MaxBytes:      cfg.MaxWatermarkBytes,
+		MaxResolution: cfg.MaxWatermarkResolution,
+		CacheBytes:    cfg.WatermarkCacheBytes,
+		Timeout:       cfg.ProcessTimeout,
+	})
+	fixedDigest, err := watermarks.LoadFixed(cfg.FixedWatermark)
 	if err != nil {
 		return nil, fmt.Errorf("load fixed watermark: %w", err)
 	}
@@ -693,7 +678,7 @@ func (s *Server) averageHue(ctx context.Context, b []byte) (color.RGB, error) {
 
 	// One frame is enough: an animation's mean colour is not worth decoding
 	// every frame for, and OSS reports a single value too.
-	if err := loadFrame(ctx, img, data, s.checkHueDimensions); err != nil {
+	if err := decode.LoadFrame(ctx, img, data, s.checkHueDimensions); err != nil {
 		return color.RGB{}, err
 	}
 
@@ -836,7 +821,7 @@ func (s *Server) infoViaVips(ctx context.Context, obj *source.Object, partial *i
 	}
 	defer data.Close()
 
-	head, err := readHeader(ctx, data, partial.Exif == nil)
+	head, err := decode.ReadHeader(ctx, data, partial.Exif == nil)
 	if err != nil {
 		return nil, err
 	}
@@ -845,15 +830,15 @@ func (s *Server) infoViaVips(ctx context.Context, obj *source.Object, partial *i
 
 	// Zero width is how Read reports that it never got as far as the geometry.
 	if out.ImageWidth == 0 {
-		out.ImageWidth = head.width
-		out.ImageHeight = head.height
+		out.ImageWidth = head.Width
+		out.ImageHeight = head.Height
 	}
 
 	// The header's page count is the container's own, not the number of frames
 	// a load pulls in, so it is the real answer for an animated WebP or a GIF
 	// longer than the header window.
 	if !out.FrameCountKnown {
-		out.FrameCount = head.pages
+		out.FrameCount = head.Pages
 		out.FrameCountKnown = true
 	}
 
@@ -863,8 +848,8 @@ func (s *Server) infoViaVips(ctx context.Context, obj *source.Object, partial *i
 	// this the response has eight fields and — worse — reports the *defaults*
 	// for XResolution, YResolution and ResolutionUnit, which is not a gap in the
 	// answer but a wrong one.
-	if out.Exif == nil && len(head.exif) > 0 {
-		imageinfo.ApplyEXIF(&out, head.exif)
+	if out.Exif == nil && len(head.EXIF) > 0 {
+		imageinfo.ApplyEXIF(&out, head.EXIF)
 	}
 
 	return &out, ctx.Err()
@@ -902,20 +887,20 @@ func (s *Server) serveProcessed(w http.ResponseWriter, r *http.Request, chain *o
 	}
 	path, err := chain.WatermarkPath()
 	if err != nil {
-		s.failProcess(w, r, ErrBadWatermark)
+		s.failProcess(w, r, watermark.ErrBad)
 		return
 	}
 	var mark *source.Info
 	if path != "" {
 		mark, err = s.src.Stat(r.Context(), "/"+path)
 		if err != nil {
-			s.failProcess(w, r, ErrBadWatermark)
+			s.failProcess(w, r, watermark.ErrBad)
 			return
 		}
-		variant += "\x00image-watermark-v1:" + watermarkIdentity(*mark)
+		variant += "\x00image-watermark-v1:" + watermark.Identity(*mark)
 	}
 	if hasWatermark(chain) {
-		variant += s.watermarks.limitsIdentity(path != "")
+		variant += s.watermarks.LimitsIdentity(path != "")
 	}
 	key := s.cacheKey(info, "processed-v2\x00"+variant+"\x00"+raw+"\x00"+accept)
 	flightKey := key.Hash()
@@ -950,7 +935,7 @@ func (s *Server) serveProcessed(w http.ResponseWriter, r *http.Request, chain *o
 	// only when every request waiting for it has gone.
 	res, err, shared := s.flight.DoContext(r.Context(), flightKey, func(ctx context.Context) (any, error) {
 		if mark != nil {
-			ctx = context.WithValue(ctx, watermarkSourceKey{}, *mark)
+			ctx = watermark.WithSource(ctx, *mark)
 		}
 		return s.process(ctx, r.URL.Path, chain, negotiated)
 	})
@@ -1095,8 +1080,8 @@ func (s *Server) sourceSize(ctx context.Context, data imagedata.ImageData) (int,
 	// exactly the action that needs the source dimensions.
 	var unsupported imageinfo.ErrUnsupportedContainer
 	if errors.As(err, &unsupported) || errors.Is(err, imageinfo.ErrHeaderTooShort) {
-		head, lerr := readHeader(ctx, data, false)
-		return head.width, head.height, lerr
+		head, lerr := decode.ReadHeader(ctx, data, false)
+		return head.Width, head.Height, lerr
 	}
 	if err != nil {
 		return 0, 0, err
@@ -1269,15 +1254,15 @@ func (s *Server) failProcess(w http.ResponseWriter, r *http.Request, err error) 
 		s.fail(w, r, http.StatusBadRequest, "InvalidArgument", argErr.Error())
 		return
 	}
-	if errors.Is(err, ErrBadWatermark) {
-		s.fail(w, r, http.StatusBadRequest, "InvalidArgument", ErrBadWatermark.Error())
+	if errors.Is(err, watermark.ErrBad) {
+		s.fail(w, r, http.StatusBadRequest, "InvalidArgument", watermark.ErrBad.Error())
 		return
 	}
-	if errors.Is(err, ErrWatermarkTooLarge) {
+	if errors.Is(err, watermark.ErrTooLarge) {
 		// 413 rather than 400: the request is well-formed, the object it names
 		// is simply bigger than this deployment will composite. Same status a
 		// too-large source gets, for the same reason.
-		s.fail(w, r, http.StatusRequestEntityTooLarge, "SourceTooLarge", ErrWatermarkTooLarge.Error())
+		s.fail(w, r, http.StatusRequestEntityTooLarge, "SourceTooLarge", watermark.ErrTooLarge.Error())
 		return
 	}
 	// Canceled means every client waiting for the work has gone; it is not an

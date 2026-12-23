@@ -1,4 +1,9 @@
-package httpserver
+// Package watermark supplies the watermark images the processing pipeline
+// composites: a fixed one configured at startup, or the object key, text, or
+// both that an OSS `watermark` action names. It fetches objects through the
+// same source as the image being served, renders text with Pango, and keeps
+// what it built in a bounded in-memory cache.
+package watermark
 
 import (
 	"bytes"
@@ -19,6 +24,7 @@ import (
 
 	"github.com/vndroid/iXoSS/internal/auximageprovider"
 	"github.com/vndroid/iXoSS/internal/cache"
+	"github.com/vndroid/iXoSS/internal/decode"
 	"github.com/vndroid/iXoSS/internal/imagedata"
 	"github.com/vndroid/iXoSS/internal/imageinfo"
 	"github.com/vndroid/iXoSS/internal/imagetype"
@@ -30,7 +36,49 @@ import (
 	"github.com/vndroid/iXoSS/internal/vips/color"
 )
 
-// watermarkProvider supplies the watermark image the pipeline composites.
+// Budgets. See the Provider doc comment for why there are three of them and
+// what each one actually stops.
+const (
+	// DefaultMaxBytes is one watermark on the wire. Generous for a
+	// logo, and small enough that the cache budget below holds several.
+	DefaultMaxBytes = 16 << 20
+
+	// DefaultMaxResolution is one watermark in pixels.
+	//
+	// 8 MP is a 2828x2828 square or a 4000x2000 banner — far more than any
+	// real watermark needs, and 31x below the source image's 250 MP budget,
+	// which is the ceiling this replaces. Measured cost scales at roughly
+	// 3 MB of RSS per megapixel, so 8 MP is about 25 MB per concurrent use;
+	// the 144 MP image that prompted this was 444 MB. Raise it if a deployment
+	// genuinely composites something huge, and multiply by IXOSS_CONCURRENCY
+	// when deciding how far.
+	DefaultMaxResolution = 8_000_000
+
+	// DefaultCacheBytes is every retained watermark added together.
+	DefaultCacheBytes = 64 << 20
+)
+
+// Config holds the provider's budgets. A zero or negative budget means its
+// default.
+type Config struct {
+	// MaxBytes bounds one encoded watermark file: IXOSS_MAX_WATERMARK_BYTES.
+	MaxBytes int64
+	// MaxResolution bounds one watermark in pixels, counting every frame:
+	// IXOSS_MAX_WATERMARK_RESOLUTION.
+	MaxResolution int
+	// CacheBytes bounds every retained watermark added together:
+	// IXOSS_WATERMARK_CACHE_BYTES.
+	CacheBytes int64
+	// Timeout bounds one build. Zero leaves it unbounded.
+	Timeout time.Duration
+}
+
+// NewDefaultConfig returns the default budgets and no build timeout.
+func NewDefaultConfig() Config {
+	return Config{MaxBytes: DefaultMaxBytes, MaxResolution: DefaultMaxResolution, CacheBytes: DefaultCacheBytes}
+}
+
+// Provider supplies the watermark image the pipeline composites.
 //
 // A fixed watermark is loaded once at startup. An explicit OSS watermark
 // uses the object key or text supplied by the request instead.
@@ -60,7 +108,7 @@ import (
 // The retained bytes are the encoded file, not decoded pixels: the map holds
 // what was read from disk, and the decode happens per use inside the pipeline.
 // That is why cacheBytes can be modest while maxResolution has to be strict.
-type watermarkProvider struct {
+type Provider struct {
 	src source.Source
 
 	maxBytes      int64 // one encoded watermark file
@@ -103,14 +151,15 @@ type cachedWatermark struct {
 	used time.Time
 }
 
-func newWatermarkProvider(src source.Source, cfg Config) *watermarkProvider {
-	maxBytes := cfg.MaxWatermarkBytes
+// New returns a provider that fetches watermark objects from src.
+func New(src source.Source, cfg Config) *Provider {
+	maxBytes := cfg.MaxBytes
 	if maxBytes <= 0 {
-		maxBytes = DefaultMaxWatermarkBytes
+		maxBytes = DefaultMaxBytes
 	}
-	cacheBytes := cfg.WatermarkCacheBytes
+	cacheBytes := cfg.CacheBytes
 	if cacheBytes <= 0 {
-		cacheBytes = DefaultWatermarkCacheBytes
+		cacheBytes = DefaultCacheBytes
 	}
 	// A single admissible watermark must always fit the cache, or the store
 	// path starts declining entries it just paid to fetch. Where the two
@@ -122,22 +171,24 @@ func newWatermarkProvider(src source.Source, cfg Config) *watermarkProvider {
 			"cache_bytes", cacheBytes, "was_max_bytes", maxBytes)
 		maxBytes = cacheBytes
 	}
-	res := cfg.MaxWatermarkResolution
+	res := cfg.MaxResolution
 	if res <= 0 {
-		res = DefaultMaxWatermarkResolution
+		res = DefaultMaxResolution
 	}
 
-	return &watermarkProvider{
+	return &Provider{
 		src:           src,
 		maxBytes:      maxBytes,
 		maxResolution: res,
 		cacheBytes:    cacheBytes,
 		loaded:        make(map[string]*cachedWatermark),
-		timeout:       cfg.ProcessTimeout,
+		timeout:       cfg.Timeout,
 	}
 }
 
-func (p *watermarkProvider) loadFixed(c auximageprovider.StaticConfig) (string, error) {
+// LoadFixed reads and checks the startup watermark, and returns a digest of its
+// bytes for the processed cache key, or "" when none is configured.
+func (p *Provider) LoadFixed(c auximageprovider.StaticConfig) (string, error) {
 	b, err := auximageprovider.ReadStaticWatermark(c, p.maxBytes)
 	if err != nil || len(b) == 0 {
 		return "", err
@@ -157,7 +208,7 @@ func (p *watermarkProvider) loadFixed(c auximageprovider.StaticConfig) (string, 
 	defer vips.Cleanup()
 	img := new(vips.Image)
 	defer img.Clear()
-	if err := loadFrame(ctx, img, d, p.checkFrame); err != nil {
+	if err := decode.LoadFrame(ctx, img, d, p.checkFrame); err != nil {
 		return "", err
 	}
 	p.fixed = d.Ref()
@@ -165,14 +216,14 @@ func (p *watermarkProvider) loadFixed(c auximageprovider.StaticConfig) (string, 
 	return fmt.Sprintf("%x", sha256.Sum256(b)), nil
 }
 
-// limitsIdentity names the limits a request's watermark was accepted under, for
+// LimitsIdentity names the limits a request's watermark was accepted under, for
 // the processed cache key. A cache hit is served before the watermark is built,
 // so without them a result made under looser limits outlives a tightened one.
 //
 // These are the effective values: a small cache budget lowers maxBytes. Only a
 // watermark file has encoded bytes to limit, so text alone keeps its entries
 // when that limit changes. The fixed watermark is checked at startup instead.
-func (p *watermarkProvider) limitsIdentity(hasFile bool) string {
+func (p *Provider) LimitsIdentity(hasFile bool) string {
 	id := fmt.Sprintf("\x00watermark-limits-v1:%d", p.maxResolution)
 	if hasFile {
 		id += fmt.Sprintf(":%d", p.maxBytes)
@@ -228,14 +279,21 @@ func (s watermarkSpec) cacheKey() string {
 }
 
 // The transform and the provider must agree on the watermark version.
-type watermarkSourceKey struct{}
+type sourceKey struct{}
 
-func watermarkIdentity(info source.Info) string {
+// WithSource records the watermark object a transform's cache key was built
+// from, so the provider builds that version and no other.
+func WithSource(ctx context.Context, info source.Info) context.Context {
+	return context.WithValue(ctx, sourceKey{}, info)
+}
+
+// Identity names a watermark object's version for the processed cache key.
+func Identity(info source.Info) string {
 	return (cache.Key{SourcePath: info.Key, SourceSize: info.Size, SourceMod: info.ModTime}).Hash()
 }
 
 // Get implements auximageprovider.Provider.
-func (p *watermarkProvider) Get(ctx context.Context, o *options.Options) (imagedata.ImageData, http.Header, error) {
+func (p *Provider) Get(ctx context.Context, o *options.Options) (imagedata.ImageData, http.Header, error) {
 	spec := readWatermarkSpec(o)
 	if spec.path == "" && spec.text == "" {
 		p.mu.Lock()
@@ -248,16 +306,16 @@ func (p *watermarkProvider) Get(ctx context.Context, o *options.Options) (imaged
 
 	key := spec.cacheKey()
 	if spec.path != "" {
-		expected, ok := ctx.Value(watermarkSourceKey{}).(source.Info)
+		expected, ok := ctx.Value(sourceKey{}).(source.Info)
 		if !ok {
 			info, err := p.src.Stat(ctx, "/"+spec.path)
 			if err != nil {
-				return nil, nil, ErrBadWatermark
+				return nil, nil, ErrBad
 			}
 			expected = *info
 		}
 		spec.info = expected
-		key += ":" + watermarkIdentity(expected)
+		key += ":" + Identity(expected)
 	}
 
 	if d := p.hit(key, time.Now()); d != nil {
@@ -313,7 +371,7 @@ func (p *watermarkProvider) Get(ctx context.Context, o *options.Options) (imaged
 //
 // Taking the reference *inside* the lock is the whole point of the method. The
 // lookup and Ref must be atomic with respect to eviction and Close.
-func (p *watermarkProvider) hit(key string, now time.Time) imagedata.ImageData {
+func (p *Provider) hit(key string, now time.Time) imagedata.ImageData {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
@@ -327,7 +385,7 @@ func (p *watermarkProvider) hit(key string, now time.Time) imagedata.ImageData {
 
 // store hands the cache ownership of d. It always consumes the reference: what
 // it does not retain, it closes.
-func (p *watermarkProvider) store(key string, d imagedata.ImageData) {
+func (p *Provider) store(key string, d imagedata.ImageData) {
 	size := int64(0)
 	if n, err := d.Size(); err == nil {
 		size = int64(n)
@@ -361,7 +419,7 @@ func (p *watermarkProvider) store(key string, d imagedata.ImageData) {
 }
 
 // removeLocked drops one entry and the bytes it accounted for.
-func (p *watermarkProvider) removeLocked(key string) {
+func (p *Provider) removeLocked(key string) {
 	c, ok := p.loaded[key]
 	if !ok {
 		return
@@ -374,7 +432,7 @@ func (p *watermarkProvider) removeLocked(key string) {
 // evictLocked makes room for one more entry of `incoming` bytes.
 //
 // Remove the least recently used entries until both count and byte budgets fit.
-func (p *watermarkProvider) evictLocked(incoming int64) {
+func (p *Provider) evictLocked(incoming int64) {
 	for len(p.loaded) > 0 {
 		overCount := len(p.loaded) >= maxWatermarks
 		overBytes := p.cacheBytes > 0 && p.usedBytes+incoming > p.cacheBytes
@@ -399,7 +457,7 @@ func (p *watermarkProvider) evictLocked(incoming int64) {
 // PNG bytes, because the pipeline's watermark input is image data, not a live
 // vips image. The re-encode costs a few hundred microseconds on a line of text
 // and buys the whole existing watermark path unchanged.
-func (p *watermarkProvider) build(ctx context.Context, spec watermarkSpec) (imagedata.ImageData, error) {
+func (p *Provider) build(ctx context.Context, spec watermarkSpec) (imagedata.ImageData, error) {
 	if spec.text == "" {
 		b, err := p.fetch(ctx, spec)
 		if err != nil {
@@ -408,7 +466,7 @@ func (p *watermarkProvider) build(ctx context.Context, spec watermarkSpec) (imag
 
 		d, err := imagedata.NewFromBytes(b)
 		if err != nil {
-			return nil, ErrBadWatermark
+			return nil, ErrBad
 		}
 
 		return d, nil
@@ -444,7 +502,7 @@ func (p *watermarkProvider) build(ctx context.Context, spec watermarkSpec) (imag
 // served a 200 while adding 350 MB of RSS, and `text_<20 chars>,size_1000,
 // rotate_45` was refused downstream only *after* spending 598 MB — a refusal
 // that costs more than the work it refuses is not a limit.
-func (p *watermarkProvider) checkCanvas(img *vips.Image, what string) error {
+func (p *Provider) checkCanvas(img *vips.Image, what string) error {
 	if err := p.checkFrame(img.Width(), img.Height()); err != nil {
 		slog.Debug("watermark canvas too large",
 			"what", what, "width", img.Width(), "height", img.Height(), "limit", p.maxResolution)
@@ -454,15 +512,15 @@ func (p *watermarkProvider) checkCanvas(img *vips.Image, what string) error {
 }
 
 // checkFrame applies the pixel budget to one frame of a watermark. It is the
-// budget loadFrame is given for a watermark file, and the one checkCanvas
+// budget decode.LoadFrame is given for a watermark file, and the one checkCanvas
 // applies to a rendered one.
-func (p *watermarkProvider) checkFrame(width, height int) error {
+func (p *Provider) checkFrame(width, height int) error {
 	if p.maxResolution <= 0 {
 		return nil
 	}
 	px, ok := pixelCount(width, height, 1)
 	if !ok || px > int64(p.maxResolution) {
-		return ErrWatermarkTooLarge
+		return ErrTooLarge
 	}
 	return nil
 }
@@ -482,7 +540,7 @@ func (p *watermarkProvider) checkFrame(width, height int) error {
 // limit — it refuses to produce a canvas much past 32767 px wide — so the worst
 // case is one render of roughly that width, and the estimate's job is only to
 // keep the obviously absurd requests from reaching it at all.
-func (p *watermarkProvider) checkTextEstimate(spec watermarkSpec) error {
+func (p *Provider) checkTextEstimate(spec watermarkSpec) error {
 	if p.maxResolution <= 0 || spec.size <= 0 || spec.text == "" {
 		return nil
 	}
@@ -504,7 +562,7 @@ func (p *watermarkProvider) checkTextEstimate(spec watermarkSpec) error {
 		slog.Debug("watermark text refused before rendering",
 			"runes", longest, "lines", len(lines), "size", spec.size,
 			"at_least", w*h, "limit", p.maxResolution)
-		return ErrWatermarkTooLarge
+		return ErrTooLarge
 	}
 	return nil
 }
@@ -517,14 +575,14 @@ func (p *watermarkProvider) checkTextEstimate(spec watermarkSpec) error {
 // approximate and the canvas is not; and after the rotation, because rotating
 // a canvas 45 degrees grows its bounding box by up to half again and that
 // growth is what turned a 20-character request into 598 MB.
-func (p *watermarkProvider) renderText(spec watermarkSpec) (*vips.Image, error) {
+func (p *Provider) renderText(spec watermarkSpec) (*vips.Image, error) {
 	if err := p.checkTextEstimate(spec); err != nil {
 		return nil, err
 	}
 	return p.renderTextChecked(spec)
 }
 
-func (p *watermarkProvider) renderTextChecked(spec watermarkSpec) (*vips.Image, error) {
+func (p *Provider) renderTextChecked(spec watermarkSpec) (*vips.Image, error) {
 	// Pango sizes in points; at 72 dpi a point is a pixel, which is what OSS's
 	// `size_` means.
 	img, err := vips.NewText(vips.TextOptions{
@@ -543,7 +601,7 @@ func (p *watermarkProvider) renderTextChecked(spec watermarkSpec) (*vips.Image, 
 		ShadowSigma:  max(1.0, float64(spec.size)/20),
 	})
 	if err != nil {
-		return nil, ErrBadWatermarkText
+		return nil, ErrBadText
 	}
 
 	if err := p.checkCanvas(img, "text watermark"); err != nil {
@@ -571,7 +629,7 @@ func (p *watermarkProvider) renderTextChecked(spec watermarkSpec) (*vips.Image, 
 // OSS's `order_` decides which is on the left, `interval_` is the gap, and
 // `align_` is how the shorter of the two sits against the taller: top, middle or
 // bottom.
-func (p *watermarkProvider) joinImageAndText(ctx context.Context, text *vips.Image, spec watermarkSpec) error {
+func (p *Provider) joinImageAndText(ctx context.Context, text *vips.Image, spec watermarkSpec) error {
 	b, err := p.fetch(ctx, spec)
 	if err != nil {
 		return err
@@ -579,16 +637,16 @@ func (p *watermarkProvider) joinImageAndText(ctx context.Context, text *vips.Ima
 
 	data, err := imagedata.NewFromBytes(b)
 	if err != nil {
-		return ErrBadWatermark
+		return ErrBad
 	}
 	defer data.Close()
 
 	pic := new(vips.Image)
 	defer pic.Clear()
 
-	if err := loadFrame(ctx, pic, data, p.checkFrame); err != nil {
-		if errors.Is(err, errUndecodable) {
-			return ErrBadWatermark
+	if err := decode.LoadFrame(ctx, pic, data, p.checkFrame); err != nil {
+		if errors.Is(err, decode.ErrUndecodable) {
+			return ErrBad
 		}
 		return err
 	}
@@ -646,70 +704,73 @@ func alignOffset(align, outer, inner int) int {
 	}
 }
 
-// ErrBadWatermark reports a watermark key that names nothing servable.
+// ErrBad reports a watermark key that names nothing servable.
 //
 // Missing, unreadable, outside the root and "is a directory" all collapse to
 // this one error on purpose: the alternative tells a prober which paths exist,
 // which is the same reason the source handler answers 404 for an escape attempt.
-var ErrBadWatermark = errors.New("watermark image not found")
+var ErrBad = errors.New("watermark image not found")
 
-// ErrBadWatermarkText reports text libvips could not render — in practice a font
+// ErrBadText reports text libvips could not render — in practice a font
 // name that fontconfig resolves to nothing usable.
-var ErrBadWatermarkText = errors.New("watermark text could not be rendered")
+var ErrBadText = errors.New("watermark text could not be rendered")
 
-// ErrWatermarkTooLarge reports a watermark past IXOSS_MAX_WATERMARK_BYTES or
+// ErrTooLarge reports a watermark past IXOSS_MAX_WATERMARK_BYTES or
 // IXOSS_MAX_WATERMARK_RESOLUTION.
 //
-// Distinct from ErrBadWatermark on purpose. That one is deliberately vague,
+// Distinct from ErrBad on purpose. That one is deliberately vague,
 // because "which watermark keys exist" is information a prober wants. Here the
 // object exists and the caller named it, so vagueness protects nothing and
 // costs the operator the difference between raising a limit and debugging a
 // missing file that is not missing.
-var ErrWatermarkTooLarge = errors.New("watermark image is too large")
+var ErrTooLarge = errors.New("watermark image is too large")
 
 // fetch reads a watermark object through the same source, and the same size
 // bound, as the image being watermarked.
 //
-// Read failures collapse to ErrBadWatermark.
+// Read failures collapse to ErrBad.
 // That is a deliberate loss of detail: this runs inside the pipeline, where the
 // alternative is leaking which watermark keys exist to anyone who can guess at
 // them. The operator gets the real error in the log.
-func (p *watermarkProvider) fetch(ctx context.Context, spec watermarkSpec) ([]byte, error) {
+func (p *Provider) fetch(ctx context.Context, spec watermarkSpec) ([]byte, error) {
 	key := spec.path
 	obj, err := p.src.Open(ctx, "/"+key)
 	if err != nil {
 		slog.Debug("watermark fetch failed", "key", key, "error", err)
-		return nil, ErrBadWatermark
+		return nil, ErrBad
 	}
 	defer obj.Close()
 
 	// Never publish bytes from a replacement under the old cache identity.
 	if obj.Info != spec.info {
-		return nil, ErrBadWatermark
+		return nil, ErrBad
 	}
-	b, err := readAllContext(ctx, obj, p.maxBytes)
+	// Too large is not the same as not found, and reporting it as such sends
+	// an operator hunting for a file that is sitting right there. The
+	// vagueness of ErrBad buys something real — it stops a prober enumerating
+	// which keys exist — and here it buys nothing: the caller named an object
+	// that does exist, and its size is a property of their own request. The
+	// source path says 413 for the same reason.
+	if obj.Size > p.maxBytes {
+		slog.Debug("watermark too large", "key", key, "size", obj.Size, "limit", p.maxBytes)
+		return nil, ErrTooLarge
+	}
+	b, err := obj.ReadAllContext(ctx, p.maxBytes)
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		// Too large is not the same as not found, and reporting it as such
-		// sends an operator hunting for a file that is sitting right there.
-		// The vagueness of ErrBadWatermark buys something real — it stops a
-		// prober enumerating which keys exist — and here it buys nothing: the
-		// caller named an object that does exist, and its size is a property
-		// of their own request. The source path says 413 for the same reason.
-		var big errSourceTooLarge
-		if errors.As(err, &big) {
-			slog.Debug("watermark too large", "key", key, "error", err)
-			return nil, ErrWatermarkTooLarge
+		if errors.Is(err, source.ErrTooLarge) {
+			slog.Debug("watermark grew past the limit", "key", key, "limit", p.maxBytes)
+			return nil, ErrTooLarge
 		}
 		slog.Debug("watermark read failed", "key", key, "error", err)
-		return nil, ErrBadWatermark
+		return nil, ErrBad
 	}
 
 	if err := p.checkResolution(ctx, b); err != nil {
 		slog.Debug("watermark refused", "key", key, "error", err)
-		return nil, ErrWatermarkTooLarge
+		return nil, ErrTooLarge
 	}
 
 	return b, nil
@@ -728,7 +789,7 @@ func (p *watermarkProvider) fetch(ctx context.Context, spec watermarkSpec) ([]by
 //
 // Frames are multiplied in, the same way the source budget counts them: an
 // animated watermark is decoded frame by frame.
-func (p *watermarkProvider) checkResolution(ctx context.Context, b []byte) error {
+func (p *Provider) checkResolution(ctx context.Context, b []byte) error {
 	if p.maxResolution <= 0 {
 		return nil
 	}
@@ -790,15 +851,15 @@ func watermarkGeometry(ctx context.Context, b []byte) (w, h, frames int, err err
 	}
 	defer data.Close()
 
-	head, lerr := readHeader(ctx, data, false)
+	head, lerr := decode.ReadHeader(ctx, data, false)
 	if lerr != nil {
 		return 0, 0, 0, lerr
 	}
-	return head.width, head.height, head.pages, nil
+	return head.Width, head.Height, head.Pages, nil
 }
 
 // Close releases every cached watermark.
-func (p *watermarkProvider) Close() error {
+func (p *Provider) Close() error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	for k := range p.loaded {

@@ -1178,7 +1178,8 @@ bright,20/contrast,20 [ 0,  83, 179, 255, 255]
 水印提供者的缓存规则、签名和 info 回退。这些包中的大多数是纯逻辑，
 不需要 libvips，这是有意为之——参见下面关于 `Validate` 与 `CheckEncoders` 的说明。
 
-`internal/vips`、`internal/processing` 和 `internal/httpserver` 是例外，
+`internal/vips`、`internal/processing`、`internal/decode`、`internal/watermark`
+和 `internal/httpserver` 是例外，
 必须如此：它们的测试初始化真实的 libvips，在不可用时使测试进程失败
 而不是悄悄跳过广泛的覆盖。CI 必须安装 libvips 开发包和 `pkg-config`。
 它们检查 TIFF 是否加载、TIFF 守卫依赖的参数查找是否正确回答，

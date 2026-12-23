@@ -7,7 +7,9 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/vndroid/iXoSS/internal/decode"
 	"github.com/vndroid/iXoSS/internal/imagetype"
+	"github.com/vndroid/iXoSS/internal/testimage"
 )
 
 // countingReaderAt counts the bytes read through it.
@@ -23,8 +25,8 @@ func (c *countingReaderAt) ReadAt(p []byte, off int64) (int, error) {
 }
 
 func TestFileDataReadersStartAtZero(t *testing.T) {
-	requireTIFF(t)
-	b := bandsTIFF(t, 5)
+	testimage.RequireTIFF(t)
+	b := testimage.BandsTIFF(t, 5)
 	d, err := newFileData(bytes.NewReader(b), int64(len(b)))
 	if err != nil {
 		t.Fatal(err)
@@ -61,9 +63,9 @@ func TestFileDataReadersStartAtZero(t *testing.T) {
 // TestHeaderLoadFromFileReadsOnlyTheHeader is the reason fileData exists: the
 // geometry of a large object costs a header read, not the object.
 func TestHeaderLoadFromFileReadsOnlyTheHeader(t *testing.T) {
-	requireTIFF(t)
+	testimage.RequireTIFF(t)
 	const padding = 8 << 20
-	b := append(bandsTIFF(t, 5), make([]byte, padding)...)
+	b := append(testimage.BandsTIFF(t, 5), make([]byte, padding)...)
 	r := &countingReaderAt{r: bytes.NewReader(b)}
 	d, err := newFileData(r, int64(len(b)))
 	if err != nil {
@@ -71,12 +73,12 @@ func TestHeaderLoadFromFileReadsOnlyTheHeader(t *testing.T) {
 	}
 	defer d.Close()
 
-	h, err := readHeader(context.Background(), d, false)
+	h, err := decode.ReadHeader(context.Background(), d, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if h.width != 4 || h.height != 4 {
-		t.Fatalf("got %dx%d, want 4x4", h.width, h.height)
+	if h.Width != 4 || h.Height != 4 {
+		t.Fatalf("got %dx%d, want 4x4", h.Width, h.Height)
 	}
 	if n := r.n.Load(); n > 1<<20 {
 		t.Fatalf("a header load read %d of %d bytes", n, len(b))

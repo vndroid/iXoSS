@@ -1344,8 +1344,8 @@ and the info fallbacks. Most of those packages are pure logic and need no
 libvips, which is deliberate — see the note on `Validate` vs `CheckEncoders`
 below.
 
-`internal/vips`, `internal/processing`, and `internal/httpserver` are the
-exceptions, and have to be: their tests initialize the real libvips and fail
+`internal/vips`, `internal/processing`, `internal/decode`, `internal/watermark`
+and `internal/httpserver` are the exceptions, and have to be: their tests initialize the real libvips and fail
 the test process when it is unavailable rather than silently skipping broad
 coverage. CI must install the libvips development package and `pkg-config`.
 They check that a TIFF loads, that the argument lookup the TIFF guard

@@ -1,4 +1,4 @@
-package httpserver
+package watermark
 
 import (
 	"bytes"
@@ -13,11 +13,12 @@ import (
 	"github.com/vndroid/iXoSS/internal/options"
 	"github.com/vndroid/iXoSS/internal/ossprocess"
 	"github.com/vndroid/iXoSS/internal/source"
+	"github.com/vndroid/iXoSS/internal/testimage"
 )
 
 // newTestProvider returns a provider over a temp root holding one 4x4 PNG named
 // wm.png.
-func newTestProvider(t *testing.T) *watermarkProvider {
+func newTestProvider(t *testing.T) *Provider {
 	t.Helper()
 
 	dir := t.TempDir()
@@ -41,7 +42,7 @@ func newTestProvider(t *testing.T) *watermarkProvider {
 		t.Fatal(err)
 	}
 
-	return newWatermarkProvider(src, NewDefaultConfig())
+	return New(src, NewDefaultConfig())
 }
 
 func imageOptions(path string) *options.Options {
@@ -56,7 +57,7 @@ func textOptions(text string) *options.Options {
 	return o
 }
 
-func (p *watermarkProvider) size() int {
+func (p *Provider) size() int {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return len(p.loaded)
@@ -181,8 +182,8 @@ func TestWatermarkMissingObjectKey(t *testing.T) {
 	p := newTestProvider(t)
 	defer p.Close()
 
-	if _, _, err := p.Get(context.Background(), imageOptions("nope.png")); err != ErrBadWatermark {
-		t.Errorf("Get = %v, want %v", err, ErrBadWatermark)
+	if _, _, err := p.Get(context.Background(), imageOptions("nope.png")); err != ErrBad {
+		t.Errorf("Get = %v, want %v", err, ErrBad)
 	}
 	if got := p.size(); got != 0 {
 		t.Errorf("cache holds %d entries after a failed build, want 0", got)
@@ -199,8 +200,8 @@ func TestWatermarkTraversal(t *testing.T) {
 	defer p.Close()
 
 	for _, key := range []string{"../../etc/passwd", "/etc/passwd", "../../../../../../etc/hosts"} {
-		if _, _, err := p.Get(context.Background(), imageOptions(key)); err != ErrBadWatermark {
-			t.Errorf("Get(%q) = %v, want %v", key, err, ErrBadWatermark)
+		if _, _, err := p.Get(context.Background(), imageOptions(key)); err != ErrBad {
+			t.Errorf("Get(%q) = %v, want %v", key, err, ErrBad)
 		}
 	}
 }
@@ -213,14 +214,14 @@ func TestWatermarkChangedBetweenStatAndOpen(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(p.src.(*source.Local).Root(), "wm.png")
-	if err := os.WriteFile(path+".new", solidPNG(t, 9), 0600); err != nil {
+	if err := os.WriteFile(path+".new", testimage.SolidPNG(t, 9), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Rename(path+".new", path); err != nil {
 		t.Fatal(err)
 	}
-	ctx := context.WithValue(t.Context(), watermarkSourceKey{}, *info)
-	if _, _, err := p.Get(ctx, imageOptions("wm.png")); err != ErrBadWatermark || p.size() != 0 {
+	ctx := WithSource(t.Context(), *info)
+	if _, _, err := p.Get(ctx, imageOptions("wm.png")); err != ErrBad || p.size() != 0 {
 		t.Fatalf("stale watermark entry: %v, retained %d", err, p.size())
 	}
 }

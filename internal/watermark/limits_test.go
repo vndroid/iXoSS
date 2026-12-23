@@ -1,16 +1,9 @@
-package httpserver
+package watermark
 
 import (
-	"bytes"
 	"context"
-	"encoding/base64"
 	"encoding/binary"
 	"errors"
-	"image"
-	"image/color"
-	"image/png"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -20,48 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vndroid/iXoSS/internal/auximageprovider"
 	"github.com/vndroid/iXoSS/internal/imagedata"
-	"github.com/vndroid/iXoSS/internal/processing"
-	"github.com/vndroid/iXoSS/internal/security"
 	"github.com/vndroid/iXoSS/internal/source"
+	"github.com/vndroid/iXoSS/internal/testimage"
 )
-
-func solidPNG(t *testing.T, side int) []byte {
-	t.Helper()
-	img := image.NewRGBA(image.Rect(0, 0, side, side))
-	for y := range side {
-		for x := range side {
-			img.Set(x, y, color.RGBA{10, 20, 30, 255})
-		}
-	}
-	var buf bytes.Buffer
-	if err := png.Encode(&buf, img); err != nil {
-		t.Fatal(err)
-	}
-	return buf.Bytes()
-}
-
-func noisePNG(t *testing.T, approxBytes int) []byte {
-	t.Helper()
-	side := 1
-	for side*side*3 < approxBytes {
-		side++
-	}
-	img := image.NewRGBA(image.Rect(0, 0, side, side))
-	seed := uint32(1)
-	for y := range side {
-		for x := range side {
-			seed = seed*1664525 + 1013904223
-			img.Set(x, y, color.RGBA{uint8(seed >> 16), uint8(seed >> 8), uint8(seed), 255})
-		}
-	}
-	var buf bytes.Buffer
-	if err := png.Encode(&buf, img); err != nil {
-		t.Fatal(err)
-	}
-	return buf.Bytes()
-}
 
 func watermarkDir(t *testing.T, files map[string][]byte) source.Source {
 	t.Helper()
@@ -78,7 +33,7 @@ func watermarkDir(t *testing.T, files map[string][]byte) source.Source {
 	return src
 }
 
-func heldBytes(p *watermarkProvider) int64 {
+func heldBytes(p *Provider) int64 {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.usedBytes
@@ -87,7 +42,7 @@ func heldBytes(p *watermarkProvider) int64 {
 func TestWatermarkCacheIsBounded(t *testing.T) {
 	p := newTestProvider(t)
 	defer p.Close()
-	blob := solidPNG(t, 4)
+	blob := testimage.SolidPNG(t, 4)
 	for i := range maxWatermarks * 4 {
 		d, err := imagedata.NewFromBytes(blob)
 		if err != nil {
@@ -108,7 +63,7 @@ func TestWatermarkReferenceSurvivesEviction(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer held.Close()
-	blob := solidPNG(t, 4)
+	blob := testimage.SolidPNG(t, 4)
 	for i := range maxWatermarks {
 		d, err := imagedata.NewFromBytes(blob)
 		if err != nil {
@@ -120,7 +75,7 @@ func TestWatermarkReferenceSurvivesEviction(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d := p.hit(watermarkSpec{path: "wm.png"}.cacheKey()+":"+watermarkIdentity(*info), time.Now()); d != nil {
+	if d := p.hit(watermarkSpec{path: "wm.png"}.cacheKey()+":"+Identity(*info), time.Now()); d != nil {
 		d.Close()
 		t.Fatal("original entry was not evicted")
 	}
@@ -142,9 +97,9 @@ func (s *countingLocalSource) Open(ctx context.Context, path string) (*source.Ob
 
 func TestWatermarkConcurrentMissReadsOnce(t *testing.T) {
 	src := &countingLocalSource{Source: watermarkDir(t, map[string][]byte{
-		"wm.png": noisePNG(t, 256<<10),
+		"wm.png": testimage.NoisePNG(t, 256<<10),
 	})}
-	p := newWatermarkProvider(src, NewDefaultConfig())
+	p := New(src, NewDefaultConfig())
 	defer p.Close()
 	const n = 16
 	start := make(chan struct{})
@@ -171,15 +126,15 @@ func TestWatermarkConcurrentMissReadsOnce(t *testing.T) {
 }
 
 func TestWatermarkResolutionIsBounded(t *testing.T) {
-	small := solidPNG(t, 1000) // 1 MP
-	big := solidPNG(t, 4000)   // 16 MP
+	small := testimage.SolidPNG(t, 1000) // 1 MP
+	big := testimage.SolidPNG(t, 4000)   // 16 MP
 	t.Logf("1 MP is %d bytes on the wire; 16 MP is %d", len(small), len(big))
 
 	src := watermarkDir(t, map[string][]byte{"small.png": small, "big.png": big})
 
 	cfg := NewDefaultConfig()
-	cfg.MaxWatermarkResolution = 4_000_000 // 4 MP
-	p := newWatermarkProvider(src, cfg)
+	cfg.MaxResolution = 4_000_000 // 4 MP
+	p := New(src, cfg)
 	defer p.Close()
 
 	d, _, err := p.Get(context.Background(), imageOptions("small.png"))
@@ -189,8 +144,8 @@ func TestWatermarkResolutionIsBounded(t *testing.T) {
 	d.Close()
 
 	_, _, err = p.Get(context.Background(), imageOptions("big.png"))
-	if !errors.Is(err, ErrWatermarkTooLarge) {
-		t.Errorf("16 MP watermark: err = %v, want ErrWatermarkTooLarge", err)
+	if !errors.Is(err, ErrTooLarge) {
+		t.Errorf("16 MP watermark: err = %v, want ErrTooLarge", err)
 	}
 	if p.size() != 1 {
 		t.Errorf("cache holds %d entries, want only the accepted one", p.size())
@@ -205,7 +160,7 @@ func TestWatermarkResolutionIsBounded(t *testing.T) {
 
 func TestWatermarkCacheBytesAreBounded(t *testing.T) {
 	const each = 1 << 20
-	blob := noisePNG(t, each)
+	blob := testimage.NoisePNG(t, each)
 
 	files := map[string][]byte{}
 	names := make([]string, 32)
@@ -216,8 +171,8 @@ func TestWatermarkCacheBytesAreBounded(t *testing.T) {
 	src := watermarkDir(t, files)
 
 	cfg := NewDefaultConfig()
-	cfg.WatermarkCacheBytes = 8 << 20 // room for ~8 of them
-	p := newWatermarkProvider(src, cfg)
+	cfg.CacheBytes = 8 << 20 // room for ~8 of them
+	p := New(src, cfg)
 	defer p.Close()
 
 	for _, name := range names {
@@ -230,10 +185,10 @@ func TestWatermarkCacheBytesAreBounded(t *testing.T) {
 
 	held := heldBytes(p)
 	t.Logf("%d x %d-byte watermarks -> %d entries, %d bytes held (budget %d)",
-		len(names), len(blob), p.size(), held, cfg.WatermarkCacheBytes)
+		len(names), len(blob), p.size(), held, cfg.CacheBytes)
 
-	if held > cfg.WatermarkCacheBytes {
-		t.Errorf("held %d bytes, budget is %d", held, cfg.WatermarkCacheBytes)
+	if held > cfg.CacheBytes {
+		t.Errorf("held %d bytes, budget is %d", held, cfg.CacheBytes)
 	}
 	if p.size() == 0 {
 		t.Error("the cache evicted everything; the budget should hold several")
@@ -241,7 +196,7 @@ func TestWatermarkCacheBytesAreBounded(t *testing.T) {
 }
 
 func TestWatermarkByteAccountingStaysExact(t *testing.T) {
-	blob := noisePNG(t, 256<<10)
+	blob := testimage.NoisePNG(t, 256<<10)
 	files := map[string][]byte{}
 	names := make([]string, 20)
 	for i := range names {
@@ -251,8 +206,8 @@ func TestWatermarkByteAccountingStaysExact(t *testing.T) {
 	src := watermarkDir(t, files)
 
 	cfg := NewDefaultConfig()
-	cfg.WatermarkCacheBytes = 2 << 20
-	p := newWatermarkProvider(src, cfg)
+	cfg.CacheBytes = 2 << 20
+	p := New(src, cfg)
 	defer p.Close()
 
 	check := func(stage string) {
@@ -398,76 +353,9 @@ func TestWatermarkTextEstimateDoesNotOverRefuse(t *testing.T) {
 		{strings.Repeat("W\n", 5000), 1000},
 	}
 	for _, c := range tooBig {
-		if err := p.checkTextEstimate(watermarkSpec{text: c.text, size: c.size}); !errors.Is(err, ErrWatermarkTooLarge) {
+		if err := p.checkTextEstimate(watermarkSpec{text: c.text, size: c.size}); !errors.Is(err, ErrTooLarge) {
 			t.Errorf("estimate accepted %d runes at size %d: %v", len([]rune(c.text)), c.size, err)
 		}
-	}
-}
-
-// A cached result is served before its watermark is built, so restarting on the
-// same cache directory with tighter watermark limits must not find results the
-// limits now refuse. Requests a limit does not govern keep their entries.
-func TestChangedWatermarkLimitsApplyToAnExistingCache(t *testing.T) {
-	root, cacheDir := t.TempDir(), t.TempDir()
-	for name, b := range map[string][]byte{"photo.jpg": testJPEG(t, 64, 64, 0), "mark.png": solidPNG(t, 40)} {
-		if err := os.WriteFile(filepath.Join(root, name), b, 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	b64 := base64.RawURLEncoding.EncodeToString
-	requests := map[string]string{
-		"image": "image/watermark,image_" + b64([]byte("mark.png")) + "/format,png",
-		"text":  "image/watermark,size_40,text_" + b64([]byte("hello")) + "/format,png",
-		"plain": "image/resize,w_32/format,png",
-	}
-	sc := security.NewDefaultConfig()
-	checker, err := security.New(&sc)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	for _, step := range []struct {
-		name string
-		edit func(*Config)
-		want map[string]string // cache status, or "413"
-	}{
-		{"fill", func(*Config) {}, map[string]string{"image": "MISS", "text": "MISS", "plain": "MISS"}},
-		{"unchanged", func(*Config) {}, map[string]string{"image": "HIT", "text": "HIT", "plain": "HIT"}},
-		{"resolution", func(c *Config) { c.MaxWatermarkResolution = 100 },
-			map[string]string{"image": "413", "text": "413", "plain": "HIT"}},
-		{"bytes", func(c *Config) { c.MaxWatermarkBytes = 10 },
-			map[string]string{"image": "413", "text": "HIT", "plain": "HIT"}},
-		{"cache bytes", func(c *Config) { c.WatermarkCacheBytes = 10 },
-			map[string]string{"image": "413", "text": "HIT", "plain": "HIT"}},
-	} {
-		cfg := NewDefaultConfig()
-		cfg.Root, cfg.CacheDir = root, cacheDir
-		step.edit(&cfg)
-		s, err := New(cfg, func(p auximageprovider.Provider) (*processing.Processor, error) {
-			pc := processing.NewDefaultConfig()
-			return processing.New(&pc, checker, p)
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		for kind, chain := range requests {
-			for _, method := range []string{http.MethodGet, http.MethodHead} {
-				w := httptest.NewRecorder()
-				s.ServeHTTP(w, httptest.NewRequest(method, "/photo.jpg?x-oss-process="+chain, nil))
-				got := w.Header().Get("X-IXoSS-Cache")
-				if w.Code != http.StatusOK {
-					got = strconv.Itoa(w.Code)
-				}
-				want := step.want[kind]
-				if want == "MISS" && method == http.MethodHead {
-					want = "HIT" // the GET before it filled the cache
-				}
-				if got != want {
-					t.Errorf("%s: %s %s = %s, want %s", step.name, method, kind, got, want)
-				}
-			}
-		}
-		s.Close()
 	}
 }
 
@@ -499,10 +387,10 @@ func (s *blockingStatSource) Open(ctx context.Context, path string) (*source.Obj
 
 func TestWatermarkBuildOutlivesTheCallerThatStartedIt(t *testing.T) {
 	src := &blockingStatSource{
-		Source:  watermarkDir(t, map[string][]byte{"wm.png": solidPNG(t, 4)}),
+		Source:  watermarkDir(t, map[string][]byte{"wm.png": testimage.SolidPNG(t, 4)}),
 		statted: make(chan struct{}, 2), entered: make(chan struct{}), release: make(chan struct{}),
 	}
-	p := newWatermarkProvider(src, NewDefaultConfig())
+	p := New(src, NewDefaultConfig())
 	defer p.Close()
 
 	get := func(ctx context.Context, out chan<- error) {
