@@ -231,7 +231,7 @@ func run() error {
 	}
 	defer srv.Close()
 
-	addr := env("IXOSS_BIND", ":8080")
+	addr := ev.str("IXOSS_BIND", ":8080")
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		return err
@@ -395,6 +395,17 @@ func (e *envReader) bool(name string, def bool) bool {
 		return def
 	}
 	return b
+}
+
+// str reads a string with a default of its own, which an empty value keeps,
+// as it does for a number: IXOSS_BIND= used to listen on whatever port the
+// system picked. Strings whose empty value means none, such as IXOSS_CACHE_DIR,
+// are read with env instead.
+func (e *envReader) str(name, def string) string {
+	if v, ok := e.lookup(name); ok {
+		return v
+	}
+	return def
 }
 
 func (e *envReader) err() error { return errors.Join(e.errs...) }

@@ -492,7 +492,7 @@ error naming the variable; it never runs with the default instead.
 | `IXOSS_CACHE_DIR` | *(unset — no cache)* | where transcoded results are stored; changing an output or pixel limit setting starts new entries |
 | `IXOSS_STYLES` | *(unset)* | JSON file mapping style names to `image/...` chains; loaded and validated at startup |
 | `IXOSS_PASSTHROUGH_NON_IMAGES` | `false` | allow the original-object endpoint to serve bytes that are not a registered image type; otherwise return `415` |
-| `IXOSS_BIND` | `:8080` | listen address |
+| `IXOSS_BIND` | `:8080` | listen address; an empty value means the default |
 | `IXOSS_MAX_CONNECTIONS` | `1024` | open client connections on the image listener; further clients wait; `0` removes the bound |
 | `IXOSS_CONCURRENCY` | `GOMAXPROCS` | simultaneous encodes, and whole sources held in memory |
 | `IXOSS_MAX_QUEUE` | `256` | requests waiting for one of those slots; `0` removes the bound |

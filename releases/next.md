@@ -65,6 +65,9 @@
 - A stop that runs out of grace with requests still running no longer
   shuts libvips down underneath them, which could crash the process as
   it exited.
+- An empty `IXOSS_BIND` listens on the default `:8080`. It used to
+  listen on whatever port the system picked, which the startup log did
+  not show.
 
 ## Security
 

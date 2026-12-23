@@ -79,3 +79,26 @@ func TestLogLevel(t *testing.T) {
 		t.Errorf("unset: %v, %v; want info", got, err)
 	}
 }
+
+// IXOSS_BIND= used to listen on a port the system picked, which the startup
+// log did not even show.
+func TestEnvReaderStringKeepsItsDefaultWhenEmpty(t *testing.T) {
+	var ev envReader
+	for _, v := range []string{"", " "} {
+		t.Setenv("IXOSS_TEST_ADDR", v)
+		if got := ev.str("IXOSS_TEST_ADDR", ":8080"); got != ":8080" {
+			t.Errorf("IXOSS_TEST_ADDR=%q gave %q, want the default", v, got)
+		}
+	}
+	t.Setenv("IXOSS_TEST_ADDR", "127.0.0.1:9000")
+	if got := ev.str("IXOSS_TEST_ADDR", ":8080"); got != "127.0.0.1:9000" {
+		t.Errorf("got %q, want the value set", got)
+	}
+	os.Unsetenv("IXOSS_TEST_ADDR")
+	if got := ev.str("IXOSS_TEST_ADDR", ":8080"); got != ":8080" {
+		t.Errorf("unset gave %q, want the default", got)
+	}
+	if err := ev.err(); err != nil {
+		t.Errorf("a string reported an error: %v", err)
+	}
+}
