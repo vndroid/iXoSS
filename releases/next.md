@@ -40,6 +40,9 @@
   constant use expired under `IXOSS_CACHE_MAX_AGE_HOURS` as if never
   read, and the size bound removed them in the order they were
   written.
+- A watermark object or text that several requests need at once no
+  longer fails all of them when the request that started building it
+  is cancelled or runs out of time.
 
 ## Upgrade notes
 

@@ -84,6 +84,9 @@ type watermarkProvider struct {
 
 	// flight coalesces concurrent first-time builds of the same watermark.
 	flight singleflight.Group
+	// timeout bounds one build, which no single caller's deadline does once
+	// several are waiting on it.
+	timeout time.Duration
 }
 
 // maxWatermarks bounds how many watermarks are retained, whatever they weigh.
@@ -130,6 +133,7 @@ func newWatermarkProvider(src source.Source, cfg Config) *watermarkProvider {
 		maxResolution: res,
 		cacheBytes:    cacheBytes,
 		loaded:        make(map[string]*cachedWatermark),
+		timeout:       cfg.ProcessTimeout,
 	}
 }
 
@@ -267,10 +271,19 @@ func (p *watermarkProvider) Get(ctx context.Context, o *options.Options) (imaged
 	// through the group would mean waiters referencing an image whose only
 	// other holder might be closing it at that moment, which is exactly the
 	// use-after-free this cache already had once.
-	_, err, _ := p.flight.Do(key, func() (any, error) {
+	//
+	// The build runs on the flight's context, not the first caller's: that
+	// caller giving up must not fail every request waiting on the same
+	// watermark.
+	_, err, _ := p.flight.DoContext(ctx, key, func(ctx context.Context) (any, error) {
 		if d := p.hit(key, time.Now()); d != nil {
 			d.Close()
 			return nil, nil
+		}
+		if p.timeout > 0 {
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithTimeout(ctx, p.timeout)
+			defer cancel()
 		}
 		d, err := p.build(ctx, spec)
 		if err != nil {

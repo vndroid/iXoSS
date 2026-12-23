@@ -470,3 +470,62 @@ func TestChangedWatermarkLimitsApplyToAnExistingCache(t *testing.T) {
 		s.Close()
 	}
 }
+
+// blockingStatSource reports each Stat, and holds the first Open until
+// released or its context ends.
+type blockingStatSource struct {
+	source.Source
+	statted, entered, release chan struct{}
+	first                     sync.Once
+}
+
+func (s *blockingStatSource) Stat(ctx context.Context, path string) (*source.Info, error) {
+	defer func() { s.statted <- struct{}{} }()
+	return s.Source.Stat(ctx, path)
+}
+
+func (s *blockingStatSource) Open(ctx context.Context, path string) (*source.Object, error) {
+	held := false
+	s.first.Do(func() { held = true; close(s.entered) })
+	if held {
+		select {
+		case <-s.release:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	return s.Source.Open(ctx, path)
+}
+
+func TestWatermarkBuildOutlivesTheCallerThatStartedIt(t *testing.T) {
+	src := &blockingStatSource{
+		Source:  watermarkDir(t, map[string][]byte{"wm.png": solidPNG(t, 4)}),
+		statted: make(chan struct{}, 2), entered: make(chan struct{}), release: make(chan struct{}),
+	}
+	p := newWatermarkProvider(src, NewDefaultConfig())
+	defer p.Close()
+
+	get := func(ctx context.Context, out chan<- error) {
+		d, _, err := p.Get(ctx, imageOptions("wm.png"))
+		if d != nil {
+			d.Close()
+		}
+		out <- err
+	}
+	firstCtx, cancelFirst := context.WithCancel(context.Background())
+	first, second := make(chan error, 1), make(chan error, 1)
+	go get(firstCtx, first)
+	<-src.statted
+	<-src.entered
+	go get(context.Background(), second)
+	<-src.statted
+	time.Sleep(50 * time.Millisecond) // let the second caller join the build
+
+	cancelFirst()
+	time.Sleep(20 * time.Millisecond)
+	close(src.release)
+	if err := <-second; err != nil {
+		t.Fatalf("the caller still waiting failed with the one that left: %v", err)
+	}
+	<-first
+}
