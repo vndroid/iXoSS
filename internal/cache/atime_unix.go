@@ -22,3 +22,11 @@ func atime(info os.FileInfo) time.Time {
 	}
 	return info.ModTime()
 }
+
+// identity is the file's device and inode, the pair os.SameFile compares.
+func identity(info os.FileInfo) fileID {
+	if st, ok := info.Sys().(*syscall.Stat_t); ok {
+		return fileID{dev: uint64(st.Dev), ino: st.Ino}
+	}
+	return fileID{dev: uint64(info.ModTime().UnixNano()), ino: uint64(info.Size())}
+}

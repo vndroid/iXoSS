@@ -3,6 +3,7 @@ package cache
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -287,5 +288,58 @@ func TestEarlySweepsAreSpacedByTheGap(t *testing.T) {
 	case <-swept:
 		t.Fatal("swept again inside the gap")
 	case <-time.After(300 * time.Millisecond):
+	}
+}
+
+// A sweep removes a file only if its name still holds the file it listed:
+// a result written over the name since then is newer than the sweep knows.
+func TestEvictSkipsAnEntryReplacedSinceTheWalk(t *testing.T) {
+	d, err := NewDisk(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	fill(t, d, 4, 100)
+	replaced := d.path(Key{SourcePath: "/img1.jpg", SourceSize: 1, SourceMod: 1, Chain: "c"})
+
+	oldBatch, oldHook := evictBatch, evictBatchReleased
+	t.Cleanup(func() { evictBatch, evictBatchReleased = oldBatch, oldHook })
+	evictBatch = 1
+	done := false
+	evictBatchReleased = func() {
+		if done {
+			return
+		}
+		done = true
+		// After the oldest entry goes, and before the next is looked at.
+		if err := os.WriteFile(replaced+".new", []byte("replacement"), 0o600); err != nil {
+			t.Error(err)
+		}
+		if err := os.Rename(replaced+".new", replaced); err != nil {
+			t.Error(err)
+		}
+	}
+
+	const entry = headerSize + 100
+	if _, _, err := d.Evict(EvictConfig{MaxBytes: 2 * entry, Interval: time.Minute}); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(replaced); err != nil || string(b) != "replacement" {
+		t.Errorf("the file written over an entry during the sweep: %q, %v; want it kept", b, err)
+	}
+}
+
+func TestEntryPathRoundTrip(t *testing.T) {
+	d, err := NewDisk(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := d.generationRoot(d.Snapshot().id)
+	path := d.path(Key{SourcePath: "/x.jpg"})
+	h, ok := entryHash(path)
+	if !ok || entryPath(root, h) != path {
+		t.Fatalf("entryHash(%q) = %x, %v; entryPath gives %q", path, h, ok, entryPath(root, h))
+	}
+	if _, ok := entryHash(filepath.Join(root, "ab", "cd", "short")); ok {
+		t.Error("a name that is not a digest was accepted")
 	}
 }

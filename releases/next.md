@@ -66,6 +66,9 @@
   9 MB JPEGs, peak memory fell from 136 MiB to 55 MiB, and on three
   concurrent resizes of a 13 MB animated GIF from 183 MiB to 111 MiB,
   with throughput unchanged.
+- A cache sweep keeps less about each file while it runs: one over
+  150,000 entries grew the process by 38 MiB instead of 81 MiB, in the
+  same time.
 
 ## Fixed
 

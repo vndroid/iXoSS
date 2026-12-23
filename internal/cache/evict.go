@@ -1,8 +1,11 @@
 package cache
 
 import (
+	"cmp"
+	"encoding/hex"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"slices"
 	"time"
 )
@@ -29,12 +32,44 @@ var evictBatchReleased = func() {}
 // than the interval, asks for one.
 const evictGap = 30 * time.Second
 
-// entry is one cached file, as seen by the sweeper.
+// entry is what the sweeper keeps of one cached file: enough to order it, to
+// account for it, and to tell when it comes to remove it whether its name
+// still holds the same file. A sweep holds one per file until it finishes, so
+// it keeps the key's digest rather than the path, and the file's identity
+// rather than its whole stat result.
 type entry struct {
-	path string
+	hash [32]byte // the path is rebuilt from it
 	size int64
-	used time.Time
-	info os.FileInfo
+	used int64 // access time, Unix nanoseconds
+	id   fileID
+}
+
+// fileID tells two files apart where os.SameFile would: by device and inode,
+// where the platform has them.
+type fileID struct{ dev, ino uint64 }
+
+// entryHash recovers the digest from a cache file's path, which walkEntries
+// has already checked ends in the fan-out's shape: ab/cd/ and a sixty-digit
+// name. It allocates nothing, since a sweep calls it once per file.
+func entryHash(path string) ([32]byte, bool) {
+	var h [32]byte
+	const tail = len("ab/cd/") + 60
+	if len(path) < tail {
+		return h, false
+	}
+	t := path[len(path)-tail:]
+	var hexed [64]byte
+	copy(hexed[:2], t[:2])
+	copy(hexed[2:4], t[3:5])
+	copy(hexed[4:], t[6:])
+	_, err := hex.Decode(h[:], hexed[:])
+	return h, err == nil
+}
+
+// entryPath is the inverse of entryHash.
+func entryPath(root string, h [32]byte) string {
+	s := hex.EncodeToString(h[:])
+	return filepath.Join(root, s[:2], s[2:4], s[4:])
 }
 
 // StartEvictor runs a sweep every cfg.Interval until stop is closed.
@@ -94,11 +129,16 @@ func (d *Disk) startEvictor(cfg EvictConfig, stop <-chan struct{}, gap time.Dura
 // Evict performs one sweep and reports what it removed.
 func (d *Disk) Evict(cfg EvictConfig) (removed int, freed int64, err error) {
 	gen := d.Snapshot()
+	root := d.generationRoot(gen.id)
 	var entries []entry
 	var total int64
 
-	err = walkEntries(d.generationRoot(gen.id), func(p string, info os.FileInfo) error {
-		entries = append(entries, entry{path: p, size: info.Size(), used: atime(info), info: info})
+	err = walkEntries(root, func(p string, info os.FileInfo) error {
+		h, ok := entryHash(p)
+		if !ok {
+			return nil
+		}
+		entries = append(entries, entry{hash: h, size: info.Size(), used: atime(info).UnixNano(), id: identity(info)})
 		total += info.Size()
 		return nil
 	})
@@ -109,7 +149,7 @@ func (d *Disk) Evict(cfg EvictConfig) (removed int, freed int64, err error) {
 	// Scan and sort without locking admission. Remove in short locked batches
 	// so lookups and writes are not stalled for a whole sweep, and stop as
 	// soon as a purge retires the generation being swept.
-	slices.SortFunc(entries, func(a, b entry) int { return a.used.Compare(b.used) })
+	slices.SortFunc(entries, func(a, b entry) int { return cmp.Compare(a.used, b.used) })
 	locked, batch := false, 0
 	release := func() {
 		if locked {
@@ -139,11 +179,12 @@ func (d *Disk) Evict(cfg EvictConfig) (removed int, freed int64, err error) {
 				release()
 			}
 		}()
-		current, err := os.Lstat(e.path)
-		if err != nil || !os.SameFile(e.info, current) {
+		path := entryPath(root, e.hash)
+		current, err := os.Lstat(path)
+		if err != nil || identity(current) != e.id {
 			return true
 		}
-		if err := os.Remove(e.path); err != nil {
+		if err := os.Remove(path); err != nil {
 			return true
 		}
 		d.addUsage(gen.id, -current.Size())
@@ -156,10 +197,10 @@ func (d *Disk) Evict(cfg EvictConfig) (removed int, freed int64, err error) {
 	// Age bound first: it is absolute, and dropping stale entries may already
 	// bring the total under the size bound.
 	if cfg.MaxAge > 0 {
-		cutoff := time.Now().Add(-cfg.MaxAge)
+		cutoff := time.Now().Add(-cfg.MaxAge).UnixNano()
 		kept := entries[:0]
 		for _, e := range entries {
-			if e.used.Before(cutoff) {
+			if e.used < cutoff {
 				if !drop(e) {
 					return removed, freed, nil
 				}
