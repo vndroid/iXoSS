@@ -94,6 +94,7 @@ COPY --from=build /out/source.tar.gz /ixoss-source.tar.gz
 # and ship twice. apk itself is removed once the packages are in: the image
 # never installs anything at run time, and without apk and busybox's TLS
 # helper nothing needs OpenSSL.
+# release.yml reads the image tag's Alpine version from this line.
 FROM alpine:3.24 AS rootfs
 # Trust this build's key only for installation; retain the normal Alpine keys.
 RUN --mount=type=bind,from=native-export,source=/apks,target=/tmp/native-apks \
