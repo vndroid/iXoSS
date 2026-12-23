@@ -1,5 +1,7 @@
 """The canonical-chain estimate, against hand-written log lines."""
 import io
+import os
+import tempfile
 import unittest
 
 import chain_duplicates as cd
@@ -41,7 +43,21 @@ class Summary(unittest.TestCase):
         out = io.StringIO()
         code = cd.main(["/dev/null"], out=out)
         self.assertEqual(code, 1)
-        self.assertIn("no request lines", out.getvalue())
+        self.assertIn("read 0 lines, 0 of them access log lines", out.getvalue())
+
+    def test_shows_what_it_read_when_no_line_is_a_request(self):
+        # What `docker logs WRONG 2>&1` pipes in, or a log above info level.
+        with tempfile.NamedTemporaryFile("w", suffix=".log", delete=False) as f:
+            f.write("Error response from daemon: No such container: ixoss\n")
+        self.addCleanup(os.remove, f.name)
+        out = io.StringIO()
+        self.assertEqual(cd.main([f.name], out=out), 1)
+        self.assertIn("No such container: ixoss", out.getvalue())
+        self.assertIn("IXOSS_LOG_LEVEL", out.getvalue())
+
+    def test_counts_access_lines_without_a_process(self):
+        s = cd.summarize([line("/a.jpg"), line("/b.jpg")])
+        self.assertEqual((s["read"], s["logged"], s["requests"]), (2, 2, 0))
 
 
 if __name__ == "__main__":
