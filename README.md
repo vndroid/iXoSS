@@ -498,7 +498,7 @@ unchanged:
 | `IXOSS_CORS_ORIGINS` | *(unset — CORS off)* | comma-separated HTTP(S) origins, or `*` for public reads |
 | `IXOSS_CACHE_MAX_BYTES` | `1073741824` (1 GiB) | maximum cached file bytes, zero disables the size bound |
 | `IXOSS_CACHE_MAX_AGE_HOURS` | `0` *(no age bound)* | evict entries untouched for longer |
-| `IXOSS_CACHE_EVICT_INTERVAL_MIN` | `10` | how often to sweep |
+| `IXOSS_CACHE_EVICT_INTERVAL_MIN` | `10` | how often to sweep; a write refused because the cache is full starts a sweep sooner, at most every 30 seconds |
 | `IXOSS_AVIF_SPEED` | `8` | 0 slowest/smallest .. 9 fastest/largest |
 | `IXOSS_MAX_ANIMATION_FRAMES` | `300` | refuse animations longer than this |
 | `IXOSS_MAX_SRC_RESOLUTION` | `250` *(megapixels)* | refuse sources and results of more pixels than this, counting every frame |

@@ -226,3 +226,66 @@ func TestEvictReleasesLockBetweenBatchesAndStopsAfterPurge(t *testing.T) {
 		t.Fatalf("removed %d entries, want only the batch before the purge (%d)", removed, evictBatch)
 	}
 }
+
+func TestRefusedWriteStartsAnEarlySweep(t *testing.T) {
+	const entry = headerSize + 100
+	d, err := NewBoundedDisk(t.TempDir(), 4*entry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fill(t, d, 4, 100)
+
+	stop := make(chan struct{})
+	defer close(stop)
+	swept := make(chan struct{}, 4)
+	d.startEvictor(EvictConfig{MaxBytes: 4 * entry, Interval: time.Hour}, stop, 0,
+		func() { swept <- struct{}{} })
+	<-swept // the first sweep, which finds the cache at its bound
+
+	k := Key{SourcePath: "/new.jpg", SourceSize: 1, SourceMod: 1, Chain: "c"}
+	if err := d.Put(k, make([]byte, 100)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Get(k); err != ErrMiss {
+		t.Fatalf("setup: a write past the bound was admitted (%v)", err)
+	}
+
+	select {
+	case <-swept:
+	case <-time.After(10 * time.Second):
+		t.Fatal("a refused write did not start a sweep before the interval")
+	}
+	if err := d.Put(k, make([]byte, 100)); err != nil {
+		t.Fatal(err)
+	}
+	e, err := d.Get(k)
+	if err != nil {
+		t.Fatalf("write after the early sweep: %v", err)
+	}
+	e.Close()
+}
+
+func TestEarlySweepsAreSpacedByTheGap(t *testing.T) {
+	const entry = headerSize + 100
+	d, err := NewBoundedDisk(t.TempDir(), 4*entry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fill(t, d, 4, 100)
+
+	stop := make(chan struct{})
+	defer close(stop)
+	swept := make(chan struct{}, 4)
+	d.startEvictor(EvictConfig{MaxBytes: 4 * entry, Interval: time.Hour}, stop, time.Hour,
+		func() { swept <- struct{}{} })
+	<-swept
+
+	if err := d.Put(Key{SourcePath: "/new.jpg"}, make([]byte, 100)); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-swept:
+		t.Fatal("swept again inside the gap")
+	case <-time.After(300 * time.Millisecond):
+	}
+}

@@ -423,7 +423,7 @@ Docker 镜像使用 libvips 8.19.0 和支持 APNG 的 libpng，转换为 WebP �
 | `IXOSS_CORS_ORIGINS` | *（未设置，关闭 CORS）* | 逗号分隔的 HTTP(S) 来源，或用 `*` 允许公开读取 |
 | `IXOSS_CACHE_MAX_BYTES` | `1073741824`（1 GiB） | 缓存文件字节上限，0 关闭容量限制 |
 | `IXOSS_CACHE_MAX_AGE_HOURS` | `0` *（无时间限制）* | 驱逐超过此时间未访问的条目 |
-| `IXOSS_CACHE_EVICT_INTERVAL_MIN` | `10` | 清扫频率 |
+| `IXOSS_CACHE_EVICT_INTERVAL_MIN` | `10` | 清扫频率；缓存已满导致写入被拒绝时会提前清扫，最多每 30 秒一次 |
 | `IXOSS_AVIF_SPEED` | `8` | 0 最慢/最小 .. 9 最快/最大 |
 | `IXOSS_MAX_ANIMATION_FRAMES` | `300` | 拒绝超过此长度的动画 |
 | `IXOSS_MAX_SRC_RESOLUTION` | `250` *（百万像素）* | 拒绝像素数超过此值的源图和输出，动画计入所有帧 |

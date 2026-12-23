@@ -40,6 +40,7 @@ type Disk struct {
 	purging         sync.Mutex
 	switching       sync.Mutex
 	reclaim         chan struct{}
+	full            chan struct{} // a write was refused for want of room
 	pressure        int64
 	maxBytes        int64
 	usedBytes       int64
@@ -56,7 +57,8 @@ func NewBoundedDisk(root string, maxBytes int64) (*Disk, error) {
 		return nil, err
 	}
 	d := &Disk{
-		root: root, maxBytes: maxBytes, reclaim: make(chan struct{}, 1),
+		root: root, maxBytes: maxBytes,
+		reclaim: make(chan struct{}, 1), full: make(chan struct{}, 1),
 	}
 	if err := d.loadGeneration(); err != nil {
 		return nil, err
@@ -248,6 +250,10 @@ func (g Generation) reserve(dir string, size int64) (*os.File, error) {
 		}
 		if size > d.maxBytes-d.usedBytes-d.reservedBytes {
 			d.pressure = max(d.pressure, size)
+			select {
+			case d.full <- struct{}{}:
+			default:
+			}
 			return nil, nil
 		}
 	}

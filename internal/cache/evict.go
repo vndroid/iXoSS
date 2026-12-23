@@ -25,6 +25,10 @@ var evictBatch = 256
 // evictBatchReleased runs after each batch; tests use it to interleave work.
 var evictBatchReleased = func() {}
 
+// evictGap is the shortest time between two sweeps when a refused write, rather
+// than the interval, asks for one.
+const evictGap = 30 * time.Second
+
 // entry is one cached file, as seen by the sweeper.
 type entry struct {
 	path string
@@ -35,26 +39,53 @@ type entry struct {
 
 // StartEvictor runs a sweep every cfg.Interval until stop is closed.
 //
-// When admission pressure occurs, the next sweep frees space for new entries.
+// A write refused for want of room starts a sweep early, which frees space for
+// new entries. Waiting for the interval instead left a full cache refusing
+// every result for up to that long, each one encoded again on the next request
+// and refused again.
 func (d *Disk) StartEvictor(cfg EvictConfig, stop <-chan struct{}) {
+	d.startEvictor(cfg, stop, evictGap, func() {})
+}
+
+// startEvictor is StartEvictor with the early-sweep gap given, and a hook run
+// after each sweep, for tests.
+func (d *Disk) startEvictor(cfg EvictConfig, stop <-chan struct{}, gap time.Duration, swept func()) {
 	if cfg.Interval <= 0 || (cfg.MaxBytes <= 0 && cfg.MaxAge <= 0) {
 		return
 	}
+	// A refused write never waits longer than the interval would have.
+	gap = min(gap, cfg.Interval)
 
 	go func() {
 		t := time.NewTicker(cfg.Interval)
 		defer t.Stop()
 		for {
+			began := time.Now()
 			removed, freed, err := d.Evict(cfg)
 			if err != nil {
 				slog.Warn("cache eviction failed", "error", err)
 			} else if removed > 0 {
 				slog.Info("cache evicted", "entries", removed, "bytes", freed)
 			}
+			swept()
+			t.Reset(cfg.Interval)
 			select {
 			case <-stop:
 				return
 			case <-t.C:
+			case <-d.full:
+				// Not more often than gap: a cache that cannot make room, because
+				// its bytes belong to a purge still being reclaimed, would
+				// otherwise walk itself continuously.
+				if wait := gap - time.Since(began); wait > 0 {
+					timer := time.NewTimer(wait)
+					select {
+					case <-stop:
+						timer.Stop()
+						return
+					case <-timer.C:
+					}
+				}
 			}
 		}
 	}()

@@ -10,5 +10,8 @@
   and requests that may be answered with the original file unchanged,
   now read the image header in place instead of reading the whole
   source into memory first.
+- When the disk cache is full and refuses a result, eviction now runs
+  soon after, at most every 30 seconds, instead of waiting for the
+  next `IXOSS_CACHE_EVICT_INTERVAL_MIN` sweep.
 
 ## Upgrade notes
