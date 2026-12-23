@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 
 	"github.com/vndroid/iXoSS/internal/ensure"
 )
@@ -86,8 +87,15 @@ func LoadConfigFromEnv(c *Config) (*Config, error) {
 	c = ensure.Ensure(c, NewDefaultConfig)
 
 	var errs []error
+	// An empty value means unset, as it does for every other IXOSS_ number and
+	// switch, so VAR= in a Compose file keeps the default rather than stopping
+	// the start.
+	lookup := func(name string) (string, bool) {
+		v, ok := os.LookupEnv(name)
+		return v, ok && strings.TrimSpace(v) != ""
+	}
 	envBool := func(name string, dst *bool) {
-		if v, ok := os.LookupEnv(name); ok {
+		if v, ok := lookup(name); ok {
 			b, err := strconv.ParseBool(v)
 			if err != nil {
 				errs = append(errs, fmt.Errorf("%s: expected a boolean, got %q", name, v))
@@ -97,7 +105,7 @@ func LoadConfigFromEnv(c *Config) (*Config, error) {
 		}
 	}
 	envInt := func(name string, dst *int) {
-		if v, ok := os.LookupEnv(name); ok {
+		if v, ok := lookup(name); ok {
 			i, err := strconv.Atoi(v)
 			if err != nil {
 				errs = append(errs, fmt.Errorf("%s: expected an integer, got %q", name, v))
@@ -120,7 +128,7 @@ func LoadConfigFromEnv(c *Config) (*Config, error) {
 	envBool("IXOSS_VIPS_LEAK_CHECK", &c.LeakCheck)
 	envBool("IXOSS_VIPS_CACHE_TRACE", &c.CacheTrace)
 
-	if v, ok := os.LookupEnv("IXOSS_WEBP_PRESET"); ok {
+	if v, ok := lookup("IXOSS_WEBP_PRESET"); ok {
 		p, ok := WebpPresets[v]
 		if !ok {
 			errs = append(errs, fmt.Errorf("IXOSS_WEBP_PRESET: unknown preset %q", v))

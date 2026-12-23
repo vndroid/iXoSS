@@ -1441,14 +1441,15 @@
 +#endif
 --- upstream/vips/config.go
 +++ internal/vips/config.go
-@@ -8 +8,3 @@
+@@ -8 +8,4 @@
 -	"errors"
 +	"fmt"
 +	"os"
 +	"strconv"
-@@ -11 +12,0 @@
++	"strings"
+@@ -11 +13,0 @@
 -	"github.com/imgproxy/imgproxy/v4/env"
-@@ -14,15 +15,6 @@
+@@ -14,15 +16,6 @@
 -var (
 -	IMGPROXY_JPEG_PROGRESSIVE        = env.Bool("IMGPROXY_JPEG_PROGRESSIVE")
 -	IMGPROXY_PNG_INTERLACED          = env.Bool("IMGPROXY_PNG_INTERLACED")
@@ -1470,26 +1471,26 @@
 +// What changed is only how it gets filled. imgproxy's env package can pull
 +// values out of AWS Secrets Manager, AWS SSM and GCP Secret Manager, which is
 +// why it drags in three cloud SDKs. iXoSS reads plain environment variables.
-@@ -43 +35 @@
+@@ -43 +36 @@
 -	// AVIF saving speed
 +	// AVIF saving speed (0 slowest/smallest .. 9 fastest/largest)
-@@ -52 +44 @@
+@@ -52 +45 @@
 -	// Whether to not apply any limits when loading JPEG
 +	// Whether to not apply any limits when loading SVG
-@@ -53,0 +46,2 @@
+@@ -53,0 +47,2 @@
 +	// Whether to not apply any limits when loading TIFF
 +	TiffUnlimited bool
-@@ -70,0 +65,3 @@
+@@ -70,0 +66,3 @@
 +		// AVIF speed 8 is imgproxy's default and matches what we measured:
 +		// on 2 vCPU a 2400x1350 frame encodes in ~0.19s at s8 versus ~0.38s at
 +		// s6 and ~7.6s at s0. s6 is the size/time knee if you have the CPU.
-@@ -75,2 +72,3 @@
+@@ -75,2 +73,3 @@
 -		PngUnlimited: false,
 -		SvgUnlimited: false,
 +		PngUnlimited:  false,
 +		SvgUnlimited:  false,
 +		TiffUnlimited: false,
-@@ -86,10 +84,21 @@
+@@ -86,10 +85,28 @@
 -	err := errors.Join(
 -		IMGPROXY_JPEG_PROGRESSIVE.Parse(&c.JpegProgressive),
 -		IMGPROXY_PNG_INTERLACED.Parse(&c.PngInterlaced),
@@ -1501,8 +1502,15 @@
 -		IMGPROXY_PNG_UNLIMITED.Parse(&c.PngUnlimited),
 -		IMGPROXY_SVG_UNLIMITED.Parse(&c.SvgUnlimited),
 +	var errs []error
++	// An empty value means unset, as it does for every other IXOSS_ number and
++	// switch, so VAR= in a Compose file keeps the default rather than stopping
++	// the start.
++	lookup := func(name string) (string, bool) {
++		v, ok := os.LookupEnv(name)
++		return v, ok && strings.TrimSpace(v) != ""
++	}
 +	envBool := func(name string, dst *bool) {
-+		if v, ok := os.LookupEnv(name); ok {
++		if v, ok := lookup(name); ok {
 +			b, err := strconv.ParseBool(v)
 +			if err != nil {
 +				errs = append(errs, fmt.Errorf("%s: expected a boolean, got %q", name, v))
@@ -1512,7 +1520,7 @@
 +		}
 +	}
 +	envInt := func(name string, dst *int) {
-+		if v, ok := os.LookupEnv(name); ok {
++		if v, ok := lookup(name); ok {
 +			i, err := strconv.Atoi(v)
 +			if err != nil {
 +				errs = append(errs, fmt.Errorf("%s: expected an integer, got %q", name, v))
@@ -1521,7 +1529,7 @@
 +			*dst = i
 +		}
 +	}
-@@ -97,4 +106,12 @@
+@@ -97,4 +114,12 @@
 -		IMGPROXY_WEBP_PRESET.Parse(&c.WebpPreset),
 -		IMGPROXY_VIPS_LEAK_CHECK.Parse(&c.LeakCheck),
 -		IMGPROXY_VIPS_CACHE_TRACE.Parse(&c.CacheTrace),
@@ -1538,9 +1546,9 @@
 +	envBool("IXOSS_TIFF_UNLIMITED", &c.TiffUnlimited)
 +	envBool("IXOSS_VIPS_LEAK_CHECK", &c.LeakCheck)
 +	envBool("IXOSS_VIPS_CACHE_TRACE", &c.CacheTrace)
-@@ -102 +119,27 @@
+@@ -102 +127,27 @@
 -	return c, err
-+	if v, ok := os.LookupEnv("IXOSS_WEBP_PRESET"); ok {
++	if v, ok := lookup("IXOSS_WEBP_PRESET"); ok {
 +		p, ok := WebpPresets[v]
 +		if !ok {
 +			errs = append(errs, fmt.Errorf("IXOSS_WEBP_PRESET: unknown preset %q", v))
@@ -1567,19 +1575,19 @@
 +		msg += e.Error()
 +	}
 +	return fmt.Errorf("%s", msg)
-@@ -107 +150 @@
+@@ -107 +158 @@
 -		return IMGPROXY_PNG_QUANTIZATION_COLORS.ErrorRange()
 +		return fmt.Errorf("IXOSS_PNG_QUANTIZATION_COLORS: must be between 2 and 256, got %d", c.PngQuantizationColors)
-@@ -111 +154 @@
+@@ -111 +162 @@
 -		return IMGPROXY_WEBP_PRESET.ErrorRange()
 +		return fmt.Errorf("IXOSS_WEBP_PRESET: out of range")
-@@ -115 +158 @@
+@@ -115 +166 @@
 -		return IMGPROXY_AVIF_SPEED.ErrorRange()
 +		return fmt.Errorf("IXOSS_AVIF_SPEED: must be between 0 and 9, got %d", c.AvifSpeed)
-@@ -119 +162 @@
+@@ -119 +170 @@
 -		return IMGPROXY_JXL_EFFORT.ErrorRange()
 +		return fmt.Errorf("IXOSS_JXL_EFFORT: must be between 1 and 9, got %d", c.JxlEffort)
-@@ -123 +166 @@
+@@ -123 +174 @@
 -		return IMGPROXY_WEBP_EFFORT.ErrorRange()
 +		return fmt.Errorf("IXOSS_WEBP_EFFORT: must be between 1 and 6, got %d", c.WebpEffort)
 --- upstream/vips/errors.go

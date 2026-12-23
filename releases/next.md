@@ -45,6 +45,10 @@
 - The entrypoint is `docker-entrypoint.sh` in `/usr/local/bin`, on
   `PATH`, so `docker ps` lists it the way it lists official images.
   `/docker-entrypoint.sh` remains as a link to it.
+- An empty value for a libvips setting such as `IXOSS_AVIF_SPEED`,
+  `IXOSS_PNG_QUANTIZE` or `IXOSS_WEBP_PRESET` now leaves it at its
+  default, as an empty value already did for every other number or
+  switch, instead of stopping the start.
 
 ## Fixed
 

@@ -544,7 +544,7 @@
     },
     {
       "path": "internal/vips/config.go",
-      "local_sha256": "b67a205c1675748e67779d714607c39d64319e16ec685da9bc0498a089269b43",
+      "local_sha256": "48132ddc87fea34f7ecbd4e6a316a515e7c855a8516511e55fe798d95f193af0",
       "upstream_path": "vips/config.go",
       "upstream_sha256": "daedf2446ddf3f11fcb027b831accafe7d4b4ea9df031ded50fd9fc1840c0469",
       "comparison": "modified"
@@ -750,5 +750,5 @@
       "sha256": "b6c3b704f1b320add27ab41da2a954805a8cf4ff1509c5fd5b7397ef7595e951"
     }
   ],
-  "port_diff_sha256": "7f58fa3cbf72c19967f8dbb15011210a5837e8087ab20df4ebb928b83d44eeab"
+  "port_diff_sha256": "e1b897dd16bba811bb993f0846a0f31e9e55526e1fa22acdb64d6a94d5df6da8"
 }

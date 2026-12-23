@@ -481,8 +481,10 @@ unchanged:
 
 ### Configuration
 
-A value that does not parse, such as `10G` for a byte count, stops the start
-with an error naming the variable; it never runs with the default instead.
+An empty value leaves a number or a switch at its default, so
+`IXOSS_AVIF_SPEED=` in a Compose file is the same as leaving it out. A value
+that does not parse, such as `10G` for a byte count, stops the start with an
+error naming the variable; it never runs with the default instead.
 
 | variable | default | meaning |
 |---|---|---|
