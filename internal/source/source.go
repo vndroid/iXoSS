@@ -103,12 +103,12 @@ func (o *Object) Section() *io.SectionReader { return io.NewSectionReader(o.read
 // The limit reads one byte past the bound and fails if that byte exists,
 // including when a file grows after stat. A nonpositive limit means no bound.
 func (o *Object) ReadAll(limit int64) ([]byte, error) {
-	return readAll(o.br, limit)
+	return readAll(o.br, o.Size, limit)
 }
 
 // ReadAllContext checks cancellation between reads.
 func (o *Object) ReadAllContext(ctx context.Context, limit int64) ([]byte, error) {
-	return readAll(contextReader{ctx: ctx, Reader: o.br}, limit)
+	return readAll(contextReader{ctx: ctx, Reader: o.br}, o.Size, limit)
 }
 
 type contextReader struct {
@@ -123,16 +123,46 @@ func (r contextReader) Read(b []byte) (int, error) {
 	return r.Reader.Read(b)
 }
 
-func readAll(r io.Reader, limit int64) ([]byte, error) {
-	if limit <= 0 || limit == math.MaxInt64 {
-		return io.ReadAll(r)
+// readAll reads r to EOF, refusing more than limit bytes.
+//
+// size is the length stat reported at open, and becomes the buffer's capacity.
+// An object is almost always read at the size it was opened at, so one
+// allocation holds it, where growing from empty, as io.ReadAll does, allocates
+// and copies several times the object's length on the way. The extra byte lets
+// the read that finds EOF land without growing the buffer. A file that has
+// grown since is still read whole; it only costs the growth again.
+func readAll(r io.Reader, size, limit int64) ([]byte, error) {
+	bounded := limit > 0 && limit != math.MaxInt64
+	if bounded {
+		r = io.LimitReader(r, limit+1)
 	}
 
-	b, err := io.ReadAll(io.LimitReader(r, limit+1))
-	if err != nil {
-		return nil, err
+	capacity := int64(512)
+	if size >= 0 && size < math.MaxInt64 {
+		capacity = size + 1
 	}
-	if int64(len(b)) > limit {
+	if bounded {
+		capacity = min(capacity, limit+1)
+	}
+	if capacity > math.MaxInt {
+		capacity = 512
+	}
+
+	b := make([]byte, 0, int(capacity))
+	for {
+		if len(b) == cap(b) {
+			b = append(b, 0)[:len(b)]
+		}
+		n, err := r.Read(b[len(b):cap(b)])
+		b = b[:len(b)+n]
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+	if bounded && int64(len(b)) > limit {
 		return nil, ErrTooLarge
 	}
 	return b, nil

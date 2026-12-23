@@ -78,3 +78,28 @@ func TestLocalStatAndOpenUseFileIdentity(t *testing.T) {
 		t.Fatalf("inconsistent local file identity: stat=%+v, open=%+v", stat, obj.Info)
 	}
 }
+
+func TestReadAllAllocatesTheStatSizeOnce(t *testing.T) {
+	body := strings.Repeat("x", 100_000)
+	obj := newObject(Info{Size: int64(len(body))}, strings.NewReader(body), nil)
+	b, err := obj.ReadAll(1 << 20)
+	if err != nil || len(b) != len(body) {
+		t.Fatalf("ReadAll = %d bytes, %v; want %d", len(b), err, len(body))
+	}
+	if cap(b) != len(body)+1 {
+		t.Errorf("capacity %d for a %d-byte object: the buffer grew", cap(b), len(body))
+	}
+}
+
+func TestReadAllReadsMoreThanTheStatSize(t *testing.T) {
+	// A file that grew after stat is read whole, within the limit.
+	const body = "0123456789abcdef"
+	obj := newObject(Info{Size: 4}, strings.NewReader(body), nil)
+	b, err := obj.ReadAll(int64(len(body)))
+	if err != nil || string(b) != body {
+		t.Fatalf("ReadAll = %q, %v; want %q", b, err, body)
+	}
+	if b, err := newObject(Info{}, strings.NewReader(body), nil).ReadAll(0); err != nil || string(b) != body {
+		t.Fatalf("unbounded ReadAll with no size = %q, %v; want %q", b, err, body)
+	}
+}
