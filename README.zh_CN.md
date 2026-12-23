@@ -421,7 +421,7 @@ Docker 镜像使用 libvips 8.19.0 和支持 APNG 的 libpng，转换为 WebP �
 | `IXOSS_PASSTHROUGH_NON_IMAGES` | `false` | 允许原始对象端点提供非注册图像类型的字节；否则返回 `415` |
 | `IXOSS_BIND` | `:8080` | 监听地址；空值表示使用默认值 |
 | `IXOSS_MAX_CONNECTIONS` | `1024` | 图像监听器同时打开的客户端连接数，超出的客户端排队等待；`0` 表示不限 |
-| `IXOSS_CONCURRENCY` | `GOMAXPROCS` | 同时编码数，也是同时读入内存的完整源文件数 |
+| `IXOSS_CONCURRENCY` | `GOMAXPROCS` | 同时进行的图片解码和编码数 |
 | `IXOSS_MAX_QUEUE` | `256` | 等待名额的请求数上限；`0` 表示不限 |
 | `IXOSS_MAX_SOURCE_BYTES` | `104857600` | 拒绝更大的源文件 |
 | `IXOSS_WATERMARK_DATA` | *（未设置）* | Base64 编码的固定水印图片 |
@@ -452,8 +452,10 @@ Docker 镜像使用 libvips 8.19.0 和支持 APNG 的 libpng，转换为 WebP �
 | `IXOSS_ADMIN_TOKEN_SHA256` | *（未设置）* | 管理 Token 的 SHA-256 摘要，64 个十六进制字符 |
 | `IXOSS_ADMIN_TOKEN_SHA256_FILE` | *（未设置）* | 存放同一摘要的文件，与环境变量值二选一 |
 
-源文件在取得名额后才读入内存，排队中的请求开销很小。队列已满或截止时间内没有
-空闲名额时返回 `503 ServiceUnavailable` 并带 `Retry-After`；处理本身超时返回
+源文件在取得名额后才开始读取，而且是就地按 libvips 的需要读取，排队中的请求
+开销很小。队列已满、截止时间内没有空闲名额，或者源文件在读取途中被原地改写
+（结果可能混有新旧两个版本）时，返回 `503 ServiceUnavailable` 并带
+`Retry-After`；用新文件改名覆盖旧文件可以避免后一种情况。处理本身超时返回
 `504 RequestTimeout`。相同的请求共享一次处理，只有当所有等待它的客户端都断开时
 才放弃。缓存命中、原图和只读文件头的 `info` 不需要名额。
 

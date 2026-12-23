@@ -625,22 +625,32 @@ func (s *Server) hue(ctx context.Context, urlPath string) (*processed, error) {
 	}
 	defer s.release()
 
-	b, info, err := s.fetchAll(ctx, urlPath, s.cfg.MaxSourceBytes)
+	obj, err := s.openSource(ctx, urlPath)
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
 		return nil, err
 	}
-	hue, err := s.averageHue(ctx, b)
+	defer obj.Close()
+	data, err := newFileData(obj.Section(), obj.Size)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", errUnreadableImage, err)
+	}
+	defer data.Close()
+
+	hue, err := s.averageHue(ctx, data)
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
 		return nil, fmt.Errorf("%w: %w", errUnreadableImage, err)
 	}
+	if err := sourceUnchanged(obj); err != nil {
+		return nil, err
+	}
 	body := fmt.Sprintf("0x%02x%02x%02x", hue.R, hue.G, hue.B)
-	return &processed{sourceInfo: info, data: []byte(body), mime: hueMime}, nil
+	return &processed{sourceInfo: obj.Info, data: []byte(body), mime: hueMime}, nil
 }
 
 // failHue answers a failed average-hue: 503 without a slot, 504 or 503 when
@@ -654,6 +664,8 @@ func (s *Server) failHue(w http.ResponseWriter, r *http.Request, err error) {
 		errors.Is(err, context.Canceled),
 		errors.Is(err, context.DeadlineExceeded):
 		s.failProcess(w, r, err)
+	case errors.Is(err, errSourceChanged):
+		s.failSourceChanged(w, r)
 	case errors.Is(err, errUnreadableImage):
 		s.fail(w, r, http.StatusUnprocessableEntity, "InvalidImage", errUnreadableImage.Error())
 	default:
@@ -663,16 +675,10 @@ func (s *Server) failHue(w http.ResponseWriter, r *http.Request, err error) {
 
 // averageHue decodes one frame and returns its mean colour. The caller holds a
 // processing slot.
-func (s *Server) averageHue(ctx context.Context, b []byte) (color.RGB, error) {
+func (s *Server) averageHue(ctx context.Context, data imagedata.ImageData) (color.RGB, error) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	defer vips.Cleanup()
-
-	data, err := imagedata.NewFromBytes(b)
-	if err != nil {
-		return color.RGB{}, err
-	}
-	defer data.Close()
 
 	img := new(vips.Image)
 	defer img.Clear()
@@ -1004,18 +1010,21 @@ func (s *Server) process(ctx context.Context, urlPath string, chain *ossprocess.
 	defer s.release()
 	defer func(held time.Time) { s.metrics.processingTime.observe(time.Since(held)) }(time.Now())
 
-	b, info, err := s.fetchAll(ctx, urlPath, s.cfg.MaxSourceBytes)
+	// The source is read in place, as much of it as libvips needs and as often
+	// as the pipeline loads it, instead of into memory first: a slot then holds
+	// the decoded pixels and not a copy of the compressed file as well, which
+	// for a large JPEG shrunk on load was most of what it held.
+	obj, err := s.openSource(ctx, urlPath)
 	if err != nil {
 		return nil, err
 	}
-
-	src, err := imagedata.NewFromBytes(b)
+	defer obj.Close()
+	src, err := newFileData(obj.Section(), obj.Size)
 	if err != nil {
 		return nil, err
 	}
 	defer src.Close()
 
-	// Resolve resize rules from the bytes already in memory.
 	var srcW, srcH int
 	if chain.NeedsSourceSize() {
 		if srcW, srcH, err = s.sourceSize(ctx, src); err != nil {
@@ -1043,10 +1052,15 @@ func (s *Server) process(ctx context.Context, urlPath string, chain *ossprocess.
 	defer res.OutData.Close()
 
 	// Copy out of the libvips-owned buffer: OutData.Close() frees it, and the
-	// bytes outlive this function in the cache and the response.
+	// bytes outlive this function in the cache and the response. Where the
+	// pipeline passes the source through unprocessed, OutData is the open file,
+	// read here before it is closed.
 	out := append([]byte(nil), imagedata.Bytes(res.OutData)...)
+	if err := sourceUnchanged(obj); err != nil {
+		return nil, err
+	}
 
-	return &processed{sourceInfo: info, data: out, mime: res.OutData.Format().Mime()}, nil
+	return &processed{sourceInfo: obj.Info, data: out, mime: res.OutData.Format().Mime()}, nil
 }
 
 func (s *Server) usesFixedWatermark(chain *ossprocess.Chain) bool {
@@ -1102,42 +1116,52 @@ func (s *Server) sourceSize(ctx context.Context, data imagedata.ImageData) (int,
 
 // ------------------------------------------------------------------- helpers
 
-// fetchAll opens an object and reads it into memory under a hard bound.
-//
-// Check the stat size before reading and enforce the bound again while reading,
-// in case the file grows after stat.
-func (s *Server) fetchAll(ctx context.Context, urlPath string, limit int64) ([]byte, source.Info, error) {
+// openSource opens an object to be read in place, refusing one over
+// MaxSourceBytes. Reads go through Section, which is bounded by the size
+// recorded at open, so a file that grows afterwards is not read past it.
+func (s *Server) openSource(ctx context.Context, urlPath string) (*source.Object, error) {
 	obj, err := s.src.Open(ctx, urlPath)
 	if err != nil {
-		return nil, source.Info{}, err
+		return nil, err
 	}
-	defer obj.Close()
-	b, err := readAllContext(ctx, obj, limit)
-	return b, obj.Info, err
+	if overLimit(obj.Size, s.cfg.MaxSourceBytes) {
+		obj.Close()
+		return nil, errSourceTooLarge{size: obj.Size, limit: s.cfg.MaxSourceBytes}
+	}
+	return obj, nil
+}
+
+// errSourceChanged reports a source rewritten in place while it was read.
+var errSourceChanged = errors.New("the source changed while it was read")
+
+// sourceUnchanged refuses a result read from a file rewritten in place
+// meanwhile. A JPEG cut short by the rewrite decodes without an error to part
+// of an image, which would be served, and cached under the version the key
+// names. Writing a new file and renaming it over the old one does not trip
+// this: the open file stays the old version, read whole.
+func sourceUnchanged(obj *source.Object) error {
+	changed, err := obj.Changed()
+	if err != nil {
+		return err
+	}
+	if changed {
+		return errSourceChanged
+	}
+	return nil
+}
+
+// failSourceChanged answers errSourceChanged: the next attempt reads the
+// version now on disk.
+func (s *Server) failSourceChanged(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Retry-After", "1")
+	s.fail(w, r, http.StatusServiceUnavailable, "ServiceUnavailable",
+		"the source changed while it was read, try again")
 }
 
 // overLimit reports whether a declared size is over the bound. Zero or negative
 // means no bound.
 func overLimit(size, limit int64) bool {
 	return limit > 0 && size > limit
-}
-
-// readAllContext drains an already-open object under the same bound, translating the
-// source's refusal into the one the HTTP layer knows how to answer with.
-func readAllContext(ctx context.Context, obj *source.Object, limit int64) ([]byte, error) {
-	if overLimit(obj.Size, limit) {
-		return nil, errSourceTooLarge{size: obj.Size, limit: limit}
-	}
-
-	b, err := obj.ReadAllContext(ctx, limit)
-	if errors.Is(err, source.ErrTooLarge) {
-		// The file grew after stat; report the read limit without a stale size.
-		return nil, errSourceTooLarge{size: -1, limit: limit}
-	}
-	if err != nil {
-		return nil, err
-	}
-	return b, nil
 }
 
 func (s *Server) failTooLarge(w http.ResponseWriter, r *http.Request, e errSourceTooLarge) {
@@ -1280,6 +1304,10 @@ func (s *Server) failProcess(w http.ResponseWriter, r *http.Request, err error) 
 	// image failure and not worth an error log.
 	if errors.Is(err, errBusy) || errors.Is(err, context.Canceled) {
 		s.failBusy(w, r)
+		return
+	}
+	if errors.Is(err, errSourceChanged) {
+		s.failSourceChanged(w, r)
 		return
 	}
 	if errors.Is(err, context.DeadlineExceeded) {

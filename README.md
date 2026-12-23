@@ -500,7 +500,7 @@ error naming the variable; it never runs with the default instead.
 | `IXOSS_PASSTHROUGH_NON_IMAGES` | `false` | allow the original-object endpoint to serve bytes that are not a registered image type; otherwise return `415` |
 | `IXOSS_BIND` | `:8080` | listen address; an empty value means the default |
 | `IXOSS_MAX_CONNECTIONS` | `1024` | open client connections on the image listener; further clients wait; `0` removes the bound |
-| `IXOSS_CONCURRENCY` | `GOMAXPROCS` | simultaneous encodes, and whole sources held in memory |
+| `IXOSS_CONCURRENCY` | `GOMAXPROCS` | simultaneous image decodes and encodes |
 | `IXOSS_MAX_QUEUE` | `256` | requests waiting for one of those slots; `0` removes the bound |
 | `IXOSS_MAX_SOURCE_BYTES` | `104857600` | reject larger sources |
 | `IXOSS_WATERMARK_DATA` | *(unset)* | base64-encoded fixed watermark image |
@@ -531,10 +531,13 @@ error naming the variable; it never runs with the default instead.
 | `IXOSS_ADMIN_TOKEN_SHA256` | *(unset)* | 64-character hexadecimal SHA-256 digest of the admin token |
 | `IXOSS_ADMIN_TOKEN_SHA256_FILE` | *(unset)* | file containing that digest, as an alternative to the environment value |
 
-A source is read into memory only after a slot is held, so waiting requests cost
-little. A request is answered `503 ServiceUnavailable` with `Retry-After` when
-the queue is full or no slot frees up before the deadline, and `504
-RequestTimeout` when processing itself runs past it. Identical requests share one
+A source is read only after a slot is held, and then in place, as much of it as
+libvips needs, so waiting requests cost little. A request is answered `503
+ServiceUnavailable` with `Retry-After` when the queue is full, when no slot frees
+up before the deadline, or when its source is rewritten in place while it is
+read, since the result could hold parts of both versions; writing a new file and
+renaming it over the old one avoids that. It gets `504 RequestTimeout` when
+processing itself runs past the deadline. Identical requests share one
 piece of work, which is abandoned only when every client waiting for it has gone.
 Cache hits, original files and header-only `info` need no slot.
 

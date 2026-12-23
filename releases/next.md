@@ -61,6 +61,11 @@
   limit now bounds what the fallback reads: a load that reads past it
   still gets 413, and WebP, GIF and JPEG XL, whose frames libvips
   counts by reading the whole file, are still judged by size.
+- Transforms and `image/average-hue` read the source in place instead
+  of loading it into memory first. On six concurrent thumbnails of
+  9 MB JPEGs, peak memory fell from 136 MiB to 55 MiB, and on three
+  concurrent resizes of a 13 MB animated GIF from 183 MiB to 111 MiB,
+  with throughput unchanged.
 
 ## Fixed
 
@@ -98,3 +103,7 @@
   `stop_grace_period: 30s` in Compose or `docker run --stop-timeout 30`.
 - Images built `FROM ghcr.io/vndroid/ixoss` that run `apk add` need
   to copy their packages from an Alpine stage instead.
+- A source rewritten in place while a request reads it, for example by
+  `cp` over an existing file, now answers that request 503 with
+  `Retry-After` instead of a result that may mix both versions. Update
+  sources by writing a new file and renaming it over the old one.

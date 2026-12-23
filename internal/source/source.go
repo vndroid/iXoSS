@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"os"
 )
 
 // HeaderWindow is the largest prefix Object.Peek can return.
@@ -166,6 +167,23 @@ func readAll(r io.Reader, size, limit int64) ([]byte, error) {
 		return nil, ErrTooLarge
 	}
 	return b, nil
+}
+
+// Changed reports whether the open file no longer has the size and
+// modification time recorded when it was opened. That is a file rewritten in
+// place while it was read, which can leave a load holding parts of both
+// versions; a file replaced by a rename is not, because the open file is still
+// the old one. An object whose reader cannot be asked reports false.
+func (o *Object) Changed() (bool, error) {
+	f, ok := o.reader.(interface{ Stat() (os.FileInfo, error) })
+	if !ok {
+		return false, nil
+	}
+	st, err := f.Stat()
+	if err != nil {
+		return false, err
+	}
+	return st.Size() != o.Size || st.ModTime().UnixNano() != o.ModTime, nil
 }
 
 func (o *Object) Close() error {

@@ -103,3 +103,53 @@ func TestReadAllReadsMoreThanTheStatSize(t *testing.T) {
 		t.Fatalf("unbounded ReadAll with no size = %q, %v; want %q", b, err, body)
 	}
 }
+
+func TestChangedSeesAnInPlaceRewriteOnly(t *testing.T) {
+	root := t.TempDir()
+	name := filepath.Join(root, "a.bin")
+	if err := os.WriteFile(name, []byte("first version"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	l, err := NewLocal(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	open := func() *Object {
+		t.Helper()
+		obj, err := l.Open(context.Background(), "/a.bin")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { obj.Close() })
+		return obj
+	}
+
+	obj := open()
+	if changed, err := obj.Changed(); changed || err != nil {
+		t.Fatalf("untouched file: changed = %v, %v", changed, err)
+	}
+
+	// A rename leaves the open file as it was.
+	if err := os.WriteFile(name+".new", []byte("second, longer version"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(name+".new", name); err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := obj.Changed(); changed || err != nil {
+		t.Errorf("file replaced by a rename: changed = %v, %v; want the open one unchanged", changed, err)
+	}
+
+	// Writing the same file in place changes what the open file reads.
+	obj = open()
+	if err := os.WriteFile(name, []byte("third"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := obj.Changed(); !changed || err != nil {
+		t.Errorf("file rewritten in place: changed = %v, %v; want true", changed, err)
+	}
+
+	if changed, err := newObject(Info{Size: 3}, strings.NewReader("abc"), nil).Changed(); changed || err != nil {
+		t.Errorf("reader without Stat: changed = %v, %v; want false", changed, err)
+	}
+}
