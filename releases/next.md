@@ -32,6 +32,10 @@
   five seconds, at least 15 seconds, instead of a fixed 15 seconds, and
   running out of that time is a warning with exit status 0 instead of a
   fatal error.
+- libvips in the container image is built without FITS, OpenEXR,
+  JPEG 2000, SVG, PDF and ImageMagick loading, dzsave archives and
+  FFTW, none of which iXoSS uses. The libraries they pulled in were
+  about 30 MB of the unpacked image.
 
 ## Fixed
 
