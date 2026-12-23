@@ -25,6 +25,9 @@
   next `IXOSS_CACHE_EVICT_INTERVAL_MIN` sweep.
 - `IXOSS_LOG_LEVEL` accepts any case, so `DEBUG` now means debug
   rather than info.
+- `x-oss-process=image/average-hue` answers are cached and concurrent
+  requests for the same image share one decode; the response now
+  carries `X-IXoSS-Cache`.
 
 ## Upgrade notes
 

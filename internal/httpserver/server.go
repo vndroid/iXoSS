@@ -562,72 +562,117 @@ func (w *originalResponse) Write(p []byte) (int, error) {
 // JSON the way info is.
 //
 // Unlike info this needs the pixels, so it takes a concurrency slot and decodes
-// the image. It is still far cheaper than a transform: one decode, no resize, no
-// encode, and a seven-byte body.
+// the image. That is one decode, no resize and no encode, but a decode is most
+// of what a transform costs, and pages ask for the colour of every image they
+// show as a placeholder. So the answer is cached and concurrent requests for it
+// coalesce, the way a transform's are: the body is eight bytes, and the decode
+// behind it is not.
 func (s *Server) serveAverageHue(w http.ResponseWriter, r *http.Request) {
-	// The decode below reads the whole object into memory, so this endpoint is
+	// The decode reads the whole object into memory, so this endpoint is
 	// bounded by the same limit as a transform. It used to have no bound at all,
 	// which made it the cheapest way to ask the process to allocate 2 GB.
-	obj, err := s.src.Open(r.Context(), r.URL.Path)
+	info, err := s.src.Stat(r.Context(), r.URL.Path)
 	if err != nil {
 		s.failSource(w, r, err)
 		return
 	}
-	defer obj.Close()
-	if overLimit(obj.Size, s.cfg.MaxSourceBytes) {
-		s.failTooLarge(w, r, errSourceTooLarge{size: obj.Size, limit: s.cfg.MaxSourceBytes})
+	if overLimit(info.Size, s.cfg.MaxSourceBytes) {
+		s.failTooLarge(w, r, errSourceTooLarge{size: info.Size, limit: s.cfg.MaxSourceBytes})
 		return
 	}
 
-	hue, ok := s.hueOf(w, r, obj)
-	if !ok {
-		return
+	// The variant carries the source limits: a colour cached under looser ones
+	// must not outlive a tightened limit that would now refuse the source.
+	key := s.cacheKey(info, "average-hue-v1\x00"+s.cfg.CacheVariant)
+	flightKey := key.Hash()
+	var generation cache.Generation
+	if s.cache != nil {
+		generation = s.cache.Snapshot()
+		flightKey = generation.FlightKey(flightKey)
+		if e, err := generation.Get(key); err == nil {
+			defer e.Close()
+			s.writeImage(w, r, e, e.Size, hueMime, "HIT")
+			return
+		} else if !errors.Is(err, cache.ErrMiss) {
+			slog.Warn("cache read failed", "error", err)
+		}
 	}
 
-	body := fmt.Sprintf("0x%02x%02x%02x", hue.R, hue.G, hue.B)
-
-	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
-	w.Header().Set("Cache-Control", s.cfg.CacheControl)
-	if notModified(w, r, contentETag([]byte(body))) {
+	res, err, shared := s.flight.DoContext(r.Context(), flightKey, func(ctx context.Context) (any, error) {
+		return s.hue(ctx, r.URL.Path)
+	})
+	if err != nil {
+		s.failHue(w, r, err)
 		return
 	}
-	if r.Method == http.MethodHead {
-		return
+	out := res.(*processed)
+	status := "MISS"
+	if shared {
+		status = "COALESCED"
 	}
-	w.Write([]byte(body))
+	if s.cache != nil && !shared {
+		// A symlink may have changed between Stat and Open.
+		key = s.cacheKey(&out.sourceInfo, key.Chain)
+		if err := generation.Put(key, out.data); err != nil {
+			s.metrics.cacheWriteErrors.Add(1)
+			slog.Warn("cache write failed", "error", err)
+		}
+	}
+	s.writeImageBytes(w, r, out.data, out.mime, status)
 }
 
-// hueOf reads and decodes obj while holding a processing slot, which is given
-// back before the answer is written. It reports false after writing a failure.
-func (s *Server) hueOf(w http.ResponseWriter, r *http.Request, obj *source.Object) (color.RGB, bool) {
-	ctx, cancel := s.processingContext(r.Context())
+const hueMime = "text/plain; charset=utf-8"
+
+// errUnreadableImage marks a source that was read but could not be decoded,
+// or that a limit refused once decoded, apart from a source that could not be
+// read at all.
+var errUnreadableImage = errors.New("the image could not be read")
+
+// hue reads and decodes the source while holding a processing slot. It runs on
+// the flight's context, so it stops only when every request waiting for it has
+// gone.
+func (s *Server) hue(ctx context.Context, urlPath string) (*processed, error) {
+	ctx, cancel := s.processingContext(ctx)
 	defer cancel()
 	if err := s.acquire(ctx); err != nil {
-		s.failBusy(w, r)
-		return color.RGB{}, false
+		return nil, err
 	}
 	defer s.release()
 
-	b, err := readAllContext(ctx, obj, s.cfg.MaxSourceBytes)
+	b, info, err := s.fetchAll(ctx, urlPath, s.cfg.MaxSourceBytes)
 	if err != nil {
 		if ctx.Err() != nil {
-			s.failProcess(w, r, ctx.Err())
-		} else {
-			s.failFetch(w, r, err)
+			return nil, ctx.Err()
 		}
-		return color.RGB{}, false
+		return nil, err
 	}
 	hue, err := s.averageHue(ctx, b)
 	if err != nil {
 		if ctx.Err() != nil {
-			s.failProcess(w, r, ctx.Err())
-		} else {
-			s.fail(w, r, http.StatusUnprocessableEntity, "InvalidImage", "the image could not be read")
+			return nil, ctx.Err()
 		}
-		return color.RGB{}, false
+		return nil, fmt.Errorf("%w: %w", errUnreadableImage, err)
 	}
-	return hue, true
+	body := fmt.Sprintf("0x%02x%02x%02x", hue.R, hue.G, hue.B)
+	return &processed{sourceInfo: info, data: []byte(body), mime: hueMime}, nil
+}
+
+// failHue answers a failed average-hue: 503 without a slot, 504 or 503 when
+// time or the clients ran out, 422 for an image that could not be decoded, and
+// otherwise whatever reading the source failed with.
+func (s *Server) failHue(w http.ResponseWriter, r *http.Request, err error) {
+	var panicErr singleflight.PanicError
+	switch {
+	case errors.As(err, &panicErr),
+		errors.Is(err, errBusy),
+		errors.Is(err, context.Canceled),
+		errors.Is(err, context.DeadlineExceeded):
+		s.failProcess(w, r, err)
+	case errors.Is(err, errUnreadableImage):
+		s.fail(w, r, http.StatusUnprocessableEntity, "InvalidImage", errUnreadableImage.Error())
+	default:
+		s.failFetch(w, r, err)
+	}
 }
 
 // averageHue decodes one frame and returns its mean colour. The caller holds a

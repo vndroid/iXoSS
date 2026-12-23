@@ -460,8 +460,10 @@ not JSON, because that is what OSS returns:
 ```
 
 Unlike `info` this needs the pixels, so it decodes the image — one decode, no
-resize and no encode, for a seven-byte body. Only the first frame of an
-animation is read.
+resize and no encode, for an eight-byte body. Only the first frame of an
+animation is read. The answer is stored in the disk cache like a transformed
+image, and concurrent requests for it share one decode; `X-IXoSS-Cache` reports
+`MISS`, `HIT` or `COALESCED`.
 
 > **Transparency is weighted, not ignored.** A logo on a transparent field is
 > stored as mostly transparent *black*, and a flat mean of those pixels answers
