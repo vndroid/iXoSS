@@ -20,7 +20,6 @@ var (
 	IXOSS_WATERMARK_OPACITY       = env.Float("IXOSS_WATERMARK_OPACITY")
 	IXOSS_DISABLE_SHRINK_ON_LOAD  = env.Bool("IXOSS_DISABLE_SHRINK_ON_LOAD")
 	IXOSS_USE_LINEAR_COLORSPACE   = env.Bool("IXOSS_USE_LINEAR_COLORSPACE")
-	IXOSS_ALWAYS_RASTERIZE_SVG    = env.Bool("IXOSS_ALWAYS_RASTERIZE_SVG")
 	IXOSS_QUALITY                 = env.Int("IXOSS_QUALITY")
 	IXOSS_FORMAT_QUALITY          = env.ImageTypesQuality("IXOSS_FORMAT_QUALITY")
 	IXOSS_STRIP_METADATA          = env.Bool("IXOSS_STRIP_METADATA")
@@ -32,6 +31,10 @@ var (
 )
 
 // Config holds pipeline-related configuration.
+//
+// AlwaysRasterizeSvg is never set: iXoSS refuses SVG sources, so no variable
+// reads it. It stays a field so the cache identity, which includes this
+// struct, does not move.
 type Config struct {
 	PreferredFormats      []imagetype.Type
 	SkipProcessingFormats []imagetype.Type
@@ -83,7 +86,6 @@ func LoadConfigFromEnv(c *Config) (*Config, error) {
 		IXOSS_WATERMARK_OPACITY.Parse(&c.WatermarkOpacity),
 		IXOSS_DISABLE_SHRINK_ON_LOAD.Parse(&c.DisableShrinkOnLoad),
 		IXOSS_USE_LINEAR_COLORSPACE.Parse(&c.UseLinearColorspace),
-		IXOSS_ALWAYS_RASTERIZE_SVG.Parse(&c.AlwaysRasterizeSvg),
 		IXOSS_QUALITY.Parse(&c.Quality),
 		IXOSS_FORMAT_QUALITY.Parse(&fq),
 		IXOSS_STRIP_METADATA.Parse(&c.StripMetadata),

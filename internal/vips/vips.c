@@ -208,30 +208,6 @@ vips_gifload_source_go(VipsImgproxySource *source, VipsImage **out, ImgproxyLoad
 }
 
 int
-vips_svgload_source_go(VipsImgproxySource *source, VipsImage **out, ImgproxyLoadOptions lo)
-{
-  if (check_shrink("vips_svgload_source_go", lo.Shrink))
-    return -1;
-
-  double scale = 1.0 / lo.Shrink;
-
-  /* libvips uses default DPI of 72, but W3C recommends 96.
-   */
-  double dpi = 96.0;
-  /* Adjust the scale to account for the difference in DPI so that the output size is correct.
-   */
-  scale = scale * 72.0 / dpi;
-
-  return vips_svgload_source(
-      VIPS_SOURCE(source), out,
-      "access", VIPS_ACCESS_SEQUENTIAL,
-      "scale", scale,
-      "dpi", dpi,
-      "unlimited", lo.SvgUnlimited,
-      NULL);
-}
-
-int
 vips_heifload_source_go(VipsImgproxySource *source, VipsImage **out, ImgproxyLoadOptions lo)
 {
   return vips_heifload_source(

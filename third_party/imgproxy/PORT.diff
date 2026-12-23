@@ -363,7 +363,7 @@
 +++ internal/processing/config.go
 @@ -10 +9,0 @@
 -	"github.com/imgproxy/imgproxy/v4/processing/svg"
-@@ -15,14 +14,14 @@
+@@ -15,14 +14,13 @@
 -	IMGPROXY_PREFERRED_FORMATS       = env.ImageTypes("IMGPROXY_PREFERRED_FORMATS")
 -	IMGPROXY_SKIP_PROCESSING_FORMATS = env.ImageTypes("IMGPROXY_SKIP_PROCESSING_FORMATS")
 -	IMGPROXY_WATERMARK_OPACITY       = env.Float("IMGPROXY_WATERMARK_OPACITY")
@@ -383,7 +383,6 @@
 +	IXOSS_WATERMARK_OPACITY       = env.Float("IXOSS_WATERMARK_OPACITY")
 +	IXOSS_DISABLE_SHRINK_ON_LOAD  = env.Bool("IXOSS_DISABLE_SHRINK_ON_LOAD")
 +	IXOSS_USE_LINEAR_COLORSPACE   = env.Bool("IXOSS_USE_LINEAR_COLORSPACE")
-+	IXOSS_ALWAYS_RASTERIZE_SVG    = env.Bool("IXOSS_ALWAYS_RASTERIZE_SVG")
 +	IXOSS_QUALITY                 = env.Int("IXOSS_QUALITY")
 +	IXOSS_FORMAT_QUALITY          = env.ImageTypesQuality("IXOSS_FORMAT_QUALITY")
 +	IXOSS_STRIP_METADATA          = env.Bool("IXOSS_STRIP_METADATA")
@@ -392,16 +391,21 @@
 +	IXOSS_AUTO_ROTATE             = env.Bool("IXOSS_AUTO_ROTATE")
 +	IXOSS_ENFORCE_THUMBNAIL       = env.Bool("IXOSS_ENFORCE_THUMBNAIL")
 +	IXOSS_PRESERVE_HDR            = env.Bool("IXOSS_PRESERVE_HDR")
-@@ -47,2 +45,0 @@
+@@ -31,0 +30,4 @@
++//
++// AlwaysRasterizeSvg is never set: iXoSS refuses SVG sources, so no variable
++// reads it. It stays a field so the cache identity, which includes this
++// struct, does not move.
+@@ -47,2 +48,0 @@
 -
 -	Svg svg.Config
-@@ -72,2 +68,0 @@
+@@ -72,2 +71,0 @@
 -
 -		Svg: svg.NewDefaultConfig(),
-@@ -81,2 +75,0 @@
+@@ -81,2 +78,0 @@
 -	_, svgErr := svg.LoadConfigFromEnv(&c.Svg)
 -
-@@ -86,13 +79,12 @@
+@@ -86,13 +82,11 @@
 -		svgErr,
 -		IMGPROXY_WATERMARK_OPACITY.Parse(&c.WatermarkOpacity),
 -		IMGPROXY_DISABLE_SHRINK_ON_LOAD.Parse(&c.DisableShrinkOnLoad),
@@ -418,7 +422,6 @@
 +		IXOSS_WATERMARK_OPACITY.Parse(&c.WatermarkOpacity),
 +		IXOSS_DISABLE_SHRINK_ON_LOAD.Parse(&c.DisableShrinkOnLoad),
 +		IXOSS_USE_LINEAR_COLORSPACE.Parse(&c.UseLinearColorspace),
-+		IXOSS_ALWAYS_RASTERIZE_SVG.Parse(&c.AlwaysRasterizeSvg),
 +		IXOSS_QUALITY.Parse(&c.Quality),
 +		IXOSS_FORMAT_QUALITY.Parse(&fq),
 +		IXOSS_STRIP_METADATA.Parse(&c.StripMetadata),
@@ -427,24 +430,24 @@
 +		IXOSS_AUTO_ROTATE.Parse(&c.AutoRotate),
 +		IXOSS_ENFORCE_THUMBNAIL.Parse(&c.EnforceThumbnail),
 +		IXOSS_PRESERVE_HDR.Parse(&c.PreserveHDR),
-@@ -100,2 +92,2 @@
+@@ -100,2 +94,2 @@
 -		IMGPROXY_PREFERRED_FORMATS.Parse(&c.PreferredFormats),
 -		IMGPROXY_SKIP_PROCESSING_FORMATS.Parse(&c.SkipProcessingFormats),
 +		IXOSS_PREFERRED_FORMATS.Parse(&c.PreferredFormats),
 +		IXOSS_SKIP_PROCESSING_FORMATS.Parse(&c.SkipProcessingFormats),
-@@ -112 +104 @@
+@@ -112 +106 @@
 -		return IMGPROXY_WATERMARK_OPACITY.Errorf("must be between 0 and 1")
 +		return IXOSS_WATERMARK_OPACITY.Errorf("must be between 0 and 1")
-@@ -116 +108 @@
+@@ -116 +110 @@
 -		return IMGPROXY_QUALITY.Errorf("must be between 1 and 100")
 +		return IXOSS_QUALITY.Errorf("must be between 1 and 100")
-@@ -121 +113 @@
+@@ -121 +115 @@
 -			return IMGPROXY_FORMAT_QUALITY.Errorf("format %s: must be between 1 and 100", imgtype.String())
 +			return IXOSS_FORMAT_QUALITY.Errorf("format %s: must be between 1 and 100", imgtype.String())
-@@ -129 +121 @@
+@@ -129 +123 @@
 -			IMGPROXY_PREFERRED_FORMATS.Warn("can't be a preferred format as it's saving is not supported", "format", t)
 +			IXOSS_PREFERRED_FORMATS.Warn("can't be a preferred format as it's saving is not supported", "format", t)
-@@ -136 +128 @@
+@@ -136 +130 @@
 -		return IMGPROXY_PREFERRED_FORMATS.Errorf("no supported preferred formats specified")
 +		return IXOSS_PREFERRED_FORMATS.Errorf("no supported preferred formats specified")
 --- upstream/processing/errors.go
@@ -1488,23 +1491,25 @@
 @@ -43 +36 @@
 -	// AVIF saving speed
 +	// AVIF saving speed (0 slowest/smallest .. 9 fastest/largest)
-@@ -52 +45 @@
+@@ -52 +45,3 @@
 -	// Whether to not apply any limits when loading JPEG
-+	// Whether to not apply any limits when loading SVG
-@@ -53,0 +47,2 @@
++	// SvgUnlimited is never set: iXoSS refuses SVG sources and libvips is
++	// built without an SVG loader, so no variable reads it. It stays a field
++	// so the cache identity, which includes this struct, does not move.
+@@ -53,0 +49,2 @@
 +	// Whether to not apply any limits when loading TIFF
 +	TiffUnlimited bool
-@@ -70,0 +66,3 @@
+@@ -70,0 +68,3 @@
 +		// AVIF speed 8 is imgproxy's default and matches what we measured:
 +		// on 2 vCPU a 2400x1350 frame encodes in ~0.19s at s8 versus ~0.38s at
 +		// s6 and ~7.6s at s0. s6 is the size/time knee if you have the CPU.
-@@ -75,2 +73,3 @@
+@@ -75,2 +75,3 @@
 -		PngUnlimited: false,
 -		SvgUnlimited: false,
 +		PngUnlimited:  false,
 +		SvgUnlimited:  false,
 +		TiffUnlimited: false,
-@@ -86,10 +85,28 @@
+@@ -86,10 +87,28 @@
 -	err := errors.Join(
 -		IMGPROXY_JPEG_PROGRESSIVE.Parse(&c.JpegProgressive),
 -		IMGPROXY_PNG_INTERLACED.Parse(&c.PngInterlaced),
@@ -1543,7 +1548,7 @@
 +			*dst = i
 +		}
 +	}
-@@ -97,4 +114,12 @@
+@@ -97,4 +116,11 @@
 -		IMGPROXY_WEBP_PRESET.Parse(&c.WebpPreset),
 -		IMGPROXY_VIPS_LEAK_CHECK.Parse(&c.LeakCheck),
 -		IMGPROXY_VIPS_CACHE_TRACE.Parse(&c.CacheTrace),
@@ -1556,11 +1561,10 @@
 +	envInt("IXOSS_WEBP_EFFORT", &c.WebpEffort)
 +	envInt("IXOSS_JXL_EFFORT", &c.JxlEffort)
 +	envBool("IXOSS_PNG_UNLIMITED", &c.PngUnlimited)
-+	envBool("IXOSS_SVG_UNLIMITED", &c.SvgUnlimited)
 +	envBool("IXOSS_TIFF_UNLIMITED", &c.TiffUnlimited)
 +	envBool("IXOSS_VIPS_LEAK_CHECK", &c.LeakCheck)
 +	envBool("IXOSS_VIPS_CACHE_TRACE", &c.CacheTrace)
-@@ -102 +127,27 @@
+@@ -102 +128,27 @@
 -	return c, err
 +	if v, ok := lookup("IXOSS_WEBP_PRESET"); ok {
 +		p, ok := WebpPresets[v]
@@ -1589,19 +1593,19 @@
 +		msg += e.Error()
 +	}
 +	return fmt.Errorf("%s", msg)
-@@ -107 +158 @@
+@@ -107 +159 @@
 -		return IMGPROXY_PNG_QUANTIZATION_COLORS.ErrorRange()
 +		return fmt.Errorf("IXOSS_PNG_QUANTIZATION_COLORS: must be between 2 and 256, got %d", c.PngQuantizationColors)
-@@ -111 +162 @@
+@@ -111 +163 @@
 -		return IMGPROXY_WEBP_PRESET.ErrorRange()
 +		return fmt.Errorf("IXOSS_WEBP_PRESET: out of range")
-@@ -115 +166 @@
+@@ -115 +167 @@
 -		return IMGPROXY_AVIF_SPEED.ErrorRange()
 +		return fmt.Errorf("IXOSS_AVIF_SPEED: must be between 0 and 9, got %d", c.AvifSpeed)
-@@ -119 +170 @@
+@@ -119 +171 @@
 -		return IMGPROXY_JXL_EFFORT.ErrorRange()
 +		return fmt.Errorf("IXOSS_JXL_EFFORT: must be between 1 and 9, got %d", c.JxlEffort)
-@@ -123 +174 @@
+@@ -123 +175 @@
 -		return IMGPROXY_WEBP_EFFORT.ErrorRange()
 +		return fmt.Errorf("IXOSS_WEBP_EFFORT: must be between 1 and 6, got %d", c.WebpEffort)
 --- upstream/vips/errors.go
@@ -1765,13 +1769,12 @@
 -import (
 -	"github.com/imgproxy/imgproxy/v4/options"
 -)
-@@ -19,2 +16,3 @@
+@@ -19,2 +16,2 @@
 -		PngUnlimited: gbool(config.PngUnlimited),
 -		SvgUnlimited: gbool(config.SvgUnlimited),
 +		PngUnlimited:  gbool(config.PngUnlimited),
-+		SvgUnlimited:  gbool(config.SvgUnlimited),
 +		TiffUnlimited: gbool(config.TiffUnlimited),
-@@ -24 +22,28 @@
+@@ -24 +21,28 @@
 -func newSaveOptions(_ *options.Options) C.ImgproxySaveOptions {
 +// SaveOverrides are per-request adjustments to the process-wide save config.
 +//
@@ -1801,19 +1804,18 @@
 +		interlaced = *ov.Interlace
 +	}
 +
-@@ -26 +51 @@
+@@ -26 +50 @@
 -		JpegProgressive: gbool(config.JpegProgressive),
 +		JpegProgressive: gbool(progressive),
-@@ -28 +53 @@
+@@ -28 +52 @@
 -		PngInterlaced:         gbool(config.PngInterlaced),
 +		PngInterlaced:         gbool(interlaced),
 --- upstream/vips/options.h
 +++ internal/vips/options.h
-@@ -10,2 +10,3 @@
+@@ -10,2 +10,2 @@
 -  gboolean PngUnlimited; // Whether to disable vips_pngload limits.
 -  gboolean SvgUnlimited; // Whether to disable vips_svgload limits.
 +  gboolean PngUnlimited;  // Whether to disable vips_pngload limits.
-+  gboolean SvgUnlimited;  // Whether to disable vips_svgload limits.
 +  gboolean TiffUnlimited; // Whether to disable vips_tiffload limits.
 --- upstream/vips/source.go
 +++ internal/vips/source.go
@@ -1908,7 +1910,32 @@
 +        "unlimited", lo.PngUnlimited,
 +        NULL);
 +
-@@ -173,0 +243,14 @@
+@@ -138,24 +206,0 @@
+-vips_svgload_source_go(VipsImgproxySource *source, VipsImage **out, ImgproxyLoadOptions lo)
+-{
+-  if (check_shrink("vips_svgload_source_go", lo.Shrink))
+-    return -1;
+-
+-  double scale = 1.0 / lo.Shrink;
+-
+-  /* libvips uses default DPI of 72, but W3C recommends 96.
+-   */
+-  double dpi = 96.0;
+-  /* Adjust the scale to account for the difference in DPI so that the output size is correct.
+-   */
+-  scale = scale * 72.0 / dpi;
+-
+-  return vips_svgload_source(
+-      VIPS_SOURCE(source), out,
+-      "access", VIPS_ACCESS_SEQUENTIAL,
+-      "scale", scale,
+-      "dpi", dpi,
+-      "unlimited", lo.SvgUnlimited,
+-      NULL);
+-}
+-
+-int
+@@ -173,0 +219,14 @@
 +  if (tiffload_unlimited)
 +    return vips_tiffload_source(
 +        VIPS_SOURCE(source), out,
@@ -1923,7 +1950,7 @@
 +  // a newer libvips are refused here. The alternative is what this replaced —
 +  // passing a property the loader does not have, which fails *every* TIFF with
 +  // "no property named `unlimited'".
-@@ -1379,0 +1463,402 @@
+@@ -1379,0 +1439,402 @@
 +
 +// vips_linear_go applies out = in * a + b to the colour bands only, leaving any
 +// alpha channel exactly as it was, and casts the result back to the input's band
@@ -2385,7 +2412,10 @@
 +// tiffload_source. The loader itself consults the same answer on the C side.
 +func tiffSupportsUnlimited() bool {
 +	return C.vips_tiffload_supports_unlimited() != 0
-@@ -177,0 +227,15 @@
+@@ -165,2 +213,0 @@
+-	case imagetype.SVG:
+-		sup = hasOperation("svgload_source")
+@@ -177,0 +225,15 @@
 +// SupportsSave reports whether this build can actually produce it.
 +//
 +// Not whether the saver operation was compiled in — that is a weaker question,
@@ -2401,7 +2431,7 @@
 +// So the answer comes from encoding an image: 32x32, once per format, cached.
 +// Init warms the whole set, so no request pays for it. It is the only version of
 +// this question that cannot lie.
-@@ -183,2 +247,10 @@
+@@ -183,2 +245,10 @@
 -	sup := false
 -
 +	sup := hasSaveOperation(it) && probeSave(it)
@@ -2414,31 +2444,31 @@
 +// hasSaveOperation reports whether the saver was compiled in at all. Cheap, and
 +// it spares probeSave from formats that have no chance.
 +func hasSaveOperation(it imagetype.Type) bool {
-@@ -187 +259 @@
+@@ -187 +257 @@
 -		sup = hasOperation("jpegsave_target")
 +		return hasOperation("jpegsave_target")
-@@ -189 +261 @@
+@@ -189 +259 @@
 -		sup = hasOperation("jxlsave_target")
 +		return hasOperation("jxlsave_target")
-@@ -191 +263 @@
+@@ -191 +261 @@
 -		sup = hasOperation("pngsave_target")
 +		return hasOperation("pngsave_target")
-@@ -193 +265 @@
+@@ -193 +263 @@
 -		sup = hasOperation("webpsave_target")
 +		return hasOperation("webpsave_target")
-@@ -195 +267 @@
+@@ -195 +265 @@
 -		sup = hasOperation("gifsave_target")
 +		return hasOperation("gifsave_target")
-@@ -197 +269 @@
+@@ -197 +267 @@
 -		sup = hasOperation("heifsave_target")
 +		return hasOperation("heifsave_target")
-@@ -199 +271 @@
+@@ -199 +269 @@
 -		sup = hasOperation("bmpsave_target")
 +		return hasOperation("bmpsave_target")
-@@ -201 +273 @@
+@@ -201 +271 @@
 -		sup = hasOperation("tiffsave_target")
 +		return hasOperation("tiffsave_target")
-@@ -203,6 +275,62 @@
+@@ -203,6 +273,62 @@
 -		sup = hasOperation("icosave_target")
 -	}
 -
@@ -2507,13 +2537,13 @@
 +		}
 +	}
 +	return out
-@@ -235,0 +364,5 @@
+@@ -235,0 +362,5 @@
 +}
 +
 +// Bands is the number of channels per pixel, alpha included.
 +func (img *Image) Bands() int {
 +	return int(img.VipsImage.Bands)
-@@ -264,3 +397,38 @@
+@@ -264,3 +395,38 @@
 -	var tmp *C.VipsImage
 -
 -	source := newVipsImgproxySource(imgdata.Reader())
@@ -2555,7 +2585,10 @@
 +	var tmp *C.VipsImage
 +
 +	source := newVipsImgproxySource(reader)
-@@ -298,3 +466,4 @@
+@@ -284,2 +449,0 @@
+-	case imagetype.SVG:
+-		err = C.vips_svgload_source_go(source, &tmp, lo)
+@@ -298,3 +462,4 @@
 -		return Error()
 -	}
 -
@@ -2563,7 +2596,7 @@
 +	}
 +
 +	watchRoot(tmp)
-@@ -328,3 +497,4 @@
+@@ -328,3 +493,4 @@
 -		return Error()
 -	}
 -
@@ -2571,22 +2604,22 @@
 +	}
 +
 +	watchRoot(tmp)
-@@ -339 +509 @@
+@@ -339 +505 @@
 -	o *options.Options,
 +	ov SaveOverrides,
-@@ -347 +517 @@
+@@ -347 +513 @@
 -	so := newSaveOptions(o)
 +	so := newSaveOptions(ov)
-@@ -527,0 +698,3 @@
+@@ -527,0 +694,3 @@
 +	if size > math.MaxInt32 {
 +		return nil, newVipsError("blob is too large")
 +	}
-@@ -547,0 +721,4 @@
+@@ -547,0 +717,4 @@
 +	if len(value) == 0 {
 +		return
 +	}
 +
-@@ -612,0 +790,120 @@
+@@ -612,0 +786,120 @@
 +// AverageHue returns the mean colour of the image, in sRGB.
 +//
 +// It answers OSS's `image/average-hue`. Transparency is weighted rather than
@@ -2707,7 +2740,7 @@
 +	return nil
 +}
 +
-@@ -718,0 +1016,33 @@
+@@ -718,0 +1012,33 @@
 +// Linear applies out = in*a + b to the colour bands, leaving alpha untouched.
 +//
 +// It is the primitive behind brightness and contrast: both are linear, so a
@@ -2741,7 +2774,7 @@
 +	return nil
 +}
 +
-@@ -840,0 +1171,2 @@
+@@ -840,0 +1167,2 @@
 +	// The copy has no upstream links, so it does not inherit a watch.
 +	watchRoot(tmp)
 --- upstream/vips/vips.h
@@ -2752,8 +2785,7 @@
 +
 @@ -5 +7,0 @@
 -#include <vips/vips7compat.h>
-@@ -27,0 +30,9 @@
-+
+@@ -28,0 +31,9 @@
 +// Reports whether an operation takes an argument of this name. Asks the
 +// operation class, so it is true of the library actually linked rather than of
 +// the version number it reports.
@@ -2762,7 +2794,10 @@
 +// Reports whether this build's tiffload_source registers the `unlimited`
 +// property. Answered once at startup; see vips.c.
 +gboolean vips_tiffload_supports_unlimited();
-@@ -81,0 +93,8 @@
++
+@@ -34 +44,0 @@
+-int vips_svgload_source_go(VipsImgproxySource *source, VipsImage **out, ImgproxyLoadOptions lo);
+@@ -81,0 +92,8 @@
 +int vips_linear_go(VipsImage *in, VipsImage **out, double a, double b);
 +int vips_round_corners_go(VipsImage *in, VipsImage **out, double radius);
 +int vips_rotate_go(VipsImage *in, VipsImage **out, double angle);
@@ -2771,7 +2806,7 @@
 +int vips_text_go(VipsImage **out, const char *text, const char *font, int dpi, RGB color,
 +    double shadow_opacity, int shadow_offset, double shadow_sigma);
 +
-@@ -111,0 +131,2 @@
+@@ -111,0 +130,2 @@
 +
 +#endif // IXOSS_VIPS_H
 --- /dev/null

@@ -14,6 +14,10 @@
 - The container image no longer contains `apk`. An image built `FROM`
   it that runs `apk add` has to copy those packages from an Alpine
   stage of its own instead.
+- `IXOSS_SVG_UNLIMITED` and `IXOSS_ALWAYS_RASTERIZE_SVG` are no longer
+  read. Neither had any effect: SVG sources are refused, and libvips is
+  now built without SVG support. A value that does not parse no longer
+  stops the start either.
 
 ## Changed
 

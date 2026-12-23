@@ -88,7 +88,6 @@ func TestNonOutputSettingsKeepCache(t *testing.T) {
 		"IXOSS_VIPS_LEAK_CHECK",
 		"IXOSS_VIPS_CACHE_TRACE",
 		"IXOSS_TIFF_UNLIMITED",
-		"IXOSS_SVG_UNLIMITED",
 		"IXOSS_PNG_UNLIMITED", // metadata is stripped by default
 	} {
 		t.Run(name, func(t *testing.T) {

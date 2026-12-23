@@ -1318,7 +1318,7 @@ docker buildx build --target source-export \
 磁盘缓存通过一次原子写入保存摘要头与图像，命中时读取保存的强 ETag，
 不重新计算整图哈希。旧缓存视为未命中；处理设置和 libvips 编码器设置参与缓存身份，
 容量计入摘要头。不会改变成功结果的设置不参与：`IXOSS_VIPS_LEAK_CHECK`、
-`IXOSS_VIPS_CACHE_TRACE`、`IXOSS_TIFF_UNLIMITED` 和 `IXOSS_SVG_UNLIMITED`，
+`IXOSS_VIPS_CACHE_TRACE` 和 `IXOSS_TIFF_UNLIMITED`，
 切换它们不影响已有缓存。`IXOSS_PNG_UNLIMITED` 仅在剥离元数据时不参与：
 `IXOSS_STRIP_METADATA=false` 时，它决定超过 20 个的 PNG 文本块能否进入输出。升级或修改配置后可能留下不再使用的缓存文件。
 缓存默认采用 1 GiB 容量上限，过期时间默认关闭。可配合文件系统配额限制文件系统元数据和已打开但已删除的文件占用。

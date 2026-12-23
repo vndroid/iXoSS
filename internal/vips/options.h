@@ -12,7 +12,6 @@ typedef struct _ImgproxyLoadOptions {
   int Pages; // Number of pages to load (for multi-page images).
 
   gboolean PngUnlimited;  // Whether to disable vips_pngload limits.
-  gboolean SvgUnlimited;  // Whether to disable vips_svgload limits.
   gboolean TiffUnlimited; // Whether to disable vips_tiffload limits.
 } ImgproxyLoadOptions;
 

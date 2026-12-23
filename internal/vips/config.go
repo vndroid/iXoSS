@@ -46,7 +46,9 @@ type Config struct {
 
 	// Whether to not apply any limits when loading PNG
 	PngUnlimited bool
-	// Whether to not apply any limits when loading SVG
+	// SvgUnlimited is never set: iXoSS refuses SVG sources and libvips is
+	// built without an SVG loader, so no variable reads it. It stays a field
+	// so the cache identity, which includes this struct, does not move.
 	SvgUnlimited bool
 	// Whether to not apply any limits when loading TIFF
 	TiffUnlimited bool
@@ -123,7 +125,6 @@ func LoadConfigFromEnv(c *Config) (*Config, error) {
 	envInt("IXOSS_WEBP_EFFORT", &c.WebpEffort)
 	envInt("IXOSS_JXL_EFFORT", &c.JxlEffort)
 	envBool("IXOSS_PNG_UNLIMITED", &c.PngUnlimited)
-	envBool("IXOSS_SVG_UNLIMITED", &c.SvgUnlimited)
 	envBool("IXOSS_TIFF_UNLIMITED", &c.TiffUnlimited)
 	envBool("IXOSS_VIPS_LEAK_CHECK", &c.LeakCheck)
 	envBool("IXOSS_VIPS_CACHE_TRACE", &c.CacheTrace)

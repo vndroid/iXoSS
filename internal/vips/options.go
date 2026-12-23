@@ -18,7 +18,6 @@ func newLoadOptions(shrink float64, page, pages int) C.ImgproxyLoadOptions {
 		Pages: C.int(pages),
 
 		PngUnlimited:  gbool(config.PngUnlimited),
-		SvgUnlimited:  gbool(config.SvgUnlimited),
 		TiffUnlimited: gbool(config.TiffUnlimited),
 	}
 }

@@ -1511,8 +1511,8 @@ Processed cache files atomically store a SHA-256 digest followed by image bytes.
 Cache hits read the saved digest for strong ETags; they do not rehash the image.
 The format, processing settings and libvips encoder settings are part of cache
 identity. Settings that cannot change a successful result are not:
-`IXOSS_VIPS_LEAK_CHECK`, `IXOSS_VIPS_CACHE_TRACE`, `IXOSS_TIFF_UNLIMITED` and
-`IXOSS_SVG_UNLIMITED`, so toggling them keeps existing entries.
+`IXOSS_VIPS_LEAK_CHECK`, `IXOSS_VIPS_CACHE_TRACE` and `IXOSS_TIFF_UNLIMITED`,
+so toggling them keeps existing entries.
 `IXOSS_PNG_UNLIMITED` is excluded only while metadata is stripped: with
 `IXOSS_STRIP_METADATA=false` it decides whether more than 20 PNG text chunks
 reach the output. Upgrades or configuration changes can leave unused entries.
