@@ -42,6 +42,9 @@
 - The container image ships its filesystem as one layer, followed by
   the binary and the notices, and is about 28% smaller than 0.6.0's:
   37 MB instead of 51.5 MB to pull, 97 MB instead of 135 MB unpacked.
+- The entrypoint is `docker-entrypoint.sh` in `/usr/local/bin`, on
+  `PATH`, so `docker ps` lists it the way it lists official images.
+  `/docker-entrypoint.sh` remains as a link to it.
 
 ## Fixed
 

@@ -111,6 +111,7 @@ RUN --mount=type=bind,from=native-export,source=/apks,target=/tmp/native-apks \
     && adduser -S -D -H -u 10001 -G ixoss ixoss \
     && mkdir -p /srv/images /var/cache/ixoss /usr/share/doc/ixoss \
     && chown ixoss:ixoss /srv/images /var/cache/ixoss \
+    && ln -s usr/local/bin/docker-entrypoint.sh /docker-entrypoint.sh \
     && awk -F: '$1 == "P" { p = substr($0, 3) } $1 == "V" { v = substr($0, 3) } \
         $1 == "T" { t = substr($0, 3) } $0 == "" && p != "" { print p "-" v " - " t; p = "" } \
         END { if (p != "") print p "-" v " - " t }' /lib/apk/db/installed \
@@ -124,7 +125,10 @@ COPY --from=rootfs / /
 COPY --from=harfbuzz-native /harfbuzz-licenses/ /usr/share/doc/ixoss/licenses/
 COPY --from=vips-native /vips-licenses/ /usr/share/doc/ixoss/licenses/
 COPY --from=build /out/ixoss /usr/local/bin/ixoss
-COPY --chmod=755 docker-entrypoint.sh /docker-entrypoint.sh
+# On PATH and named without a directory, as official images do, so `docker ps`
+# shows it the same way. /docker-entrypoint.sh stays as a link for anyone who
+# names it in --entrypoint.
+COPY --chmod=755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 COPY LICENSE LICENSE-imgproxy NOTICE /usr/share/doc/ixoss/
 COPY third_party/imgproxy/ /usr/share/doc/ixoss/imgproxy/
 COPY third_party/licenses/ /usr/share/doc/ixoss/licenses/
@@ -139,5 +143,5 @@ ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
 
 USER ixoss:ixoss
 EXPOSE 8080
-ENTRYPOINT ["/docker-entrypoint.sh"]
+ENTRYPOINT ["docker-entrypoint.sh"]
 CMD ["ixoss"]
