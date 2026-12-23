@@ -65,7 +65,8 @@ GET /readyz                                       就绪探针
 使用 `Cache-Control: no-store`。成功的图像、元数据和平均色调响应默认为
 `public, max-age=300`（五分钟），可通过 `IXOSS_CACHE_CONTROL` 配置。
 对于内容哈希或版本化的 URL，可以显式配置
-`public, max-age=31536000, immutable`。
+`public, max-age=31536000, immutable`。`IXOSS_CACHE_CONTROL` 设为空值时，
+这些响应完全不带 `Cache-Control`，缓存策略交给前面的 CDN 或代理决定。
 之前缓存的响应会保留旧的有效期，直到过期或被清除；更改服务器策略不会
 清除浏览器或 CDN 缓存。
 
@@ -428,7 +429,7 @@ Docker 镜像使用 libvips 8.19.0 和支持 APNG 的 libpng，转换为 WebP �
 | `IXOSS_WATERMARK_PATH` | *（未设置）* | 启动时加载的本地固定水印文件 |
 | `IXOSS_WATERMARK_URL` | *（未设置）* | 启动时只获取一次的 HTTP(S) URL |
 | `IXOSS_PROCESS_TIMEOUT_MS` | `20000` | 每请求截止时间，包含排队和处理 |
-| `IXOSS_CACHE_CONTROL` | `public, max-age=300` | 成功响应的缓存策略 |
+| `IXOSS_CACHE_CONTROL` | `public, max-age=300` | 成功响应的缓存策略；空值表示不发送 |
 | `IXOSS_CORS_ORIGINS` | *（未设置，关闭 CORS）* | 逗号分隔的 HTTP(S) 来源，或用 `*` 允许公开读取 |
 | `IXOSS_CACHE_MAX_BYTES` | `1073741824`（1 GiB） | 缓存文件字节上限，0 关闭容量限制 |
 | `IXOSS_CACHE_MAX_AGE_HOURS` | `0` *（无时间限制）* | 驱逐超过此时间未访问的条目 |

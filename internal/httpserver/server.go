@@ -98,7 +98,7 @@ type Config struct {
 	MaxQueue int
 	// ProcessTimeout bounds one transcode, not counting the local file read.
 	ProcessTimeout time.Duration
-	// CacheControl is sent with successful image responses.
+	// CacheControl is sent with successful image responses. Empty sends none.
 	CacheControl string
 	// CORSOrigins is a comma-separated list of browser origins, or * for public reads.
 	CORSOrigins string
@@ -201,6 +201,8 @@ func New(cfg Config, newProcessor func(auximageprovider.Provider) (*processing.P
 	if err != nil {
 		return nil, err
 	}
+	// A policy of only spaces is as empty as none.
+	cfg.CacheControl = strings.TrimSpace(cfg.CacheControl)
 	stop := make(chan struct{})
 	styles, err := loadStyles(cfg.StylesFile)
 	if err != nil {
@@ -475,7 +477,7 @@ func (s *Server) serveOriginal(w http.ResponseWriter, r *http.Request) {
 func (s *Server) writeOriginal(w http.ResponseWriter, r *http.Request, obj *source.Object, mime string) {
 	w.Header().Set("X-IXoSS-Cache", "BYPASS")
 	w.Header().Set("Content-Type", mime)
-	w.Header().Set("Cache-Control", s.cfg.CacheControl)
+	s.setCachePolicy(w)
 	// File identity is a weak validator. ServeContent uses strong comparison for If-Range.
 	w.Header().Set("ETag", `W/"`+s.cacheKey(&obj.Info, "original").Hash()+`"`)
 	tags := r.Header.Values("If-None-Match")
@@ -788,7 +790,7 @@ func (s *Server) serveInfo(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
-	w.Header().Set("Cache-Control", s.cfg.CacheControl)
+	s.setCachePolicy(w)
 	if notModified(w, r, contentETag(body)) {
 		return
 	}
@@ -1202,7 +1204,7 @@ func (s *Server) writeImage(w http.ResponseWriter, r *http.Request, e *cache.Ent
 	}
 	w.Header().Set("Content-Type", mime)
 	w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
-	w.Header().Set("Cache-Control", s.cfg.CacheControl)
+	s.setCachePolicy(w)
 	w.Header().Set("X-IXoSS-Cache", cacheStatus)
 	if notModified(w, r, e.ETag) {
 		return
@@ -1216,7 +1218,7 @@ func (s *Server) writeImage(w http.ResponseWriter, r *http.Request, e *cache.Ent
 func (s *Server) writeImageBytes(w http.ResponseWriter, r *http.Request, b []byte, mime, cacheStatus string) {
 	w.Header().Set("Content-Type", mime)
 	w.Header().Set("Content-Length", strconv.Itoa(len(b)))
-	w.Header().Set("Cache-Control", s.cfg.CacheControl)
+	s.setCachePolicy(w)
 	w.Header().Set("X-IXoSS-Cache", cacheStatus)
 	if notModified(w, r, contentETag(b)) {
 		return
@@ -1225,6 +1227,18 @@ func (s *Server) writeImageBytes(w http.ResponseWriter, r *http.Request, b []byt
 		return
 	}
 	w.Write(b)
+}
+
+// setCachePolicy sends IXOSS_CACHE_CONTROL on a successful response. An empty
+// policy sends no Cache-Control at all, which leaves the choice to the caches in
+// front. It removes the header rather than skipping it: serve starts every
+// response as no-store, which must not survive onto one meant to be cached.
+func (s *Server) setCachePolicy(w http.ResponseWriter) {
+	if s.cfg.CacheControl == "" {
+		w.Header().Del("Cache-Control")
+		return
+	}
+	w.Header().Set("Cache-Control", s.cfg.CacheControl)
 }
 
 func (s *Server) health(w http.ResponseWriter) {

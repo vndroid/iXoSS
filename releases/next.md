@@ -69,6 +69,9 @@
 - A cache sweep keeps less about each file while it runs: one over
   150,000 entries grew the process by 38 MiB instead of 81 MiB, in the
   same time.
+- An empty `IXOSS_CACHE_CONTROL` sends no `Cache-Control` header on
+  successful responses, instead of an empty one, so the CDN or proxy in
+  front applies its own policy. Errors keep `no-store`.
 
 ## Fixed
 

@@ -85,6 +85,8 @@ and canonical redirects use `Cache-Control: no-store`. Successful image,
 metadata and average-hue responses default to `public, max-age=300` (five
 minutes), configurable through `IXOSS_CACHE_CONTROL`. For content-hashed or
 versioned URLs, `public, max-age=31536000, immutable` can be configured explicitly.
+An empty `IXOSS_CACHE_CONTROL` sends no `Cache-Control` on them at all, which
+leaves the policy to the CDN or proxy in front.
 Previously cached responses keep their old lifetime until they expire or are
 purged; changing the server policy does not evict browser or CDN caches.
 
@@ -507,7 +509,7 @@ error naming the variable; it never runs with the default instead.
 | `IXOSS_WATERMARK_PATH` | *(unset)* | local fixed watermark file at startup |
 | `IXOSS_WATERMARK_URL` | *(unset)* | HTTP(S) URL fetched once at startup |
 | `IXOSS_PROCESS_TIMEOUT_MS` | `20000` | per-request deadline, covering the wait for a slot and the processing |
-| `IXOSS_CACHE_CONTROL` | `public, max-age=300` | successful response cache policy |
+| `IXOSS_CACHE_CONTROL` | `public, max-age=300` | successful response cache policy; empty sends none |
 | `IXOSS_CORS_ORIGINS` | *(unset — CORS off)* | comma-separated HTTP(S) origins, or `*` for public reads |
 | `IXOSS_CACHE_MAX_BYTES` | `1073741824` (1 GiB) | maximum cached file bytes, zero disables the size bound |
 | `IXOSS_CACHE_MAX_AGE_HOURS` | `0` *(no age bound)* | evict entries untouched for longer |
