@@ -633,15 +633,6 @@ func (s *Server) hueOf(w http.ResponseWriter, r *http.Request, obj *source.Objec
 // averageHue decodes one frame and returns its mean colour. The caller holds a
 // processing slot.
 func (s *Server) averageHue(ctx context.Context, b []byte) (color.RGB, error) {
-	// Refuse oversized geometry before entering a native loader when the
-	// bounded header parser understands the format.
-	head, _ := imageinfo.Read(bytes.NewReader(b[:min(len(b), imageinfo.HeaderBytes)]), int64(len(b)))
-	if head != nil && head.ImageWidth > 0 && head.ImageHeight > 0 {
-		if err := s.checkHueDimensions(head.ImageWidth, head.ImageHeight); err != nil {
-			return color.RGB{}, err
-		}
-	}
-
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	defer vips.Cleanup()
@@ -657,13 +648,7 @@ func (s *Server) averageHue(ctx context.Context, b []byte) (color.RGB, error) {
 
 	// One frame is enough: an animation's mean colour is not worth decoding
 	// every frame for, and OSS reports a single value too.
-	if err := img.LoadContext(ctx, data, 1.0, 0, 1); err != nil {
-		return color.RGB{}, err
-	}
-	if err := s.checkHueDimensions(img.Width(), img.PageHeight()); err != nil {
-		return color.RGB{}, err
-	}
-	if err := security.CheckBands(img.Bands()); err != nil {
+	if err := loadFrame(ctx, img, data, s.checkHueDimensions); err != nil {
 		return color.RGB{}, err
 	}
 
@@ -810,10 +795,8 @@ func (s *Server) infoViaVips(ctx context.Context, obj *source.Object, partial *i
 	}
 	defer data.Close()
 
-	img := new(vips.Image)
-	defer img.Clear()
-
-	if err := img.LoadContext(ctx, data, 1.0, 0, 1); err != nil {
+	head, err := readHeader(ctx, data, partial.Exif == nil)
+	if err != nil {
 		return nil, err
 	}
 
@@ -821,15 +804,15 @@ func (s *Server) infoViaVips(ctx context.Context, obj *source.Object, partial *i
 
 	// Zero width is how Read reports that it never got as far as the geometry.
 	if out.ImageWidth == 0 {
-		out.ImageWidth = img.Width()
-		out.ImageHeight = img.PageHeight()
+		out.ImageWidth = head.width
+		out.ImageHeight = head.height
 	}
 
-	// Pages() reads the container's own page count, not the number of frames
-	// this load pulled in — the load above asks for one — so it is the real
-	// answer for an animated WebP or a GIF longer than the header window.
+	// The header's page count is the container's own, not the number of frames
+	// a load pulls in, so it is the real answer for an animated WebP or a GIF
+	// longer than the header window.
 	if !out.FrameCountKnown {
-		out.FrameCount = img.Pages()
+		out.FrameCount = head.pages
 		out.FrameCountKnown = true
 	}
 
@@ -839,10 +822,8 @@ func (s *Server) infoViaVips(ctx context.Context, obj *source.Object, partial *i
 	// this the response has eight fields and — worse — reports the *defaults*
 	// for XResolution, YResolution and ResolutionUnit, which is not a gap in the
 	// answer but a wrong one.
-	if out.Exif == nil {
-		if b, err := img.GetBlob(vips.MetaEXIF); err == nil && len(b) > 0 {
-			imageinfo.ApplyEXIF(&out, b)
-		}
+	if out.Exif == nil && len(head.exif) > 0 {
+		imageinfo.ApplyEXIF(&out, head.exif)
 	}
 
 	return &out, ctx.Err()
@@ -1069,12 +1050,8 @@ func (s *Server) sourceSize(ctx context.Context, b []byte, data imagedata.ImageD
 	// exactly the action that needs the source dimensions.
 	var unsupported imageinfo.ErrUnsupportedContainer
 	if errors.As(err, &unsupported) || errors.Is(err, imageinfo.ErrHeaderTooShort) {
-		img := new(vips.Image)
-		defer img.Clear()
-		if lerr := img.LoadContext(ctx, data, 1.0, 0, 1); lerr != nil {
-			return 0, 0, lerr
-		}
-		return img.Width(), img.PageHeight(), nil
+		head, lerr := readHeader(ctx, data, false)
+		return head.width, head.height, lerr
 	}
 	if err != nil {
 		return 0, 0, err

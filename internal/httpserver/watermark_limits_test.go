@@ -353,14 +353,14 @@ func TestWatermarkHeaderOverflowIsRefused(t *testing.T) {
 		{"crafted, one dimension maximal", 4294967295, 2147483648},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			if err := p.checkResolution(pngHeader(c.w, c.h)); err == nil {
+			if err := p.checkResolution(context.Background(), pngHeader(c.w, c.h)); err == nil {
 				t.Errorf("%dx%d passed an 8 MP limit", c.w, c.h)
 			}
 		})
 	}
 
 	// And an honest small one still passes.
-	if err := p.checkResolution(pngHeader(100, 100)); err != nil {
+	if err := p.checkResolution(context.Background(), pngHeader(100, 100)); err != nil {
 		t.Errorf("100x100 refused: %v", err)
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"math"
 	"net/http"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -23,7 +24,6 @@ import (
 	"github.com/vndroid/iXoSS/internal/imagetype"
 	"github.com/vndroid/iXoSS/internal/options"
 	"github.com/vndroid/iXoSS/internal/ossprocess"
-	"github.com/vndroid/iXoSS/internal/security"
 	"github.com/vndroid/iXoSS/internal/singleflight"
 	"github.com/vndroid/iXoSS/internal/source"
 	"github.com/vndroid/iXoSS/internal/vips"
@@ -138,7 +138,8 @@ func (p *watermarkProvider) loadFixed(c auximageprovider.StaticConfig) (string, 
 	if err != nil || len(b) == 0 {
 		return "", err
 	}
-	if err := p.checkResolution(b); err != nil {
+	ctx := context.Background()
+	if err := p.checkResolution(ctx, b); err != nil {
 		return "", err
 	}
 	d, err := imagedata.NewFromBytes(b)
@@ -147,12 +148,12 @@ func (p *watermarkProvider) loadFixed(c auximageprovider.StaticConfig) (string, 
 	}
 	defer d.Close()
 	// Verify the loader accepts the configured file before starting to serve.
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	defer vips.Cleanup()
 	img := new(vips.Image)
 	defer img.Clear()
-	if err := img.Load(d, 1, 0, 1); err != nil {
-		return "", err
-	}
-	if err := security.CheckBands(img.Bands()); err != nil {
+	if err := loadFrame(ctx, img, d, p.checkFrame); err != nil {
 		return "", err
 	}
 	p.fixed = d.Ref()
@@ -431,13 +432,23 @@ func (p *watermarkProvider) build(ctx context.Context, spec watermarkSpec) (imag
 // rotate_45` was refused downstream only *after* spending 598 MB — a refusal
 // that costs more than the work it refuses is not a limit.
 func (p *watermarkProvider) checkCanvas(img *vips.Image, what string) error {
+	if err := p.checkFrame(img.Width(), img.Height()); err != nil {
+		slog.Debug("watermark canvas too large",
+			"what", what, "width", img.Width(), "height", img.Height(), "limit", p.maxResolution)
+		return err
+	}
+	return nil
+}
+
+// checkFrame applies the pixel budget to one frame of a watermark. It is the
+// budget loadFrame is given for a watermark file, and the one checkCanvas
+// applies to a rendered one.
+func (p *watermarkProvider) checkFrame(width, height int) error {
 	if p.maxResolution <= 0 {
 		return nil
 	}
-	px, ok := pixelCount(img.Width(), img.Height(), 1)
+	px, ok := pixelCount(width, height, 1)
 	if !ok || px > int64(p.maxResolution) {
-		slog.Debug("watermark canvas too large",
-			"what", what, "width", img.Width(), "height", img.Height(), "limit", p.maxResolution)
 		return ErrWatermarkTooLarge
 	}
 	return nil
@@ -562,10 +573,10 @@ func (p *watermarkProvider) joinImageAndText(ctx context.Context, text *vips.Ima
 	pic := new(vips.Image)
 	defer pic.Clear()
 
-	if err := pic.Load(data, 1.0, 0, 1); err != nil {
-		return ErrBadWatermark
-	}
-	if err := security.CheckBands(pic.Bands()); err != nil {
+	if err := loadFrame(ctx, pic, data, p.checkFrame); err != nil {
+		if errors.Is(err, errUndecodable) {
+			return ErrBadWatermark
+		}
 		return err
 	}
 
@@ -683,7 +694,7 @@ func (p *watermarkProvider) fetch(ctx context.Context, spec watermarkSpec) ([]by
 		return nil, ErrBadWatermark
 	}
 
-	if err := p.checkResolution(b); err != nil {
+	if err := p.checkResolution(ctx, b); err != nil {
 		slog.Debug("watermark refused", "key", key, "error", err)
 		return nil, ErrWatermarkTooLarge
 	}
@@ -704,12 +715,12 @@ func (p *watermarkProvider) fetch(ctx context.Context, spec watermarkSpec) ([]by
 //
 // Frames are multiplied in, the same way the source budget counts them: an
 // animated watermark is decoded frame by frame.
-func (p *watermarkProvider) checkResolution(b []byte) error {
+func (p *watermarkProvider) checkResolution(ctx context.Context, b []byte) error {
 	if p.maxResolution <= 0 {
 		return nil
 	}
 
-	w, h, frames, err := watermarkGeometry(b)
+	w, h, frames, err := watermarkGeometry(ctx, b)
 	if err != nil {
 		// Unreadable geometry is not a size failure; let the decode produce the
 		// real error, which says something more useful than "too large".
@@ -754,7 +765,7 @@ func pixelCount(w, h, frames int) (int64, bool) {
 // watermarkGeometry reads dimensions from the header where the format allows,
 // and asks libvips otherwise. The libvips path is a header load: it does not
 // decode pixels, so a refusal still costs nothing.
-func watermarkGeometry(b []byte) (w, h, frames int, err error) {
+func watermarkGeometry(ctx context.Context, b []byte) (w, h, frames int, err error) {
 	info, ierr := imageinfo.Read(bytes.NewReader(b), int64(len(b)))
 	if ierr == nil && info != nil && info.ImageWidth > 0 {
 		return info.ImageWidth, info.ImageHeight, info.FrameCount, nil
@@ -766,12 +777,11 @@ func watermarkGeometry(b []byte) (w, h, frames int, err error) {
 	}
 	defer data.Close()
 
-	img := new(vips.Image)
-	defer img.Clear()
-	if lerr := img.Load(data, 1.0, 0, 1); lerr != nil {
+	head, lerr := readHeader(ctx, data, false)
+	if lerr != nil {
 		return 0, 0, 0, lerr
 	}
-	return img.Width(), img.PageHeight(), img.Pages(), nil
+	return head.width, head.height, head.pages, nil
 }
 
 // Close releases every cached watermark.
