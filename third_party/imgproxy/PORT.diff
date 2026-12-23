@@ -176,7 +176,13 @@
 +}
 --- upstream/env/desc.go
 +++ internal/env/desc.go
-@@ -37,0 +38,9 @@
+@@ -11 +11,4 @@
+-	docsUrl = "https://docs.imgproxy.net/configuration/options#"
++	// docsUrl is iXoSS's configuration table. imgproxy's options page, which
++	// this pointed at, has no entry for an IXOSS_ variable, and the table has
++	// a row per variable but no anchor per row, so every variable links it.
++	docsUrl = "https://github.com/vndroid/iXoSS#configuration"
+@@ -37,0 +41,9 @@
 +	// Empty parse function means that this is a zero value descriptor,
 +	// so we should skip parsing and just return nil.
 +	// This allows us to use zero value descriptors in config descriptions
@@ -186,6 +192,9 @@
 +		return nil
 +	}
 +
+@@ -114 +126 @@
+-	return docsUrl + d.Name
++	return docsUrl
 --- upstream/env/parsers.go
 +++ internal/env/parsers.go
 @@ -180,13 +179,0 @@

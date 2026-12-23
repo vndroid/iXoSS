@@ -12,7 +12,10 @@ import (
 )
 
 const (
-	docsUrl = "https://docs.imgproxy.net/configuration/options#"
+	// docsUrl is iXoSS's configuration table. imgproxy's options page, which
+	// this pointed at, has no entry for an IXOSS_ variable, and the table has
+	// a row per variable but no anchor per row, so every variable links it.
+	docsUrl = "https://github.com/vndroid/iXoSS#configuration"
 )
 
 // ParseFn is a function type that defines a parser for a specific type V
@@ -124,5 +127,5 @@ func (d *Desc[F]) docsUrl() string {
 		return d.docsUrlOverride
 	}
 
-	return docsUrl + d.Name
+	return docsUrl
 }

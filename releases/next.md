@@ -56,6 +56,8 @@
 - A watermark object or text that several requests need at once no
   longer fails all of them when the request that started building it
   is cancelled or runs out of time.
+- A configuration error links iXoSS's configuration table instead of an
+  imgproxy documentation page that has no entry for the variable.
 
 ## Security
 
