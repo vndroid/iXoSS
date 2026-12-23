@@ -88,24 +88,39 @@ RUN build_date="${BUILD_DATE:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}" \
 FROM scratch AS source-export
 COPY --from=build /out/source.tar.gz /ixoss-source.tar.gz
 
-FROM alpine:3.24 AS runtime
-ARG IXOSS_SOURCE_URL=""
-
+# The runtime filesystem is assembled here and copied into an empty image as a
+# single layer. apk upgrade replaces files alpine:3.24 already ships, and in a
+# layer above the base image those replaced files would stay in the base layer
+# and ship twice. apk itself is removed once the packages are in: the image
+# never installs anything at run time, and without apk and busybox's TLS
+# helper nothing needs OpenSSL.
+FROM alpine:3.24 AS rootfs
 # Trust this build's key only for installation; retain the normal Alpine keys.
 RUN --mount=type=bind,from=native-export,source=/apks,target=/tmp/native-apks \
     --mount=type=bind,from=native-export,source=/keys,target=/tmp/native-keys \
     cp /tmp/native-keys/*.pub /etc/apk/keys/ \
+    && apk upgrade --no-cache \
     && apk add --no-cache 'ca-certificates-bundle>=20261020-r0' \
         'brotli>=1.2.1-r0' 'libexpat>=2.11.0-r0' font-wqy-zenhei \
-        libheif libheif-aom libheif-x265 libheif-jpeg \
+        libheif libheif-aom libheif-x265 libheif-jpeg libheif-openjpeg \
         /tmp/native-apks/harfbuzz-[0-9]*.apk \
         /tmp/native-apks/vips-[0-9]*.apk /tmp/native-apks/vips-heif-*.apk /tmp/native-apks/vips-jxl-*.apk \
     && for key in /tmp/native-keys/*.pub; do rm "/etc/apk/keys/$(basename "$key")"; done \
+    && apk del --no-cache apk-tools ssl_client \
     && addgroup -S -g 10001 ixoss \
     && adduser -S -D -H -u 10001 -G ixoss ixoss \
-    && mkdir -p /srv/images /var/cache/ixoss \
-    && chown ixoss:ixoss /srv/images /var/cache/ixoss
+    && mkdir -p /srv/images /var/cache/ixoss /usr/share/doc/ixoss \
+    && chown ixoss:ixoss /srv/images /var/cache/ixoss \
+    && awk -F: '$1 == "P" { p = substr($0, 3) } $1 == "V" { v = substr($0, 3) } \
+        $1 == "T" { t = substr($0, 3) } $0 == "" && p != "" { print p "-" v " - " t; p = "" } \
+        END { if (p != "") print p "-" v " - " t }' /lib/apk/db/installed \
+        | sort > /usr/share/doc/ixoss/alpine-packages.txt \
+    && cp /lib/apk/db/installed /usr/share/doc/ixoss/alpine-package-metadata.txt
 
+FROM scratch AS runtime
+ARG IXOSS_SOURCE_URL=""
+
+COPY --from=rootfs / /
 COPY --from=harfbuzz-native /harfbuzz-licenses/ /usr/share/doc/ixoss/licenses/
 COPY --from=vips-native /vips-licenses/ /usr/share/doc/ixoss/licenses/
 COPY --from=build /out/ixoss /usr/local/bin/ixoss
@@ -114,10 +129,10 @@ COPY LICENSE LICENSE-imgproxy NOTICE /usr/share/doc/ixoss/
 COPY third_party/imgproxy/ /usr/share/doc/ixoss/imgproxy/
 COPY third_party/licenses/ /usr/share/doc/ixoss/licenses/
 COPY --from=build /out/licenses/ /usr/share/doc/ixoss/licenses/
-RUN apk --no-cache info -vv > /usr/share/doc/ixoss/alpine-packages.txt \
-    && cp /lib/apk/db/installed /usr/share/doc/ixoss/alpine-package-metadata.txt
 
-ENV IXOSS_ROOT=/srv/images \
+# An empty image inherits no environment, so PATH is alpine:3.24's, restated.
+ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    IXOSS_ROOT=/srv/images \
     IXOSS_CACHE_DIR=/var/cache/ixoss \
     IXOSS_BIND=0.0.0.0:8080 \
     IXOSS_SOURCE_URL=${IXOSS_SOURCE_URL}

@@ -1006,6 +1006,9 @@ private configuration and build artifacts are excluded.
 
 Start a temporary shell in the image with `docker run --rm -it ixoss:alpine3.24 sh`,
 or run `docker exec -it <container> sh` to inspect a running instance. The image
+has BusyBox but no package manager: `apk` is removed once its packages are
+installed, so an image built `FROM` it that needs more packages has to copy them
+from an Alpine stage of its own. The image
 starts `ixoss` by default, forwards flag-only invocations such as `--version`
 to `ixoss`, and runs commands such as `sh` with their arguments as supplied.
 The shell uses the same UID/GID 10001 by default.

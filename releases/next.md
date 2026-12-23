@@ -11,6 +11,9 @@
   `IXOSS_PASSTHROUGH_NON_IMAGES` or `IXOSS_LOG_LEVEL` now stops the
   start with an error naming the variable. It used to log a warning and
   run with the default, so `IXOSS_CACHE_MAX_BYTES=10G` ran with 1 GiB.
+- The container image no longer contains `apk`. An image built `FROM`
+  it that runs `apk add` has to copy those packages from an Alpine
+  stage of its own instead.
 
 ## Changed
 
@@ -36,6 +39,9 @@
   JPEG 2000, SVG, PDF and ImageMagick loading, dzsave archives and
   FFTW, none of which iXoSS uses. The libraries they pulled in were
   about 30 MB of the unpacked image.
+- The container image ships its filesystem as one layer, followed by
+  the binary and the notices, and is about 28% smaller than 0.6.0's:
+  37 MB instead of 51.5 MB to pull, 97 MB instead of 135 MB unpacked.
 
 ## Fixed
 
@@ -48,9 +54,20 @@
   longer fails all of them when the request that started building it
   is cancelled or runs out of time.
 
+## Security
+
+- The image installs Alpine 3.24's current package updates when it is
+  built, instead of keeping the versions in the `alpine:3.24` base
+  image. That brings zlib 1.4-r0 (CVE-2026-4738) and BusyBox
+  1.37.0-r35 (CVE-2025-60876, CVE-2026-38753, CVE-2026-38754,
+  CVE-2026-38755, CVE-2026-124747, CVE-2026-140044). OpenSSL is no
+  longer in the image at all.
+
 ## Upgrade notes
 
 - A deployment that started with an `ignoring unparseable value`
   warning now fails to start until that variable is fixed or removed.
 - Give the container at least 30 seconds to stop, for example
   `stop_grace_period: 30s` in Compose or `docker run --stop-timeout 30`.
+- Images built `FROM ghcr.io/vndroid/ixoss` that run `apk add` need
+  to copy their packages from an Alpine stage instead.

@@ -862,7 +862,9 @@ docker run --rm -p 8080:8080 \
 构建上下文仅包含 Go 源文件、模块文件和许可证声明。
 
 运行 `docker run --rm -it ixoss:alpine3.24 sh` 可启动临时调试容器，
-也可用 `docker exec -it <容器名> sh` 进入正在运行的容器。镜像默认启动 `ixoss`，
+也可用 `docker exec -it <容器名> sh` 进入正在运行的容器。镜像带有 BusyBox，
+但没有包管理器：安装完依赖后 `apk` 已被删除，以本镜像为基础（`FROM`）
+还需要其他包时，要从自己的 Alpine 构建阶段复制过来。镜像默认启动 `ixoss`，
 将 `--version` 等选项交给 `ixoss`，并按原样执行 `sh` 等显式命令及其参数。
 调试 shell 默认同样以 UID/GID 10001 运行。
 
