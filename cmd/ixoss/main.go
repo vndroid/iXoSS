@@ -118,9 +118,6 @@ func run() error {
 	if root == "" {
 		return errors.New("IXOSS_ROOT is required: the directory images are served from")
 	}
-	if _, set := os.LookupEnv("IXOSS_MAX_SRC_FILE_SIZE"); set {
-		slog.Warn("IXOSS_MAX_SRC_FILE_SIZE is deprecated and ignored; use IXOSS_MAX_SOURCE_BYTES")
-	}
 
 	vc := vips.NewDefaultConfig()
 	if _, err := vips.LoadConfigFromEnv(&vc); err != nil {

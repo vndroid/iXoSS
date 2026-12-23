@@ -49,6 +49,8 @@
   `IXOSS_PNG_QUANTIZE` or `IXOSS_WEBP_PRESET` now leaves it at its
   default, as an empty value already did for every other number or
   switch, instead of stopping the start.
+- `IXOSS_MAX_SRC_FILE_SIZE`, ignored since 0.3.0 in favour of
+  `IXOSS_MAX_SOURCE_BYTES`, no longer logs a warning at startup.
 
 ## Fixed
 

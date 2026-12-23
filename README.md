@@ -676,9 +676,8 @@ fetch, so a cold cache and a burst of traffic cost one download rather than one
 per request.
 
 Use `IXOSS_MAX_SOURCE_BYTES` to limit source bytes used for processing.
-`IXOSS_MAX_SRC_FILE_SIZE` is deprecated and ignored. iXoSS returns the
-original error when a source is unavailable. Use your client or CDN to serve
-a placeholder when needed.
+iXoSS returns the original error when a source is unavailable. Use your client
+or CDN to serve a placeholder when needed.
 
 ### Request signing
 
