@@ -383,8 +383,9 @@ below, where a transform that would have had to flatten is refused instead.
 
 `info` answers from the first 64 KiB of the file wherever it can — that is the
 point of the endpoint, and it is what makes it far cheaper than fetching the
-image. Three cases cannot be answered that way and fall back to libvips, which
-reads the file whole:
+image. Three cases cannot be answered that way and fall back to a libvips
+header load, which reads the file in place, only as much of it as the format's
+loader needs:
 
 - a container with no header walk here: AVIF, HEIC, JXL, TIFF, BMP;
 - a JPEG whose `SOF` marker sits past 64 KiB — a large EXIF thumbnail plus a
@@ -394,10 +395,10 @@ reads the file whole:
   is known but the frame count is not. WebP has no frame-count field at all: the
   frames are `ANMF` chunks, so counting them means walking the file.
 
-Because that fallback reads everything, `IXOSS_MAX_SOURCE_BYTES` applies to it,
-and a source over the limit gets `413` — the same answer a transform of it
-gets. The limit is checked at the read, not at the request, so a large JPEG the
-header walk can answer is still served.
+`IXOSS_MAX_SOURCE_BYTES` applies to that fallback, and a source over the limit
+gets `413` — the same answer a transform of it gets. The limit is checked only
+when the fallback runs, so a large JPEG the header walk can answer is still
+served.
 
 ### Animation
 

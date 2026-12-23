@@ -769,7 +769,8 @@ func (s *Server) serveInfo(w http.ResponseWriter, r *http.Request) {
 // fields that are right regardless — file size, and the format from the magic
 // bytes — so they are never touched here.
 //
-// This reads the open file under MaxSourceBytes when its header is insufficient.
+// libvips reads the open file in place, as much of it as its loader needs. A
+// source over MaxSourceBytes is still refused, as a transform of it would be.
 func (s *Server) infoViaVips(ctx context.Context, obj *source.Object, partial *imageinfo.Info) (*imageinfo.Info, error) {
 	limit := s.cfg.MaxSourceBytes
 
@@ -784,12 +785,7 @@ func (s *Server) infoViaVips(ctx context.Context, obj *source.Object, partial *i
 	}
 	defer s.release()
 
-	b, err := readAllContext(ctx, obj, limit)
-	if err != nil {
-		return nil, err
-	}
-
-	data, err := imagedata.NewFromBytes(b)
+	data, err := newFileData(obj.Section(), obj.Size)
 	if err != nil {
 		return nil, err
 	}
@@ -981,7 +977,7 @@ func (s *Server) process(ctx context.Context, urlPath string, chain *ossprocess.
 	// Resolve resize rules from the bytes already in memory.
 	var srcW, srcH int
 	if chain.NeedsSourceSize() {
-		if srcW, srcH, err = s.sourceSize(ctx, b, src); err != nil {
+		if srcW, srcH, err = s.sourceSize(ctx, src); err != nil {
 			return nil, err
 		}
 	}
@@ -1040,8 +1036,12 @@ func setAutoFormat(o *options.Options, source, negotiated imagetype.Type) {
 // sourceSize reads the source's pixel dimensions as cheaply as the format
 // allows: a header parse for JPEG/PNG/GIF/WebP, a libvips header load otherwise.
 // The caller holds a processing slot.
-func (s *Server) sourceSize(ctx context.Context, b []byte, data imagedata.ImageData) (int, int, error) {
-	info, err := imageinfo.Read(bytes.NewReader(b), int64(len(b)))
+func (s *Server) sourceSize(ctx context.Context, data imagedata.ImageData) (int, int, error) {
+	size, err := data.Size()
+	if err != nil {
+		return 0, 0, err
+	}
+	info, err := imageinfo.Read(data.Reader(), int64(size))
 
 	// Same two fallback conditions as the info handler, for the same reasons: a
 	// container with no header walk, or a JPEG whose SOF is past the window.

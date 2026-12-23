@@ -3,10 +3,8 @@ package httpserver
 import (
 	"bytes"
 	"context"
-	"errors"
 	"net/http"
 
-	"github.com/vndroid/iXoSS/internal/imagedata"
 	"github.com/vndroid/iXoSS/internal/imageinfo"
 	"github.com/vndroid/iXoSS/internal/imagetype"
 	"github.com/vndroid/iXoSS/internal/options"
@@ -38,14 +36,13 @@ func (s *Server) tryServeOriginal(w http.ResponseWriter, r *http.Request, chain 
 		return false
 	}
 	var width, height int
-	body := obj
 	info, _ := imageinfo.Read(bytes.NewReader(header), obj.Size)
 	if info != nil {
 		width, height = info.ImageWidth, info.ImageHeight
 	}
 	if chain.NeedsSourceSize() && (width <= 0 || height <= 0) {
 		// Formats without a header parser need a metadata load, not a transcode.
-		// Keep the original bytes for transmission because ReadAll consumes obj.
+		// It reads obj in place, so the bytes measured are the bytes sent.
 		ctx, cancel := s.processingContext(r.Context())
 		defer cancel()
 		if err := s.acquire(ctx); err != nil {
@@ -58,25 +55,8 @@ func (s *Server) tryServeOriginal(w http.ResponseWriter, r *http.Request, chain 
 				s.failProcess(w, r, ctx.Err())
 				return true
 			}
-			var big errSourceTooLarge
-			if errors.As(err, &big) {
-				s.failTooLarge(w, r, big)
-				return true
-			}
 			return false
 		}
-		// Measuring consumed the object. Reopen rather than keep the bytes in
-		// memory while a client downloads them without holding a slot.
-		again, err := s.src.Open(r.Context(), r.URL.Path)
-		if err != nil {
-			s.failSource(w, r, err)
-			return true
-		}
-		defer again.Close()
-		if again.Info != obj.Info {
-			return false
-		}
-		body = again
 	}
 	if !chain.MatchesOriginal(width, height, format, negotiated) {
 		return false
@@ -88,22 +68,18 @@ func (s *Server) tryServeOriginal(w http.ResponseWriter, r *http.Request, chain 
 			return true
 		}
 	}
-	s.writeOriginal(w, r, body, format.Mime())
+	s.writeOriginal(w, r, obj, format.Mime())
 	return true
 }
 
-// measure reads obj for its dimensions and releases the processing slot the
+// measure reads obj's dimensions in place and releases the processing slot the
 // caller acquired.
 func (s *Server) measure(ctx context.Context, obj *source.Object) (int, int, error) {
 	defer s.release()
-	data, err := readAllContext(ctx, obj, s.cfg.MaxSourceBytes)
+	data, err := newFileData(obj.Section(), obj.Size)
 	if err != nil {
 		return 0, 0, err
 	}
-	src, err := imagedata.NewFromBytes(data)
-	if err != nil {
-		return 0, 0, err
-	}
-	defer src.Close()
-	return s.sourceSize(ctx, data, src)
+	defer data.Close()
+	return s.sourceSize(ctx, data)
 }
