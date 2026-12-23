@@ -404,6 +404,9 @@ Docker 镜像使用 libvips 8.19.0 和支持 APNG 的 libpng，转换为 WebP �
 
 ### 配置
 
+无法解析的值（例如字节数写成 `10G`）会让启动失败，并在错误中给出变量名，
+不会改用默认值继续运行。
+
 | 变量 | 默认值 | 含义 |
 |---|---|---|
 | `IXOSS_ROOT` | *（必需）* | 图像服务的目录 |
@@ -436,7 +439,7 @@ Docker 镜像使用 libvips 8.19.0 和支持 APNG 的 libpng，转换为 WebP �
 | `IXOSS_SALT` | *（未设置——无签名）* | 十六进制 HMAC 盐，每个密钥一个 |
 | `IXOSS_SIGNATURE_SIZE` | `32` | 保留的 HMAC 字节数，16..32 |
 | `IXOSS_TRUSTED_SIGNATURES` | *（未设置）* | 原样接受的签名字符串，对**任何**路径和处理链都有效——参见[受信任签名](#受信任签名) |
-| `IXOSS_LOG_LEVEL` | `info` | debug / info / warn / error |
+| `IXOSS_LOG_LEVEL` | `info` | debug / info / warn / error，不区分大小写 |
 | `IXOSS_ACCESS_LOG` | `true` | 每个请求写一行日志 |
 | `IXOSS_METRICS_BIND` | *（未设置）* | `/metrics` 的独立监听地址；不设置则不提供指标 |
 | `IXOSS_ADMIN_BIND` | *（未设置）* | 独立管理监听地址，例如 `127.0.0.1:9091` |

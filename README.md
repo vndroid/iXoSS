@@ -479,6 +479,9 @@ unchanged:
 
 ### Configuration
 
+A value that does not parse, such as `10G` for a byte count, stops the start
+with an error naming the variable; it never runs with the default instead.
+
 | variable | default | meaning |
 |---|---|---|
 | `IXOSS_ROOT` | *(required)* | directory images are served from |
@@ -511,7 +514,7 @@ unchanged:
 | `IXOSS_SALT` | *(unset — no signing)* | hex HMAC salt, one per key |
 | `IXOSS_SIGNATURE_SIZE` | `32` | bytes of the HMAC kept, 16..32 |
 | `IXOSS_TRUSTED_SIGNATURES` | *(unset)* | signature strings accepted verbatim for **any** path and chain — see [Trusted signatures](#trusted-signatures) |
-| `IXOSS_LOG_LEVEL` | `info` | debug / info / warn / error |
+| `IXOSS_LOG_LEVEL` | `info` | debug / info / warn / error, in any case |
 | `IXOSS_ACCESS_LOG` | `true` | one log line per request |
 | `IXOSS_METRICS_BIND` | *(unset)* | separate listen address for `/metrics`; unset serves no metrics |
 | `IXOSS_ADMIN_BIND` | *(unset)* | separate management address, for example `127.0.0.1:9091` |

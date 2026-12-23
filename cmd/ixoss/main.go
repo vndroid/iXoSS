@@ -21,6 +21,7 @@ import (
 	"os/signal"
 	"runtime"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -49,9 +50,14 @@ func main() {
 		return
 	}
 
+	level, err := logLevel()
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{
-		Level: logLevel(),
+		Level: level,
 	})))
+	if err != nil {
+		slog.Error("fatal", "error", err)
+		os.Exit(1)
+	}
 
 	if err := run(); err != nil {
 		slog.Error("fatal", "error", err)
@@ -156,11 +162,12 @@ func run() error {
 	}
 	hc.CacheVariant = variant
 	hc.Root = root
-	hc.MaxWatermarkBytes = int64(envInt("IXOSS_MAX_WATERMARK_BYTES", int(hc.MaxWatermarkBytes)))
-	hc.WatermarkCacheBytes = int64(envInt("IXOSS_WATERMARK_CACHE_BYTES", int(hc.WatermarkCacheBytes)))
+	var ev envReader
+	hc.MaxWatermarkBytes = int64(ev.int("IXOSS_MAX_WATERMARK_BYTES", int(hc.MaxWatermarkBytes)))
+	hc.WatermarkCacheBytes = int64(ev.int("IXOSS_WATERMARK_CACHE_BYTES", int(hc.WatermarkCacheBytes)))
 	// Megapixels, to match IXOSS_MAX_SRC_RESOLUTION's units rather than sit
 	// next to it meaning something else.
-	hc.MaxWatermarkResolution = envInt("IXOSS_MAX_WATERMARK_RESOLUTION",
+	hc.MaxWatermarkResolution = ev.int("IXOSS_MAX_WATERMARK_RESOLUTION",
 		hc.MaxWatermarkResolution/1_000_000) * 1_000_000
 	hc.CacheDir = env("IXOSS_CACHE_DIR", "")
 	admin, err := loadAdminConfig(hc.CacheDir)
@@ -168,13 +175,13 @@ func run() error {
 		return err
 	}
 	hc.StylesFile = env("IXOSS_STYLES", "")
-	hc.PassthroughNonImages = envBool("IXOSS_PASSTHROUGH_NON_IMAGES", false)
-	hc.Concurrency = envInt("IXOSS_CONCURRENCY", runtime.GOMAXPROCS(0))
-	hc.MaxQueue = envInt("IXOSS_MAX_QUEUE", hc.MaxQueue)
-	hc.AccessLog = envBool("IXOSS_ACCESS_LOG", hc.AccessLog)
+	hc.PassthroughNonImages = ev.bool("IXOSS_PASSTHROUGH_NON_IMAGES", false)
+	hc.Concurrency = ev.int("IXOSS_CONCURRENCY", runtime.GOMAXPROCS(0))
+	hc.MaxQueue = ev.int("IXOSS_MAX_QUEUE", hc.MaxQueue)
+	hc.AccessLog = ev.bool("IXOSS_ACCESS_LOG", hc.AccessLog)
 	hc.Version, hc.Revision = Version, buildRevision()
-	hc.MaxSourceBytes = int64(envInt("IXOSS_MAX_SOURCE_BYTES", int(hc.MaxSourceBytes)))
-	hc.ProcessTimeout = time.Duration(envInt("IXOSS_PROCESS_TIMEOUT_MS", int(hc.ProcessTimeout/time.Millisecond))) * time.Millisecond
+	hc.MaxSourceBytes = int64(ev.int("IXOSS_MAX_SOURCE_BYTES", int(hc.MaxSourceBytes)))
+	hc.ProcessTimeout = time.Duration(ev.int("IXOSS_PROCESS_TIMEOUT_MS", int(hc.ProcessTimeout/time.Millisecond))) * time.Millisecond
 	hc.CacheControl = env("IXOSS_CACHE_CONTROL", hc.CacheControl)
 	hc.CORSOrigins = env("IXOSS_CORS_ORIGINS", "")
 	hc.SourceArchive = env("IXOSS_SOURCE_ARCHIVE", "")
@@ -182,9 +189,16 @@ func run() error {
 	hc.Verifier = checker
 	hc.HeaderChecker = checker
 	hc.Evict = cache.EvictConfig{
-		MaxBytes: int64(envInt("IXOSS_CACHE_MAX_BYTES", int(cache.DefaultMaxBytes))),
-		MaxAge:   time.Duration(envInt("IXOSS_CACHE_MAX_AGE_HOURS", 0)) * time.Hour,
-		Interval: time.Duration(envInt("IXOSS_CACHE_EVICT_INTERVAL_MIN", 10)) * time.Minute,
+		MaxBytes: int64(ev.int("IXOSS_CACHE_MAX_BYTES", int(cache.DefaultMaxBytes))),
+		MaxAge:   time.Duration(ev.int("IXOSS_CACHE_MAX_AGE_HOURS", 0)) * time.Hour,
+		Interval: time.Duration(ev.int("IXOSS_CACHE_EVICT_INTERVAL_MIN", 10)) * time.Minute,
+	}
+	maxConns := ev.int("IXOSS_MAX_CONNECTIONS", httpserver.DefaultMaxConnections)
+	if err := ev.err(); err != nil {
+		return err
+	}
+	if maxConns < 0 {
+		return fmt.Errorf("IXOSS_MAX_CONNECTIONS must be 0 (unlimited) or positive, got %d", maxConns)
 	}
 
 	if hc.CacheDir == "" {
@@ -209,10 +223,6 @@ func run() error {
 	defer srv.Close()
 
 	addr := env("IXOSS_BIND", ":8080")
-	maxConns := envInt("IXOSS_MAX_CONNECTIONS", httpserver.DefaultMaxConnections)
-	if maxConns < 0 {
-		return fmt.Errorf("IXOSS_MAX_CONNECTIONS must be 0 (unlimited) or positive, got %d", maxConns)
-	}
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		return err
@@ -316,36 +326,61 @@ func env(name, def string) string {
 	return def
 }
 
-func envInt(name string, def int) int {
-	if v, ok := os.LookupEnv(name); ok {
-		if i, err := strconv.Atoi(v); err == nil {
-			return i
-		}
-		slog.Warn("ignoring unparseable value", "name", name, "value", v)
-	}
-	return def
+// envReader reads the numbers and switches main parses itself, with the rule
+// internal/env applies to the rest: an empty value means unset, and a value
+// that does not parse is an error. Every error is kept, so one failed start
+// names every bad variable, and none of them runs with its default instead:
+// IXOSS_CACHE_MAX_BYTES=10G quietly becoming 1 GiB is the failure this stops.
+type envReader struct{ errs []error }
+
+func (e *envReader) lookup(name string) (string, bool) {
+	v, ok := os.LookupEnv(name)
+	return v, ok && strings.TrimSpace(v) != ""
 }
 
-func envBool(name string, def bool) bool {
-	if v, ok := os.LookupEnv(name); ok {
-		if b, err := strconv.ParseBool(v); err == nil {
-			return b
-		}
-		slog.Warn("ignoring unparseable value", "name", name, "value", v)
+func (e *envReader) int(name string, def int) int {
+	v, ok := e.lookup(name)
+	if !ok {
+		return def
 	}
-	return def
+	i, err := strconv.Atoi(v)
+	if err != nil {
+		e.errs = append(e.errs, fmt.Errorf("%s: expected an integer, got %q", name, v))
+		return def
+	}
+	return i
 }
 
-func logLevel() slog.Level {
-	switch env("IXOSS_LOG_LEVEL", "info") {
+func (e *envReader) bool(name string, def bool) bool {
+	v, ok := e.lookup(name)
+	if !ok {
+		return def
+	}
+	b, err := strconv.ParseBool(v)
+	if err != nil {
+		e.errs = append(e.errs, fmt.Errorf("%s: expected a boolean, got %q", name, v))
+		return def
+	}
+	return b
+}
+
+func (e *envReader) err() error { return errors.Join(e.errs...) }
+
+// logLevel reads IXOSS_LOG_LEVEL, in any case. An unknown level is an error
+// rather than info, which is what a misspelt "debug" used to give silently.
+func logLevel() (slog.Level, error) {
+	v, _ := os.LookupEnv("IXOSS_LOG_LEVEL")
+	switch strings.ToLower(strings.TrimSpace(v)) {
 	case "debug":
-		return slog.LevelDebug
+		return slog.LevelDebug, nil
+	case "", "info":
+		return slog.LevelInfo, nil
 	case "warn":
-		return slog.LevelWarn
+		return slog.LevelWarn, nil
 	case "error":
-		return slog.LevelError
+		return slog.LevelError, nil
 	default:
-		return slog.LevelInfo
+		return slog.LevelInfo, fmt.Errorf("IXOSS_LOG_LEVEL: expected debug, info, warn or error, got %q", v)
 	}
 }
 

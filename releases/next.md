@@ -2,6 +2,16 @@
 
 ## Breaking changes
 
+- A value that does not parse in `IXOSS_CONCURRENCY`, `IXOSS_MAX_QUEUE`,
+  `IXOSS_MAX_SOURCE_BYTES`, `IXOSS_PROCESS_TIMEOUT_MS`,
+  `IXOSS_CACHE_MAX_BYTES`, `IXOSS_CACHE_MAX_AGE_HOURS`,
+  `IXOSS_CACHE_EVICT_INTERVAL_MIN`, `IXOSS_MAX_CONNECTIONS`,
+  `IXOSS_MAX_WATERMARK_BYTES`, `IXOSS_WATERMARK_CACHE_BYTES`,
+  `IXOSS_MAX_WATERMARK_RESOLUTION`, `IXOSS_ACCESS_LOG`,
+  `IXOSS_PASSTHROUGH_NON_IMAGES` or `IXOSS_LOG_LEVEL` now stops the
+  start with an error naming the variable. It used to log a warning and
+  run with the default, so `IXOSS_CACHE_MAX_BYTES=10G` ran with 1 GiB.
+
 ## Changed
 
 - Transforms read a source into one buffer of its size instead of one
@@ -13,5 +23,10 @@
 - When the disk cache is full and refuses a result, eviction now runs
   soon after, at most every 30 seconds, instead of waiting for the
   next `IXOSS_CACHE_EVICT_INTERVAL_MIN` sweep.
+- `IXOSS_LOG_LEVEL` accepts any case, so `DEBUG` now means debug
+  rather than info.
 
 ## Upgrade notes
+
+- A deployment that started with an `ignoring unparseable value`
+  warning now fails to start until that variable is fixed or removed.
