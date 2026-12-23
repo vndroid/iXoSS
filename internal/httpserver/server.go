@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -799,12 +800,25 @@ func (s *Server) serveInfo(w http.ResponseWriter, r *http.Request) {
 // fields that are right regardless — file size, and the format from the magic
 // bytes — so they are never touched here.
 //
-// libvips reads the open file in place, as much of it as its loader needs. A
-// source over MaxSourceBytes is still refused, as a transform of it would be.
+// libvips reads the open file in place, as much of it as its loader needs, so
+// MaxSourceBytes bounds what is read rather than how large the file is. Only
+// where the loader reads the whole file, as for WebP, GIF and JPEG XL, does the
+// size decide, and then before anything is read.
 func (s *Server) infoViaVips(ctx context.Context, obj *source.Object, partial *imageinfo.Info) (*imageinfo.Info, error) {
 	limit := s.cfg.MaxSourceBytes
 
-	if overLimit(obj.Size, limit) {
+	var r io.ReaderAt = obj.Section()
+	var budget *readBudget
+	if limit > 0 {
+		budget = &readBudget{r: r, limit: limit}
+		r = budget
+	}
+	data, err := newFileData(r, obj.Size)
+	if err != nil {
+		return nil, err
+	}
+	defer data.Close()
+	if readsWholeFile(data.Format()) && overLimit(obj.Size, limit) {
 		return nil, errSourceTooLarge{size: obj.Size, limit: limit}
 	}
 
@@ -815,14 +829,11 @@ func (s *Server) infoViaVips(ctx context.Context, obj *source.Object, partial *i
 	}
 	defer s.release()
 
-	data, err := newFileData(obj.Section(), obj.Size)
-	if err != nil {
-		return nil, err
-	}
-	defer data.Close()
-
 	head, err := decode.ReadHeader(ctx, data, partial.Exif == nil)
 	if err != nil {
+		if budget != nil && budget.exceeded() {
+			return nil, errSourceTooLarge{size: -1, limit: limit}
+		}
 		return nil, err
 	}
 

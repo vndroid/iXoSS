@@ -395,10 +395,16 @@ loader needs:
   is known but the frame count is not. WebP has no frame-count field at all: the
   frames are `ANMF` chunks, so counting them means walking the file.
 
-`IXOSS_MAX_SOURCE_BYTES` applies to that fallback, and a source over the limit
-gets `413` — the same answer a transform of it gets. The limit is checked only
-when the fallback runs, so a large JPEG the header walk can answer is still
-served.
+How much that load reads depends on the format. libvips reads all of a WebP,
+a GIF or a JPEG XL file to count its frames, so for them
+`IXOSS_MAX_SOURCE_BYTES` decides by size, before anything is read: over it, a
+WebP or GIF skips the refinement and is served the frame count the header walk
+found as a floor, and a JPEG XL, which has no header walk to fall back on, gets
+`413`. The other loaders read their headers — a few kilobytes, even of a
+multi-gigabyte TIFF — so a source over the limit is answered all the same. Whatever the format, a fallback that
+reads more than `IXOSS_MAX_SOURCE_BYTES` stops there with `413`, the same
+answer a transform of the source gets. A large JPEG the header walk can answer
+never reaches the fallback at all.
 
 ### Animation
 

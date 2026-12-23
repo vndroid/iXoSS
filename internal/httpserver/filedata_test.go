@@ -3,13 +3,16 @@ package httpserver
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"sync/atomic"
 	"testing"
 
 	"github.com/vndroid/iXoSS/internal/decode"
+	"github.com/vndroid/iXoSS/internal/imagedata"
 	"github.com/vndroid/iXoSS/internal/imagetype"
 	"github.com/vndroid/iXoSS/internal/testimage"
+	"github.com/vndroid/iXoSS/internal/vips"
 )
 
 // countingReaderAt counts the bytes read through it.
@@ -82,5 +85,74 @@ func TestHeaderLoadFromFileReadsOnlyTheHeader(t *testing.T) {
 	}
 	if n := r.n.Load(); n > 1<<20 {
 		t.Fatalf("a header load read %d of %d bytes", n, len(b))
+	}
+}
+
+func TestReadBudgetRefusesPastItsLimit(t *testing.T) {
+	b := &readBudget{r: bytes.NewReader(make([]byte, 100)), limit: 60}
+	buf := make([]byte, 40)
+	if n, err := b.ReadAt(buf, 0); n != 40 || err != nil || b.exceeded() {
+		t.Fatalf("first read: %d, %v, exceeded %v; want 40 bytes within the budget", n, err, b.exceeded())
+	}
+	if n, err := b.ReadAt(buf, 40); n != 0 || !errors.Is(err, errReadBudget) || !b.exceeded() {
+		t.Fatalf("second read: %d, %v, exceeded %v; want a refusal past 60 bytes", n, err, b.exceeded())
+	}
+}
+
+// TestHeaderLoadReadsByFormat measures how much of a file a libvips header
+// load reads, which is what readsWholeFile claims and what the info fallback
+// relies on: a format it does not name is answered from its header whatever its
+// size, and one it names is refused by size before anything is read.
+func TestHeaderLoadReadsByFormat(t *testing.T) {
+	png := testimage.NoisePNG(t, 800*800*3)
+	// The loader reads sequentially, so each format starts from its own load.
+	encode := func(typ imagetype.Type) []byte {
+		t.Helper()
+		src, err := imagedata.NewFromBytes(png)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer src.Close()
+		img := new(vips.Image)
+		defer img.Clear()
+		if err := img.Load(src, 1, 0, 1); err != nil {
+			t.Fatal(err)
+		}
+		out, err := img.Save(typ, 90, vips.SaveOverrides{})
+		if err != nil {
+			t.Fatalf("%s: %v", typ, err)
+		}
+		defer out.Close()
+		return append([]byte(nil), imagedata.Bytes(out)...)
+	}
+
+	for _, typ := range []imagetype.Type{
+		imagetype.JPEG, imagetype.PNG, imagetype.WEBP, imagetype.GIF, imagetype.AVIF,
+		imagetype.HEIC, imagetype.JXL, imagetype.TIFF, imagetype.BMP,
+	} {
+		if !vips.SupportsSave(typ) {
+			t.Fatalf("this build cannot write %s", typ)
+		}
+		b := encode(typ)
+
+		r := &countingReaderAt{r: bytes.NewReader(b)}
+		d, err := newFileData(r, int64(len(b)))
+		if err != nil {
+			t.Fatalf("%s: %v", typ, err)
+		}
+		_, err = decode.ReadHeader(context.Background(), d, true)
+		d.Close()
+		if err != nil {
+			t.Fatalf("%s: header load: %v", typ, err)
+		}
+		read, size := r.n.Load(), int64(len(b))
+		t.Logf("%-4s read %8d of %8d bytes (%5.1f%%)", typ, read, size, 100*float64(read)/float64(size))
+		if readsWholeFile(typ) {
+			if read < size {
+				t.Errorf("%s: a header load read %d of %d bytes; readsWholeFile says all of them", typ, read, size)
+			}
+		} else if read > size/2 {
+			t.Errorf("%s: a header load read %d of %d bytes; it belongs in readsWholeFile", typ, read, size)
+		}
 	}
 }

@@ -5,6 +5,8 @@ import (
 	"encoding/binary"
 	"image"
 	"image/color"
+	"image/color/palette"
+	"image/gif"
 	"image/jpeg"
 	"net/http"
 	"net/http/httptest"
@@ -93,10 +95,10 @@ func newLimitedServer(t *testing.T, root string, limit int64) *Server {
 // The info endpoint used to have no size limit at all, which made it the
 // cheapest way to ask the process for memory: a transform of a 192 MB file was
 // refused with 413 while info on the same file returned 200 after reading every
-// byte of it. The limit now sits on the fallback, so this must be a 413 — and it
-// must be one *before* any of the file is read, which is why this test can run
-// with no libvips at all.
-func TestInfoRefusesOversizedSource(t *testing.T) {
+// byte of it. The fallback now reads the file in place, so the limit bounds
+// what it reads: a BMP's header is 54 bytes whatever the file's size, and an
+// oversized one is answered from it.
+func TestInfoAnswersOversizedSourceFromItsHeader(t *testing.T) {
 	dir := t.TempDir()
 	bmpFile(t, dir, "big.bmp", 4096)
 
@@ -105,11 +107,88 @@ func TestInfoRefusesOversizedSource(t *testing.T) {
 	w := httptest.NewRecorder()
 	s.serveInfo(w, httptest.NewRequest(http.MethodGet, "/big.bmp", nil))
 
-	if w.Code != http.StatusRequestEntityTooLarge {
-		t.Errorf("status = %d, want %d; body: %s", w.Code, http.StatusRequestEntityTooLarge, w.Body)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"ImageWidth":{"value":"16"}`) {
+		t.Errorf("status = %d, body: %s; want 200 with the header's geometry", w.Code, w.Body)
 	}
-	if !strings.Contains(w.Body.String(), "SourceTooLarge") {
-		t.Errorf("body = %s, want a SourceTooLarge envelope", w.Body)
+}
+
+// jpegWithLeadingComments puts n maximal COM segments between a small JPEG's
+// SOI and the rest of it. They push its SOF n x 64 KiB into the file: past the
+// header walk's window, so info falls back to a libvips load, which has to read
+// every one of them before it reaches the geometry.
+func jpegWithLeadingComments(t *testing.T, n int) []byte {
+	t.Helper()
+	b := testJPEG(t, 16, 16, 0)
+	seg := make([]byte, 4+65533)
+	seg[0], seg[1] = 0xFF, 0xFE
+	binary.BigEndian.PutUint16(seg[2:], 65535)
+	for i := 4; i < len(seg); i++ {
+		seg[i] = 'x'
+	}
+	out := append([]byte(nil), b[:2]...)
+	for range n {
+		out = append(out, seg...)
+	}
+	return append(out, b[2:]...)
+}
+
+// What a fallback may read is bounded whatever the format: a load that runs
+// past IXOSS_MAX_SOURCE_BYTES stops there and gets the 413 a transform of the
+// same source would.
+func TestInfoStopsReadingAtTheLimit(t *testing.T) {
+	dir := t.TempDir()
+	b := jpegWithLeadingComments(t, 20) // the SOF is about 1.3 MB in
+	if err := os.WriteFile(filepath.Join(dir, "late.jpg"), b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	w := httptest.NewRecorder()
+	newLimitedServer(t, dir, 256<<10).serveInfo(w, httptest.NewRequest(http.MethodGet, "/late.jpg", nil))
+	if w.Code != http.StatusRequestEntityTooLarge || !strings.Contains(w.Body.String(), "SourceTooLarge") {
+		t.Errorf("SOF past the limit: status = %d, body: %s; want a 413 SourceTooLarge", w.Code, w.Body)
+	}
+
+	w = httptest.NewRecorder()
+	newLimitedServer(t, dir, 4<<20).serveInfo(w, httptest.NewRequest(http.MethodGet, "/late.jpg", nil))
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"ImageWidth":{"value":"16"}`) {
+		t.Errorf("SOF within the limit: status = %d, body: %s; want 200 with the geometry", w.Code, w.Body)
+	}
+}
+
+// noiseGIF encodes a side x side GIF of random palette indices, which LZW
+// cannot shrink below the header walk's 64 KiB window.
+func noiseGIF(t *testing.T, side int) []byte {
+	t.Helper()
+	img := image.NewPaletted(image.Rect(0, 0, side, side), palette.Plan9)
+	seed := uint32(1)
+	for i := range img.Pix {
+		seed = seed*1664525 + 1013904223
+		img.Pix[i] = uint8(seed >> 24)
+	}
+	var buf bytes.Buffer
+	if err := gif.Encode(&buf, img, nil); err != nil {
+		t.Fatal(err)
+	}
+	if buf.Len() <= 64<<10 {
+		t.Fatalf("fixture is %d bytes, inside the header window", buf.Len())
+	}
+	return buf.Bytes()
+}
+
+// libvips reads all of a GIF to count its frames, so for a GIF the size still
+// decides, before anything is read. The header walk already has the geometry,
+// so the refinement is skipped and its frame count is served as a floor, as it
+// was before the fallback read in place.
+func TestInfoSkipsRefiningAnOversizedGIF(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "big.gif"), noiseGIF(t, 400), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	w := httptest.NewRecorder()
+	newLimitedServer(t, dir, 1024).serveInfo(w, httptest.NewRequest(http.MethodGet, "/big.gif", nil))
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"ImageWidth":{"value":"400"}`) {
+		t.Errorf("status = %d, body: %s; want 200 with the header walk's answer", w.Code, w.Body)
 	}
 }
 

@@ -25,8 +25,8 @@
   that grows as it reads, which lowers peak memory for large sources.
 - `x-oss-process=image/info` on AVIF, HEIC, JXL, TIFF and BMP sources,
   and requests that may be answered with the original file unchanged,
-  now read the image header in place instead of reading the whole
-  source into memory first.
+  now read the file in place, only as much of it as libvips needs,
+  instead of reading the whole source into memory first.
 - When the disk cache is full and refuses a result, eviction now runs
   soon after, at most every 30 seconds, instead of waiting for the
   next `IXOSS_CACHE_EVICT_INTERVAL_MIN` sweep.
@@ -55,6 +55,12 @@
   switch, instead of stopping the start.
 - `IXOSS_MAX_SRC_FILE_SIZE`, ignored since 0.3.0 in favour of
   `IXOSS_MAX_SOURCE_BYTES`, no longer logs a warning at startup.
+- `x-oss-process=image/info` on a source over `IXOSS_MAX_SOURCE_BYTES`
+  whose header libvips reads on its own, such as a TIFF, HEIC, AVIF or
+  BMP, is answered from that header instead of refused with 413. The
+  limit now bounds what the fallback reads: a load that reads past it
+  still gets 413, and WebP, GIF and JPEG XL, whose frames libvips
+  counts by reading the whole file, are still judged by size.
 
 ## Fixed
 
