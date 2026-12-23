@@ -6,9 +6,8 @@
 //
 // This is a much-reduced stand-in for imgproxy's package of the same name.
 // imgproxy's version also covers HTTP downloading, response limits, streaming
-// providers and cloud-storage transports; here the bytes arrive already fetched
-// — internal/source does the reading, from local disk or from one configured
-// origin — so all of that is gone from this package.
+// providers and cloud-storage transports; here internal/source reads the bytes
+// from local disk, so all of that is gone from this package.
 //
 // What is kept, deliberately, is the reference counting and the cancel-hook:
 // vips.Image.Save() hands back a buffer that lives inside a VipsTarget, and the
@@ -36,7 +35,8 @@ type ImageData interface {
 	// Size is the length of the data in bytes.
 	//
 	// The error return exists to match the shape imgproxy's processing pipeline
-	// expects; iXoSS always holds the bytes in memory, so it is always nil.
+	// expects. Every ImageData in iXoSS knows its length, whether it holds the
+	// bytes or reads an open file of known size in place, so it is always nil.
 	Size() (int, error)
 	// Format is the detected image type.
 	Format() imagetype.Type
