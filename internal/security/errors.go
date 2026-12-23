@@ -37,6 +37,13 @@ func newAnimationFramesError(frames, limit int) error {
 	)}
 }
 
+// The errors link iXoSS's README. imgproxy's site, which they pointed at,
+// documents a URL grammar and variables iXoSS does not have.
+const (
+	signingDocsURL = "https://github.com/vndroid/iXoSS#request-signing"
+	limitsDocsURL  = "https://github.com/vndroid/iXoSS#configuration"
+)
+
 func newSignatureError(msg string) error {
 	return SignatureError{errctx.NewTextError(
 		msg,
@@ -44,7 +51,7 @@ func newSignatureError(msg string) error {
 		errctx.WithStatusCode(http.StatusForbidden),
 		errctx.WithPublicMessage("Forbidden"),
 		errctx.WithShouldReport(false),
-		errctx.WithDocsURL("https://docs.imgproxy.net/usage/signing_url"),
+		errctx.WithDocsURL(signingDocsURL),
 	)}
 }
 
@@ -57,7 +64,7 @@ func newMalformedSignatureError(ctx context.Context) error {
 		errctx.WithStatusCode(http.StatusForbidden),
 		errctx.WithPublicMessage(msg),
 		errctx.WithShouldReport(false),
-		errctx.WithDocsURL(errctx.DocsBaseURL(ctx, "https://docs.imgproxy.net/usage/processing")),
+		errctx.WithDocsURL(errctx.DocsBaseURL(ctx, signingDocsURL)),
 	)}
 }
 
@@ -86,6 +93,6 @@ func newImageResolutionError(msg string) error {
 		errctx.WithStatusCode(http.StatusUnprocessableEntity),
 		errctx.WithPublicMessage("Invalid source image"),
 		errctx.WithShouldReport(false),
-		errctx.WithDocsURL("https://docs.imgproxy.net/configuration/options#security"),
+		errctx.WithDocsURL(limitsDocsURL),
 	)}
 }

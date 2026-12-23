@@ -1210,10 +1210,10 @@
 +		return IXOSS_SIGNATURE_SIZE.Errorf("invalid size, must be %d..32", MinSignatureSize)
 --- upstream/security/errors.go
 +++ internal/security/errors.go
-@@ -14 +14 @@
+@@ -14 +14,27 @@
 -	SourceURLError       struct{ *errctx.TextError }
 +	AnimationFramesError struct{ *errctx.TextError }
-@@ -15,0 +16,19 @@
++)
 +
 +// newAnimationFramesError reports a source animation longer than the cap.
 +//
@@ -1233,7 +1233,21 @@
 +		errctx.WithShouldReport(false),
 +	)}
 +}
-@@ -40,0 +60,18 @@
++
++// The errors link iXoSS's README. imgproxy's site, which they pointed at,
++// documents a URL grammar and variables iXoSS does not have.
++const (
++	signingDocsURL = "https://github.com/vndroid/iXoSS#request-signing"
++	limitsDocsURL  = "https://github.com/vndroid/iXoSS#configuration"
+@@ -24 +50 @@
+-		errctx.WithDocsURL("https://docs.imgproxy.net/usage/signing_url"),
++		errctx.WithDocsURL(signingDocsURL),
+@@ -37 +63,19 @@
+-		errctx.WithDocsURL(errctx.DocsBaseURL(ctx, "https://docs.imgproxy.net/usage/processing")),
++		errctx.WithDocsURL(errctx.DocsBaseURL(ctx, signingDocsURL)),
++	)}
++}
++
 +// newResultResolutionError reports a requested output over the pixel budget.
 +// Unlike a source that is too large, the caller can fix this by asking for a
 +// smaller result, so the public message says what was asked for.
@@ -1249,10 +1263,10 @@
 +		errctx.WithStatusCode(http.StatusUnprocessableEntity),
 +		errctx.WithPublicMessage(msg),
 +		errctx.WithShouldReport(false),
-+	)}
-+}
-+
-@@ -51,11 +87,0 @@
+@@ -48 +92 @@
+-		errctx.WithDocsURL("https://docs.imgproxy.net/configuration/options#security"),
++		errctx.WithDocsURL(limitsDocsURL),
+@@ -51,11 +94,0 @@
 -
 -func newSourceURLError(imageURL string) error {
 -	return SourceURLError{errctx.NewTextError(
