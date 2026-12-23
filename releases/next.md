@@ -62,6 +62,9 @@
   is cancelled or runs out of time.
 - A configuration error links iXoSS's configuration table instead of an
   imgproxy documentation page that has no entry for the variable.
+- A stop that runs out of grace with requests still running no longer
+  shuts libvips down underneath them, which could crash the process as
+  it exited.
 
 ## Security
 

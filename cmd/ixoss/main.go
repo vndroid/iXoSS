@@ -129,7 +129,16 @@ func run() error {
 	if err := vips.Init(&vc); err != nil {
 		return err
 	}
-	defer vips.Shutdown()
+	// libvips is shut down only once every image request has returned:
+	// vips_shutdown frees its global state, and a request still inside libvips
+	// would touch freed memory as the process exits. Every other way out of run
+	// is the process exiting too, and the OS reclaims what libvips holds.
+	drained := false
+	defer func() {
+		if drained {
+			vips.Shutdown()
+		}
+	}()
 
 	// Init has just tried a real encode of every format, so this is the true
 	// list, not the list of savers that happen to be compiled in. Worth a line
@@ -298,14 +307,7 @@ func run() error {
 		ctx, cancel := context.WithTimeout(context.Background(), grace)
 		defer cancel()
 		var err error
-		if adminSrv != nil {
-			err = adminSrv.Shutdown(ctx)
-		}
-		err = errors.Join(err, httpSrv.Shutdown(ctx))
-		// Last, so the drain above can still be scraped.
-		if metricsSrv != nil {
-			err = errors.Join(err, metricsSrv.Shutdown(ctx))
-		}
+		drained, err = stopServers(ctx, httpSrv, adminSrv, metricsSrv)
 		if errors.Is(err, context.DeadlineExceeded) {
 			// The stop was asked for and has happened; requests still running are
 			// cut off. That is worth a warning, not a fatal exit status.
@@ -314,6 +316,22 @@ func run() error {
 		}
 		return err
 	}
+}
+
+// stopServers shuts the listeners down within ctx: admin first, then images,
+// and metrics last, so the drain can still be scraped. drained reports whether
+// every image request returned in time, which is when nothing is left inside
+// libvips. admin and metrics may be nil.
+func stopServers(ctx context.Context, image, admin, metrics *http.Server) (drained bool, err error) {
+	if admin != nil {
+		err = admin.Shutdown(ctx)
+	}
+	imageErr := image.Shutdown(ctx)
+	err = errors.Join(err, imageErr)
+	if metrics != nil {
+		err = errors.Join(err, metrics.Shutdown(ctx))
+	}
+	return imageErr == nil, err
 }
 
 // shutdownGrace is how long a stop waits for requests in flight: the longest
