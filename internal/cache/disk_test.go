@@ -8,6 +8,7 @@ import (
 	"os"
 	"sync"
 	"testing"
+	"time"
 )
 
 func TestStoredDigestAndLogicalReader(t *testing.T) {
@@ -81,4 +82,41 @@ func TestConcurrentCacheReplacementKeepsDigestWithData(t *testing.T) {
 		}(i)
 	}
 	wg.Wait()
+}
+
+// A hit renews an access time the mount did not: eviction is least recently
+// used by access time, and relatime or noatime mounts leave it stale.
+func TestHitRenewsAStaleAccessTime(t *testing.T) {
+	d, err := NewDisk(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	k := Key{SourcePath: "/a.jpg", SourceSize: 1, SourceMod: 1, Chain: "c"}
+	if err := d.Put(k, []byte("payload")); err != nil {
+		t.Fatal(err)
+	}
+	name := d.path(k)
+	old := time.Now().Add(-2 * time.Hour).Truncate(time.Second)
+	if err := os.Chtimes(name, old, old); err != nil {
+		t.Fatal(err)
+	}
+
+	e, err := d.Get(k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Close()
+	st, err := os.Stat(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if used := atime(st); time.Since(used) > time.Minute {
+		t.Errorf("access time %v after a hit, want now", used)
+	}
+	if !st.ModTime().Equal(old) {
+		t.Errorf("modification time %v, want it left at %v", st.ModTime(), old)
+	}
+	if removed, _, err := d.Evict(EvictConfig{MaxAge: time.Hour, Interval: time.Minute}); err != nil || removed != 0 {
+		t.Errorf("an entry hit just now was evicted by age: removed %d, %v", removed, err)
+	}
 }

@@ -24,6 +24,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"sync"
+	"time"
 )
 
 // ErrMiss reports that the key is not cached.
@@ -142,6 +143,14 @@ type Entry struct {
 func (e *Entry) Read(b []byte) (int, error)                   { return e.reader.Read(b) }
 func (e *Entry) Seek(offset int64, whence int) (int64, error) { return e.reader.Seek(offset, whence) }
 
+// touchAfter is how stale an entry's access time may be before a hit renews
+// it. Eviction goes by access time, least recently used first, and Linux's
+// default relatime mount updates it at most once a day, noatime never, which
+// turns the order into roughly first in, first out. Renewing it here keeps the
+// order right to within this, whatever the mount says, for one utimensat per
+// entry per hour of use.
+const touchAfter = time.Hour
+
 // Get opens the cached result for k, or returns ErrMiss.
 func (d *Disk) Get(k Key) (*Entry, error) {
 	return d.Snapshot().Get(k)
@@ -164,6 +173,10 @@ func (g Generation) Get(k Key) (*Entry, error) {
 	if _, err := io.ReadFull(f, header[:]); err != nil || string(header[:8]) != string(cacheMagic[:]) {
 		f.Close()
 		return nil, ErrMiss
+	}
+	if used := atime(st); time.Since(used) > touchAfter {
+		// Best effort: an entry evicted meanwhile has nothing to renew.
+		_ = os.Chtimes(f.Name(), time.Now(), st.ModTime())
 	}
 	size := st.Size() - headerSize
 	return &Entry{File: f, reader: io.NewSectionReader(f, headerSize, size), Size: size,

@@ -33,6 +33,14 @@
   running out of that time is a warning with exit status 0 instead of a
   fatal error.
 
+## Fixed
+
+- Cache eviction counts a hit as use, to within an hour, whatever the
+  cache volume's mount options. On a `noatime` mount, entries in
+  constant use expired under `IXOSS_CACHE_MAX_AGE_HOURS` as if never
+  read, and the size bound removed them in the order they were
+  written.
+
 ## Upgrade notes
 
 - A deployment that started with an `ignoring unparseable value`
