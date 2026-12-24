@@ -497,6 +497,14 @@
 +		errctx.WithShouldReport(false),
 +	)}
 +}
+--- upstream/processing/fix_size.go
++++ internal/processing/fix_size.go
+@@ -104,0 +105,5 @@
++	// The format limits what is written, not what a later pass starts from.
++	if c.PO.HasChild() {
++		return nil
++	}
++
 --- /dev/null
 +++ internal/processing/geometry.go
 @@ -0,0 +1,53 @@
@@ -627,6 +635,91 @@
 +	return po.securityChecker.CheckResultDimensions(po.Main(), width, height, frames)
 +}
 +
+@@ -307,0 +368 @@
++// MaxResultDimension bounds the result, which only the last pass produces.
+@@ -308,0 +370,3 @@
++	if po.HasChild() {
++		return 0
++	}
+--- /dev/null
++++ internal/processing/passes.go
+@@ -0,0 +1,76 @@
++package processing
++
++import (
++	"context"
++
++	"github.com/imgproxy/imgproxy/v4/imagedata"
++	"github.com/imgproxy/imgproxy/v4/options"
++	"github.com/imgproxy/imgproxy/v4/options/keys"
++	"github.com/imgproxy/imgproxy/v4/vips"
++)
++
++// One run of the main pipeline does its steps in a fixed order: it crops before
++// it resizes, for one. A request that asks for them in another order takes more
++// than one run. Each run after the first is a pass with options of its own, held
++// as the descendants of the request's options, in order. What concerns the
++// request as a whole, such as the output format, stays with the request's.
++
++// AddPass adds one more run of the pipeline to the end of the request and
++// returns the options for it.
++func AddPass(o *options.Options) *options.Options {
++	pass := LastPass(o).AddChild()
++	// The first run turns the image upright, but the tag that told it to is
++	// still there.
++	pass.Set(keys.AutoRotate, false)
++	return pass
++}
++
++// LastPass returns the options of the request's last run of the pipeline: its
++// own when there is only one.
++func LastPass(o *options.Options) *options.Options {
++	last := o
++	for pass := range o.Descendants() {
++		last = pass
++	}
++	return last
++}
++
++// passes returns the options of every run of the pipeline, in order.
++func (p *Processor) passes(po ProcessingOptions) []ProcessingOptions {
++	all := []ProcessingOptions{po}
++	for pass := range po.Descendants() {
++		all = append(all, p.NewProcessingOptions(pass))
++	}
++	return all
++}
++
++// runPasses runs the main pipeline over a still image, once per pass.
++func (p *Processor) runPasses(
++	ctx context.Context,
++	img *vips.Image,
++	po ProcessingOptions,
++	imgdata imagedata.ImageData,
++) error {
++	for _, pass := range p.passes(po) {
++		if err := p.mainPipeline().Run(ctx, img, pass, imgdata); err != nil {
++			return err
++		}
++		// From here on the image is no longer what the file holds, so it cannot
++		// be loaded again at a smaller scale.
++		imgdata = nil
++	}
++	return nil
++}
++
++// leavesTransparency reports whether the image may have transparent parts after
++// this pass, given whether it may have them before.
++//
++// circle and rounded-corners punch holes in an otherwise opaque image, so they
++// have to count here too: without them a `circle/format,auto` request would be
++// answered with JPEG and the corners flattened to the background.
++func (po ProcessingOptions) leavesTransparency(before bool) bool {
++	return !po.ShouldFlatten() &&
++		(before || po.PaddingEnabled() || po.ExtendEnabled() ||
++			po.CircleEnabled() || po.RoundedCornersEnabled() ||
++			po.RotateFreeEnabled())
++}
 --- upstream/processing/pipeline.go
 +++ internal/processing/pipeline.go
 @@ -7 +7 @@
@@ -676,13 +769,15 @@
 @@ -22,0 +25,2 @@
 +		p.applyGeometry,
 +		p.checkResizeLimit,
-@@ -28,0 +33 @@
+@@ -25,0 +30 @@
++		p.settleRotated,
+@@ -28,0 +34 @@
 +		p.rotateFree,
-@@ -29,0 +35 @@
+@@ -29,0 +36 @@
 +		p.adjust,
-@@ -32,0 +39 @@
+@@ -32,0 +40 @@
 +		p.roundCorners,
-@@ -70,0 +78,19 @@
+@@ -70,0 +79,19 @@
 +	// The checks between steps cannot stop a single long libvips operation,
 +	// so let ctx interrupt decoding, transforms and encoding as they run.
 +	defer vips.WatchContext(ctx)()
@@ -702,14 +797,14 @@
 +	imgdata imagedata.ImageData,
 +	o *options.Options,
 +) (*Result, error) {
-@@ -92,0 +119,6 @@
+@@ -92,0 +120,6 @@
 +	// The format the caller actually named, read before determineOutputFormat
 +	// overwrites the same key with what it resolved. Unknown here means the
 +	// caller named none — a bare transform, or format,auto — and that difference
 +	// is what checkAnimationIsReadable turns on.
 +	requestedFormat := po.Format()
 +
-@@ -102,0 +135,7 @@
+@@ -102,0 +136,7 @@
 +
 +	// An animation libvips cannot see is not the same thing as a still.
 +	if !animated {
@@ -717,7 +812,7 @@
 +			return nil, err
 +		}
 +	}
-@@ -163,0 +203,69 @@
+@@ -163,0 +204,69 @@
 +// checkAnimationIsReadable refuses a source whose container holds an animation
 +// this build of libvips cannot see, when the caller explicitly asked for a
 +// format that could have carried it.
@@ -787,11 +882,11 @@
 +	return info.FrameCount
 +}
 +
-@@ -165 +273,2 @@
+@@ -165 +274,2 @@
 -// For animated images, it loads all frames up to MaxAnimationFrames.
 +// For animated images, it loads every frame, having first checked there are not
 +// too many.
-@@ -172,2 +281,6 @@
+@@ -172,2 +282,6 @@
 -	// If we are going to process the image as animated, we need to load all frames
 -	// up to MaxAnimationFrames
 +	// This was min(img.Pages(), po.MaxAnimationFrames()), which quietly produced
@@ -800,7 +895,7 @@
 +	// the frame count it multiplies by is the *loaded* one, so truncating first
 +	// makes its arithmetic pass every time. Hence the check here, before the
 +	// load, where the real count is still known.
-@@ -175,2 +288,5 @@
+@@ -175,2 +289,5 @@
 -		frames := min(img.Pages(), po.MaxAnimationFrames())
 -		return img.Load(imgdata, 1.0, 0, frames)
 +		pages := img.Pages()
@@ -808,12 +903,12 @@
 +			return err
 +		}
 +		return img.Load(imgdata, 1.0, 0, pages)
-@@ -194,0 +311,4 @@
+@@ -194,0 +312,4 @@
 +	}
 +
 +	if err := security.CheckBands(img.Bands()); err != nil {
 +		return width, height, err
-@@ -265,6 +385,11 @@
+@@ -265,6 +386,11 @@
 -	imgdata, err = p.svg.Process(po.Options, imgdata)
 -	if err != nil {
 -		return nil, err
@@ -831,24 +926,24 @@
 +
 +	processedData := imgdata.Ref()
 +
-@@ -272 +397 @@
+@@ -272 +398 @@
 -		OutData:      imgdata,
 +		OutData:      processedData,
-@@ -290,0 +416,3 @@
-+	// circle and rounded-corners punch holes in an otherwise opaque image, so
-+	// they have to count here too: without them a `circle/format,auto` request
-+	// would be answered with JPEG and the corners flattened to the background.
-@@ -292 +420,3 @@
+@@ -290,3 +416,5 @@
+-	// Check if the image may have transparency
+-	expectTransparency := !po.ShouldFlatten() &&
 -		(img.HasAlpha() || po.PaddingEnabled() || po.ExtendEnabled())
-+		(img.HasAlpha() || po.PaddingEnabled() || po.ExtendEnabled() ||
-+			po.CircleEnabled() || po.RoundedCornersEnabled() ||
-+			po.RotateFreeEnabled())
-@@ -295,3 +425 @@
++	// Check if the image may have transparency once every pass has run
++	expectTransparency := img.HasAlpha()
++	for _, pass := range p.passes(po) {
++		expectTransparency = pass.leavesTransparency(expectTransparency)
++	}
+@@ -295,3 +423 @@
 -
 -	switch {
 -	case format == imagetype.SVG:
 +	if format == imagetype.SVG {
-@@ -299,0 +428,23 @@
+@@ -299,0 +426,23 @@
 +	}
 +	format = p.resolveOutputFormat(po, imgdata.Format(), animated, expectTransparency)
 +
@@ -872,12 +967,12 @@
 +	format := po.Format()
 +
 +	switch {
-@@ -308,2 +459,2 @@
+@@ -308,2 +457,2 @@
 -		case p.isImageTypePreferred(imgdata.Format()):
 -			format = imgdata.Format()
 +		case p.isImageTypePreferred(source):
 +			format = source
-@@ -321,7 +472 @@
+@@ -321,7 +470 @@
 -	po.SetFormat(format)
 -
 -	if !vips.SupportsSave(format) {
@@ -886,19 +981,57 @@
 -
 -	return format, nil
 +	return format
-@@ -436 +581 @@
+@@ -373 +516 @@
+-	return p.mainPipeline().Run(ctx, img, po, imgdata)
++	return p.runPasses(ctx, img, po, imgdata)
+@@ -381,3 +524,8 @@
+-	if po.TrimEnabled() {
+-		slog.Warn("Trim is not supported for animated images")
+-		po.DisableTrim()
++	passes := p.passes(po)
++	last := passes[len(passes)-1]
++
++	for _, pass := range passes {
++		if pass.TrimEnabled() {
++			slog.Warn("Trim is not supported for animated images")
++			pass.DisableTrim()
++		}
+@@ -404 +552,2 @@
+-	// Disable watermarking for individual frames.
++	// Disable watermarking for individual frames, unless more is to be done to
++	// them afterwards.
+@@ -406 +555 @@
+-	watermarkOpacity := po.WatermarkOpacity()
++	watermarkOpacity := last.WatermarkOpacity()
+@@ -408,2 +557,2 @@
+-		po.DeleteWatermarkOpacity()
+-		defer func() { po.SetWatermarkOpacity(watermarkOpacity) }()
++		last.DeleteWatermarkOpacity()
++		defer func() { last.SetWatermarkOpacity(watermarkOpacity) }()
+@@ -436,2 +585,4 @@
 -		if err = p.mainPipeline().Run(ctx, frame, po, nil); err != nil {
-+		if err = p.mainPipeline().RunFrame(ctx, frame, po, framesCount); err != nil {
-@@ -447 +592 @@
+-			return err
++		for _, pass := range passes {
++			if err = p.mainPipeline().RunFrame(ctx, frame, pass, framesCount); err != nil {
++				return err
++			}
+@@ -447 +598 @@
 -			if err = server.CheckTimeout(ctx); err != nil {
 +			if err = timeout.Check(ctx); err != nil {
-@@ -525,0 +671,2 @@
+@@ -469,3 +620,3 @@
+-		po.SetWatermarkOpacity(watermarkOpacity)
+-
+-		if err = p.applyWatermark(ctx, img, po, dprScale, framesCount); err != nil {
++		last.SetWatermarkOpacity(watermarkOpacity)
++
++		if err = p.applyWatermark(ctx, img, last, dprScale, framesCount); err != nil {
+@@ -525,0 +677,2 @@
 +	ov := po.saveOverrides()
 +
-@@ -527 +674 @@
+@@ -527 +680 @@
 -		return saveImageToFitBytes(ctx, img, outFormat, quality, maxBytes, po.Options)
 +		return saveImageToFitBytes(ctx, img, outFormat, quality, maxBytes, po.Options, ov)
-@@ -531,2 +678,2 @@
+@@ -531,2 +684,2 @@
 -	return img.Save(outFormat, quality, po.Options)
 -}
 +	return img.Save(outFormat, quality, ov)
@@ -913,7 +1046,7 @@
 -		svg:               svg.New(&config.Svg),
 --- /dev/null
 +++ internal/processing/resize_limit.go
-@@ -0,0 +1,91 @@
+@@ -0,0 +1,110 @@
 +package processing
 +
 +import (
@@ -937,6 +1070,9 @@
 +// own, a 16384x1024 strip turned by 45 degrees comes to 151 megapixels.
 +const maxRotatedResolution = 2 * MaxResizedResolution
 +
++// madeKey marks a pass whose image an earlier one has resized or rotated.
++const madeKey = "made_by_request"
++
 +// ResizeLimitError reports a resize whose result is over the bounds above. The
 +// size asked for is the caller's to change, so the message says what it was.
 +type ResizeLimitError struct{ msg string }
@@ -951,40 +1087,56 @@
 +// resize fills. It therefore runs right after applyGeometry, the last step to
 +// recalculate those sizes.
 +func (p *Processor) checkResizeLimit(c *Context) error {
-+	if c.PO.Width() <= 0 && c.PO.Height() <= 0 {
-+		return nil
-+	}
 +	r := resizeResult{
 +		srcW:  imath.MinNonZero(c.CropWidth, c.SrcWidth),
 +		srcH:  imath.MinNonZero(c.CropHeight, c.SrcHeight),
-+		w:     imath.MinNonZero(c.ScaledWidth, c.ResultCropWidth),
-+		h:     imath.MinNonZero(c.ScaledHeight, c.ResultCropHeight),
 +		angle: c.PO.RotateFree(),
++		made:  c.PO.GetBool(madeKey, false),
 +	}
-+	if c.PO.ExtendEnabled() {
-+		r.padW, r.padH = c.TargetWidth, c.TargetHeight
++	r.w, r.h = r.srcW, r.srcH
++	if c.PO.Width() > 0 || c.PO.Height() > 0 {
++		r.w = imath.MinNonZero(c.ScaledWidth, c.ResultCropWidth)
++		r.h = imath.MinNonZero(c.ScaledHeight, c.ResultCropHeight)
++		if c.PO.ExtendEnabled() {
++			r.padW, r.padH = c.TargetWidth, c.TargetHeight
++		}
 +	}
-+	return r.check()
++	if err := r.check(); err != nil {
++		return err
++	}
++	if next := c.PO.Child(); next != nil && (r.made || r.resized() || r.angle != 0) {
++		next.Set(madeKey, true)
++	}
++	return nil
 +}
 +
-+// resizeResult is the geometry of one resize: what goes in, what comes out,
-+// the canvas it is padded to if any, and the free rotation that follows.
++// resizeResult is the geometry of one pass: what goes into the resize, what
++// comes out, the canvas it is padded to if any, and the free rotation that
++// follows.
 +type resizeResult struct {
 +	srcW, srcH int
 +	w, h       int
 +	padW, padH int
 +	angle      float64
++	made       bool // an earlier pass made what goes in
++}
++
++func (r resizeResult) resized() bool {
++	return max(r.w, r.padW) != r.srcW || max(r.h, r.padH) != r.srcH
 +}
 +
 +func (r resizeResult) check() error {
-+	w, h := max(r.w, r.padW), max(r.h, r.padH)
-+	if w == r.srcW && h == r.srcH {
-+		return nil // nothing is resized
-+	}
-+	if w > MaxResizedDimension || h > MaxResizedDimension || w*h > MaxResizedResolution {
-+		return ResizeLimitError{fmt.Sprintf(
-+			"\"resize\" to %dx%d is over the limit of %d pixels a side and %d in all",
-+			w, h, MaxResizedDimension, MaxResizedResolution)}
++	if r.resized() {
++		w, h := max(r.w, r.padW), max(r.h, r.padH)
++		if w > MaxResizedDimension || h > MaxResizedDimension || w*h > MaxResizedResolution {
++			return ResizeLimitError{fmt.Sprintf(
++				"\"resize\" to %dx%d is over the limit of %d pixels a side and %d in all",
++				w, h, MaxResizedDimension, MaxResizedResolution)}
++		}
++	} else if !r.made {
++		// The source as it is may be rotated, once, up to the pixel budget. A
++		// request that rotates again would otherwise double the canvas each time.
++		return nil
 +	}
 +	if r.angle == 0 {
 +		return nil
@@ -1000,7 +1152,7 @@
 +	// bound, give or take the last bit.
 +	if rw*rh > maxRotatedResolution+1 {
 +		return ResizeLimitError{fmt.Sprintf(
-+			"\"rotate\" would turn the %dx%d \"resize\" result into %.0fx%.0f, over the limit of %d pixels",
++			"\"rotate\" would turn a %dx%d result into %.0fx%.0f, over the limit of %d pixels",
 +			r.w, r.h, rw, rh, maxRotatedResolution)}
 +	}
 +	return nil
@@ -1016,7 +1168,7 @@
 +}
 --- /dev/null
 +++ internal/processing/rotate_free.go
-@@ -0,0 +1,26 @@
+@@ -0,0 +1,59 @@
 +package processing
 +
 +// rotateFree applies a rotation by an angle that is not a multiple of 90.
@@ -1041,7 +1193,40 @@
 +		return err
 +	}
 +
-+	return c.Img.RotateAny(angle)
++	if err := c.Img.RotateAny(angle); err != nil {
++		return err
++	}
++	if next := c.PO.Child(); next != nil {
++		next.Set(rotatedKey, true)
++	}
++	return nil
++}
++
++// rotatedKey marks a pass whose image an earlier one rotated by a free angle,
++// and which is not in memory yet.
++const rotatedKey = "rotated_by_request"
++
++// settleRotated copies an image that an earlier pass rotated to memory before
++// it is scaled.
++//
++// libvips computes on demand, and a scale asks for its input a few full-width
++// lines at a time. Across a rotation each of those is a diagonal through the
++// whole source, which is gone over again for every one: `rotate,45/resize,w_400`
++// took 35 seconds on a 24 megapixel photo, and ran past its deadline, which is
++// checked between the pieces of the result and not within one. A copy asks for
++// small tiles instead, and takes 1.6. It comes after the crop, so it holds no
++// more than what is scaled.
++func (p *Processor) settleRotated(c *Context) error {
++	if !c.PO.GetBool(rotatedKey, false) || c.PO.TrimEnabled() {
++		return nil // trim has left it in memory
++	}
++	if c.WScale != 1 || c.HScale != 1 {
++		return c.Img.CopyMemory()
++	}
++	if next := c.PO.Child(); next != nil {
++		next.Set(rotatedKey, true)
++	}
++	return nil
 +}
 --- /dev/null
 +++ internal/processing/round_corners.go

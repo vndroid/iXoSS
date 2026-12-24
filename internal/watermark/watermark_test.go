@@ -220,7 +220,7 @@ func TestWatermarkChangedBetweenStatAndOpen(t *testing.T) {
 	if err := os.Rename(path+".new", path); err != nil {
 		t.Fatal(err)
 	}
-	ctx := WithSource(t.Context(), *info)
+	ctx := WithSources(t.Context(), map[string]source.Info{"wm.png": *info})
 	if _, _, err := p.Get(ctx, imageOptions("wm.png")); err != ErrBad || p.size() != 0 {
 		t.Fatalf("stale watermark entry: %v, retained %d", err, p.size())
 	}

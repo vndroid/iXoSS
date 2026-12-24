@@ -21,6 +21,9 @@ const (
 // own, a 16384x1024 strip turned by 45 degrees comes to 151 megapixels.
 const maxRotatedResolution = 2 * MaxResizedResolution
 
+// madeKey marks a pass whose image an earlier one has resized or rotated.
+const madeKey = "made_by_request"
+
 // ResizeLimitError reports a resize whose result is over the bounds above. The
 // size asked for is the caller's to change, so the message says what it was.
 type ResizeLimitError struct{ msg string }
@@ -35,40 +38,56 @@ func (e ResizeLimitError) Error() string { return e.msg }
 // resize fills. It therefore runs right after applyGeometry, the last step to
 // recalculate those sizes.
 func (p *Processor) checkResizeLimit(c *Context) error {
-	if c.PO.Width() <= 0 && c.PO.Height() <= 0 {
-		return nil
-	}
 	r := resizeResult{
 		srcW:  imath.MinNonZero(c.CropWidth, c.SrcWidth),
 		srcH:  imath.MinNonZero(c.CropHeight, c.SrcHeight),
-		w:     imath.MinNonZero(c.ScaledWidth, c.ResultCropWidth),
-		h:     imath.MinNonZero(c.ScaledHeight, c.ResultCropHeight),
 		angle: c.PO.RotateFree(),
+		made:  c.PO.GetBool(madeKey, false),
 	}
-	if c.PO.ExtendEnabled() {
-		r.padW, r.padH = c.TargetWidth, c.TargetHeight
+	r.w, r.h = r.srcW, r.srcH
+	if c.PO.Width() > 0 || c.PO.Height() > 0 {
+		r.w = imath.MinNonZero(c.ScaledWidth, c.ResultCropWidth)
+		r.h = imath.MinNonZero(c.ScaledHeight, c.ResultCropHeight)
+		if c.PO.ExtendEnabled() {
+			r.padW, r.padH = c.TargetWidth, c.TargetHeight
+		}
 	}
-	return r.check()
+	if err := r.check(); err != nil {
+		return err
+	}
+	if next := c.PO.Child(); next != nil && (r.made || r.resized() || r.angle != 0) {
+		next.Set(madeKey, true)
+	}
+	return nil
 }
 
-// resizeResult is the geometry of one resize: what goes in, what comes out,
-// the canvas it is padded to if any, and the free rotation that follows.
+// resizeResult is the geometry of one pass: what goes into the resize, what
+// comes out, the canvas it is padded to if any, and the free rotation that
+// follows.
 type resizeResult struct {
 	srcW, srcH int
 	w, h       int
 	padW, padH int
 	angle      float64
+	made       bool // an earlier pass made what goes in
+}
+
+func (r resizeResult) resized() bool {
+	return max(r.w, r.padW) != r.srcW || max(r.h, r.padH) != r.srcH
 }
 
 func (r resizeResult) check() error {
-	w, h := max(r.w, r.padW), max(r.h, r.padH)
-	if w == r.srcW && h == r.srcH {
-		return nil // nothing is resized
-	}
-	if w > MaxResizedDimension || h > MaxResizedDimension || w*h > MaxResizedResolution {
-		return ResizeLimitError{fmt.Sprintf(
-			"\"resize\" to %dx%d is over the limit of %d pixels a side and %d in all",
-			w, h, MaxResizedDimension, MaxResizedResolution)}
+	if r.resized() {
+		w, h := max(r.w, r.padW), max(r.h, r.padH)
+		if w > MaxResizedDimension || h > MaxResizedDimension || w*h > MaxResizedResolution {
+			return ResizeLimitError{fmt.Sprintf(
+				"\"resize\" to %dx%d is over the limit of %d pixels a side and %d in all",
+				w, h, MaxResizedDimension, MaxResizedResolution)}
+		}
+	} else if !r.made {
+		// The source as it is may be rotated, once, up to the pixel budget. A
+		// request that rotates again would otherwise double the canvas each time.
+		return nil
 	}
 	if r.angle == 0 {
 		return nil
@@ -84,7 +103,7 @@ func (r resizeResult) check() error {
 	// bound, give or take the last bit.
 	if rw*rh > maxRotatedResolution+1 {
 		return ResizeLimitError{fmt.Sprintf(
-			"\"rotate\" would turn the %dx%d \"resize\" result into %.0fx%.0f, over the limit of %d pixels",
+			"\"rotate\" would turn a %dx%d result into %.0fx%.0f, over the limit of %d pixels",
 			r.w, r.h, rw, rh, maxRotatedResolution)}
 	}
 	return nil

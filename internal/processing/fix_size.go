@@ -106,6 +106,11 @@ func fixIcoSize(img *vips.Image) error {
 }
 
 func (p *Processor) fixSize(c *Context) error {
+	// The format limits what is written, not what a later pass starts from.
+	if c.PO.HasChild() {
+		return nil
+	}
+
 	switch c.PO.Format() {
 	case imagetype.WEBP:
 		return fixWebpSize(c.Img)

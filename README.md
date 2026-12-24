@@ -149,6 +149,17 @@ the request continues through the regular processing path.
 
 ### Supported actions
 
+Actions are carried out in the order they are written, as in OSS:
+`resize,w_200/crop,w_100,h_100` crops the resized image,
+`crop,w_100,h_100/resize,w_200` resizes the crop, and two of a kind are both
+done. `format`, `quality`, `interlace` and `auto-orient` concern the request as
+a whole and count wherever they stand.
+
+The order also decides the cost. A `resize` at the front lets the file be
+decoded at a smaller scale and leaves the rest less to do; what stands before it
+is done at full size. On a 24 MP photo `resize,w_400/watermark,…` took 75 ms and
+`watermark,…/resize,w_400` 177 ms.
+
 **`resize`** — `m_` mode, `w_`/`h_` box, `l_` longest side, `s_` shortest side,
 `p_` percent, `limit_0|1`, `color_RRGGBB`.
 
@@ -165,14 +176,15 @@ the source, the source is returned unchanged. `limit_0` allows upscaling.
 
 The side a request leaves out, a percentage, and whether a resize enlarges are
 worked out from the image as it is by then: upright by its EXIF orientation, and
-after any `trim`, `crop` or `rotate` by a multiple of 90 in the chain.
+as the actions before the resize left it.
 
 A resize produces at most 16,384 pixels a side and 16,777,216 (4096×4096) in
 all, and `w_`, `h_`, `l_` and `s_` stop at 16384, as in OSS; past that the
 answer is `400 InvalidArgument`. It counts for shrinking too, but not for a
 resize that changes nothing, such as one `limit_1` leaves alone. A free `rotate`
 after the resize may grow the canvas to twice that area.
-`IXOSS_MAX_RESULT_DIMENSION`, when set, scales the result down first.
+`IXOSS_MAX_RESULT_DIMENSION`, when set, scales the final result down first; a
+resize with a `crop` or a `rotate` by a multiple of 90 after it is not final.
 
 **`crop`** — `w_`/`h_` size, `x_`/`y_` offset, `g_` anchor
 (`nw` *(default)* `north` `ne` `west` `center` `east` `sw` `south` `se`).
@@ -186,9 +198,10 @@ the corners it exposes are transparent — or the background colour when the
 output format has no alpha, which is what OSS does. A 300×200 source at 45°
 comes out 354×354, and `rotate,45/format,jpg` has white corners.
 
-The two take different libvips calls, and the free rotation runs *after* the
-resize contract has been satisfied: `resize,m_fill,w_100,h_100/rotate,45` gives
-a 141×141 result, not a 100×100 one with its corners sheared off.
+A free rotation after a resize keeps all of the resized image:
+`resize,m_fill,w_100,h_100/rotate,45` gives a 141×141 result, not a 100×100 one
+with its corners sheared off. `rotate,45/resize,m_fill,w_100,h_100` does give
+100×100.
 
 **`auto-orient`** — `0` or `1`: whether to apply the EXIF orientation tag.
 Default 1, same as OSS.
@@ -938,6 +951,15 @@ internal/timeout/        the one function iXoSS needed from imgproxy's server pa
     options are all process-wide; OSS's `interlace` is per URL. The override
     struct carries just that one field, so `internal/vips` still does not import
     the options bag it was decoupled from in (2).
+
+13. **The main pipeline may run more than once per request.** imgproxy has one
+    order of steps, OSS the order of the request. `ossprocess` divides a chain
+    into passes where it departs from the pipeline's order, and
+    `processing.runPasses` runs the pipeline for each; a chain in the pipeline's
+    order still takes a single run. Three more steps serve this:
+    `applyGeometry` works out a resize or an indexed crop from the image each
+    pass is given, `checkResizeLimit` holds the result to OSS's bounds, and
+    `settleRotated` copies a rotated image to memory before it is scaled.
 
 ## Build requirements
 

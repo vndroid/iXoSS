@@ -329,10 +329,10 @@
     },
     {
       "path": "internal/processing/fix_size.go",
-      "local_sha256": "0ef47347e3284b427a2f282da51ef966bc6ef320cae9ee92294bcb089c60c61b",
+      "local_sha256": "20bd7644ce56c6232ac7c18acbe10c942a2cbf5289d243824afead08dddd2623",
       "upstream_path": "processing/fix_size.go",
       "upstream_sha256": "a552bc9d822a7d7489b0dade1fae98ba386cb088f5e265c280eba26dc6ce44f0",
-      "comparison": "identical_after_import_rewrite"
+      "comparison": "modified"
     },
     {
       "path": "internal/processing/flatten.go",
@@ -363,7 +363,7 @@
     },
     {
       "path": "internal/processing/options.go",
-      "local_sha256": "749afaaef4b26d4503b30e65a609890aed7776e2cec53d54d9b5ebd6acd9cb94",
+      "local_sha256": "63ba057283cce2bd831323bf8bb1a7b76bf9517a5e9d504a3ad5501ae79e9b1a",
       "upstream_path": "processing/options.go",
       "upstream_sha256": "bb80845fcd49a8557c1b73add8e832e2927f3a2fbbd12009c60848a752423bb3",
       "comparison": "modified"
@@ -374,6 +374,12 @@
       "upstream_path": "processing/padding.go",
       "upstream_sha256": "01a4cb4a4db2175db66d33cc437cce2df3ec5c3b69f9be45c5e251bd706dd92f",
       "comparison": "identical_after_import_rewrite"
+    },
+    {
+      "path": "internal/processing/passes.go",
+      "local_sha256": "c85086f38a341e7a73b5a3db78c2182fd106292278dfbbd0f6b91afccbc20553",
+      "upstream_path": null,
+      "comparison": "local_only"
     },
     {
       "path": "internal/processing/pipeline.go",
@@ -391,7 +397,7 @@
     },
     {
       "path": "internal/processing/processing.go",
-      "local_sha256": "f11537890a32c234de8472ee33e63e21e1be68811919719c8c30b8c2d97759a4",
+      "local_sha256": "25c04f47fbd66c395986120d9a524dd447eddbc072fff04fd4f8c0f499e5db75",
       "upstream_path": "processing/processing.go",
       "upstream_sha256": "1191ba6363b4c7f6d48a01a03cbda7a00d09975e3aa1ba23fcc49ad1fe21aa59",
       "comparison": "modified"
@@ -405,7 +411,7 @@
     },
     {
       "path": "internal/processing/resize_limit.go",
-      "local_sha256": "d049265f4a5a35e189976ff3289e7c923fb7ff37e1e9598cdc49ecb4a7dd3d60",
+      "local_sha256": "c73079e557d8338bb2ec28e8112a43ad41c3eb0511ab0e086f2343ff4ee1eccb",
       "upstream_path": null,
       "comparison": "local_only"
     },
@@ -425,7 +431,7 @@
     },
     {
       "path": "internal/processing/rotate_free.go",
-      "local_sha256": "403bd31f79697cefad58f9bafe63e595c5bb46e14aeb07634fcdc77647076b60",
+      "local_sha256": "41da452ce39b7e97f22c4590dc118fe4e0984afa726b47a982bad28c380d2b97",
       "upstream_path": null,
       "comparison": "local_only"
     },
@@ -686,9 +692,9 @@
     }
   ],
   "summary": {
-    "identical_after_import_rewrite": 46,
-    "modified": 36,
-    "local_only": 8
+    "identical_after_import_rewrite": 45,
+    "modified": 37,
+    "local_only": 9
   },
   "components": [
     {
@@ -762,5 +768,5 @@
       "sha256": "b6c3b704f1b320add27ab41da2a954805a8cf4ff1509c5fd5b7397ef7595e951"
     }
   ],
-  "port_diff_sha256": "e0a6a45c1cef55235dca0690317247def626eba58b400fca202484b70d58b4ba"
+  "port_diff_sha256": "123d3ce36e576e8fd61bd655ab203755f66220166ab6f34ccf328dddbd9747c0"
 }

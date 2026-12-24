@@ -44,7 +44,7 @@ through `IXOSS_STYLES` rather than the OSS console.
 | Transparency → JPEG | Fills white | Same |
 | Transparency → PNG / WebP | — | Preserved |
 | HEIC with alpha → `jpg` | Refused | Flattened to white and converted |
-| Parameter order | Sequential; the docs require `format` last when the chain also resizes | Order-insensitive. `format,png/resize,w_100` and `resize,w_100/format,png` produce byte-identical output, because the whole chain is folded into one options bag and the output format is decided once, at save time. |
+| Action order | Sequential; the docs require `format` last when the chain also resizes | Same, except that `format`, `quality`, `interlace` and `auto-orient` count wherever they stand. `format,png/resize,w_100` and `resize,w_100/format,png` produce byte-identical output, because the output format is decided once, at save time. |
 | `quality,Q_100` | Absolute quality | Supported. So is `q_` — see [Numeric approximations](#numeric-approximations). |
 | `heic` / `avif` availability | Only in certain regions | Depends on the build; see [Build-dependent behaviour](#build-dependent-behaviour). |
 

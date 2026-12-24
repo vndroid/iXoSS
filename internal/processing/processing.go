@@ -31,6 +31,7 @@ func (p *Processor) mainPipeline() Pipeline {
 		p.scaleOnLoad,
 		p.colorspaceToProcessing,
 		p.crop,
+		p.settleRotated,
 		p.scale,
 		p.rotateAndFlip,
 		p.cropToResult,
@@ -416,14 +417,11 @@ func (p *Processor) determineOutputFormat(
 	po ProcessingOptions,
 	animated bool,
 ) (imagetype.Type, error) {
-	// Check if the image may have transparency
-	// circle and rounded-corners punch holes in an otherwise opaque image, so
-	// they have to count here too: without them a `circle/format,auto` request
-	// would be answered with JPEG and the corners flattened to the background.
-	expectTransparency := !po.ShouldFlatten() &&
-		(img.HasAlpha() || po.PaddingEnabled() || po.ExtendEnabled() ||
-			po.CircleEnabled() || po.RoundedCornersEnabled() ||
-			po.RotateFreeEnabled())
+	// Check if the image may have transparency once every pass has run
+	expectTransparency := img.HasAlpha()
+	for _, pass := range p.passes(po) {
+		expectTransparency = pass.leavesTransparency(expectTransparency)
+	}
 
 	format := po.Format()
 	if format == imagetype.SVG {
@@ -519,7 +517,7 @@ func (p *Processor) transformImage(
 		return p.transformAnimated(ctx, img, po)
 	}
 
-	return p.mainPipeline().Run(ctx, img, po, imgdata)
+	return p.runPasses(ctx, img, po, imgdata)
 }
 
 func (p *Processor) transformAnimated(
@@ -527,9 +525,14 @@ func (p *Processor) transformAnimated(
 	img *vips.Image,
 	po ProcessingOptions,
 ) error {
-	if po.TrimEnabled() {
-		slog.Warn("Trim is not supported for animated images")
-		po.DisableTrim()
+	passes := p.passes(po)
+	last := passes[len(passes)-1]
+
+	for _, pass := range passes {
+		if pass.TrimEnabled() {
+			slog.Warn("Trim is not supported for animated images")
+			pass.DisableTrim()
+		}
 	}
 
 	imgWidth := img.Width()
@@ -550,12 +553,13 @@ func (p *Processor) transformAnimated(
 		return err
 	}
 
-	// Disable watermarking for individual frames.
+	// Disable watermarking for individual frames, unless more is to be done to
+	// them afterwards.
 	// It's more efficient to apply watermark to all frames at once after they are processed.
-	watermarkOpacity := po.WatermarkOpacity()
+	watermarkOpacity := last.WatermarkOpacity()
 	if watermarkOpacity > 0 {
-		po.DeleteWatermarkOpacity()
-		defer func() { po.SetWatermarkOpacity(watermarkOpacity) }()
+		last.DeleteWatermarkOpacity()
+		defer func() { last.SetWatermarkOpacity(watermarkOpacity) }()
 	}
 
 	// Make a slice to hold processed frames and ensure they are cleared on function exit
@@ -582,8 +586,10 @@ func (p *Processor) transformAnimated(
 		// Transform the frame using the main pipeline.
 		// We don't provide imgdata here to prevent scale-on-load.
 		// Watermarking is disabled for individual frames (see above)
-		if err = p.mainPipeline().RunFrame(ctx, frame, po, framesCount); err != nil {
-			return err
+		for _, pass := range passes {
+			if err = p.mainPipeline().RunFrame(ctx, frame, pass, framesCount); err != nil {
+				return err
+			}
 		}
 
 		// If the frame was scaled down, it's better to copy it to RAM
@@ -615,9 +621,9 @@ func (p *Processor) transformAnimated(
 		}
 
 		// Set watermark opacity back
-		po.SetWatermarkOpacity(watermarkOpacity)
+		last.SetWatermarkOpacity(watermarkOpacity)
 
-		if err = p.applyWatermark(ctx, img, po, dprScale, framesCount); err != nil {
+		if err = p.applyWatermark(ctx, img, last, dprScale, framesCount); err != nil {
 			return err
 		}
 	}

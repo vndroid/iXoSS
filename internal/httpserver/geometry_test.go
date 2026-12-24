@@ -161,6 +161,10 @@ func TestSizeDependentResultsMissTheOldCache(t *testing.T) {
 		"image/format,png":            "HIT",
 		"image/crop,w_9,h_9":          "HIT",
 		"image/rotate,90/quality,q_9": "HIT",
+		"image/rotate,90/crop,w_9":    "HIT",
+		"image/crop,w_9/rotate,90":    "MISS", // not the pipeline's order
+		"image/contrast,9/bright,9":   "HIT",
+		"image/bright,9/contrast,9":   "MISS",
 	} {
 		if err := disk.Put(s.cacheKey(info, "processed-v2\x00"+s.cfg.CacheVariant+"\x00"+chain+"\x00"), testJPEG(t, 5, 5, 0)); err != nil {
 			t.Fatal(err)

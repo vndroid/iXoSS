@@ -33,8 +33,11 @@ func TestResizeLimit(t *testing.T) {
 		{"strip rotated", resizeResult{srcW: 40, srcH: 40, w: 16384, h: 1024, angle: 45}, "12309x12309"},
 		{"thin strip rotated", resizeResult{srcW: 40, srcH: 40, w: 1, h: 16384, angle: 135}, "\"rotate\""},
 		{"padded after rotating", resizeResult{srcW: 40, srcH: 4, w: 100, h: 10, padW: 4096, padH: 4096, angle: 45}, ""},
-		// A rotation alone is bounded by the pixel budget, not by this.
+		// A rotation alone is bounded by the pixel budget, not by this, unless
+		// the request made what it rotates.
 		{"unchanged source rotated", resizeResult{srcW: 16384, srcH: 1024, w: 16384, h: 1024, angle: 45}, ""},
+		{"result of an earlier pass rotated", resizeResult{srcW: 16384, srcH: 1024, w: 16384, h: 1024, angle: 45, made: true}, "\"rotate\""},
+		{"result of an earlier pass left alone", resizeResult{srcW: 9000, srcH: 9000, w: 9000, h: 9000, made: true}, ""},
 	} {
 		err := tc.r.check()
 		var limit ResizeLimitError

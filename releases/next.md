@@ -2,6 +2,16 @@
 
 ## Breaking changes
 
+- Actions run in the order they are written, as in OSS. They used to run in
+  one fixed order whatever the request said, so
+  `resize,w_200/crop,w_100,h_100` cropped the full-size image, and
+  `resize,w_100/rotate,90` made a 400x300 image 100x75 instead of 75x100.
+  Two actions of a kind are now both done; the later one used to replace
+  the earlier. `format`, `quality`, `interlace` and `auto-orient` still
+  count wherever they stand. Chains written in the old fixed order come out
+  as before: `trim`, `rotate` by a multiple of 90, `crop`, `resize`, any
+  other `rotate`, `blur`, `sharpen`, `pixelate`, `contrast`, `bright`,
+  `circle` or `rounded-corners`, `watermark`.
 - A resize may produce at most 16,384 pixels a side and 16,777,216 in all,
   and `w_`, `h_`, `l_` and `s_` stop at 16384, as OSS documents. Anything
   larger is a `400 InvalidArgument`. The bounds were 65,536 a side and 250
@@ -50,13 +60,17 @@
 
 - Requests that resize to more than 16,384 pixels a side or 16,777,216 in
   all need a smaller size; no setting raises the bounds. Where
-  `IXOSS_MAX_RESULT_DIMENSION` is set, results are still scaled down to it
-  first.
-- Cached results of chains with `resize` or `indexcrop` are not used after
-  the upgrade, since some are out of proportion. Each is made again when it
-  is next asked for, so expect more processing for a while. Other cached
+  `IXOSS_MAX_RESULT_DIMENSION` is set, a `resize` that ends the chain is
+  still scaled down to it first.
+- An action written before a `resize` now works on the full-size image and
+  takes longer: `bright,10/resize,w_400` went from 0.07 to 0.33 seconds on
+  a 24 megapixel photo. Put the `resize` first where the result allows it.
+- Cached results of chains with `resize` or `indexcrop`, or with actions out
+  of the old fixed order, are not used after the upgrade, since they may be
+  out of proportion or in the wrong order. Each is made again when it is
+  next asked for, so expect more processing for a while. Other cached
   results stay valid. The old files count towards `IXOSS_CACHE_MAX_BYTES`
-  until a sweep removes them. A CDN in front may hold squashed photos of its
+  until a sweep removes them. A CDN in front may hold wrong results of its
   own: purge it.
 - Converting a source without resizing it is bounded only by
   `IXOSS_MAX_SRC_RESOLUTION`, and AVIF takes about 21 MiB per megapixel.

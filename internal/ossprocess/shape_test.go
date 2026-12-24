@@ -105,11 +105,27 @@ func TestContrast(t *testing.T) {
 }
 
 func TestBrightContrastCombine(t *testing.T) {
-	// Two separate actions, two separate keys — the pipeline folds them into one
-	// linear pass.
-	o := applyChain(t, "image/bright,20/contrast,20")
-	if !o.Has(keys.Brightness) || !o.Has(keys.Contrast) {
-		t.Fatal("both keys should be set")
+	// Two separate actions, two separate keys, which the pipeline folds into one
+	// linear step: scale around mid-grey, then shift. A contrast that comes after
+	// a bright scales its shift too.
+	c := applyChain(t, "image/contrast,20").GetFloat(keys.Contrast, 0)
+	for _, tc := range []struct {
+		raw              string
+		contrast, bright float64
+	}{
+		{"image/contrast,20/bright,20", c, applyChain(t, "image/bright,20").GetFloat(keys.Brightness, 0)},
+		{"image/bright,20/contrast,20", c, applyChain(t, "image/bright,20").GetFloat(keys.Brightness, 0) * c},
+		{"image/bright,20/contrast,20/bright,20", c, applyChain(t, "image/bright,20").GetFloat(keys.Brightness, 0) * (c + 1)},
+		{"image/contrast,20/contrast,20", c * c, 0},
+	} {
+		o := applyChain(t, tc.raw)
+		if o.HasChild() {
+			t.Errorf("%s: takes more than one pass", tc.raw)
+		}
+		gotC, gotB := o.GetFloat(keys.Contrast, 1), o.GetFloat(keys.Brightness, 0)
+		if math.Abs(gotC-tc.contrast) > 1e-9 || math.Abs(gotB-tc.bright) > 1e-9 {
+			t.Errorf("%s: contrast %v, bright %v; want %v and %v", tc.raw, gotC, gotB, tc.contrast, tc.bright)
+		}
 	}
 }
 

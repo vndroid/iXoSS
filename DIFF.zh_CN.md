@@ -42,7 +42,7 @@ OSS 自己列表中的每个操作都已实现：`resize`、`crop`、`indexcrop`
 | 透明度 → JPEG | 填充白色 | 相同 |
 | 透明度 → PNG / WebP | — | 保留 |
 | 带 alpha 的 HEIC → `jpg` | 拒绝 | 扁平化为白色并转换 |
-| 参数顺序 | 顺序相关；文档要求当链中有 resize 时 `format` 在最后 | 与顺序无关。`format,png/resize,w_100` 和 `resize,w_100/format,png` 产生逐位一致的输出，因为整个链被折叠为一个选项包，输出格式在保存时一次性决定。 |
+| 操作顺序 | 依次执行；文档要求当链中有 resize 时 `format` 在最后 | 相同，但 `format`、`quality`、`interlace` 和 `auto-orient` 写在哪里都一样。`format,png/resize,w_100` 和 `resize,w_100/format,png` 产生逐位一致的输出，因为输出格式在保存时一次性决定。 |
 | `quality,Q_100` | 绝对质量 | 支持。`q_` 也支持——参见[数值近似](#数值近似)。 |
 | `heic` / `avif` 可用性 | 仅在部分区域 | 取决于构建；参见[构建依赖行为](#构建依赖行为)。 |
 

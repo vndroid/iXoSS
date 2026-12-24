@@ -116,6 +116,14 @@ GET 和 HEAD 共享原始文件的弱 ETag 和长度，包括 `304` 条件响应
 
 ### 支持的操作
 
+操作按书写顺序依次执行，与 OSS 一致：`resize,w_200/crop,w_100,h_100` 裁剪缩放后的
+图像，`crop,w_100,h_100/resize,w_200` 缩放裁剪后的图像；同类操作写两次就执行两次。
+`format`、`quality`、`interlace` 和 `auto-orient` 作用于整个请求，写在哪里都一样。
+
+顺序也决定开销。`resize` 放在最前面时，文件可以按较小的比例解码，后面的操作要处理的
+像素也更少；写在它前面的操作则按原始尺寸执行。对一张 24 MP 的照片，
+`resize,w_400/watermark,…` 耗时 75 毫秒，`watermark,…/resize,w_400` 耗时 177 毫秒。
+
 **`resize`** — `m_` 模式、`w_`/`h_` 边界框、`l_` 最长边、`s_` 最短边、
 `p_` 百分比、`limit_0|1`、`color_RRGGBB`。
 
@@ -131,13 +139,14 @@ GET 和 HEAD 共享原始文件的弱 ETag 和长度，包括 `304` 条件响应
 `limit_0` 允许放大。
 
 请求没有给出的另一边、百分比，以及是否属于放大，都按缩放时图像的实际尺寸推算：
-即已按 EXIF 方向转正，并且已执行链中的 `trim`、`crop` 和 90 的倍数的 `rotate`。
+即已按 EXIF 方向转正，并且已执行写在 `resize` 之前的操作。
 
 缩放结果的单边不超过 16,384 像素，总像素不超过 16,777,216（4096×4096），
 `w_`、`h_`、`l_`、`s_` 的取值最大为 16384，与 OSS 一致；超出时返回
 `400 InvalidArgument`。缩小同样受此限制，但不改变尺寸的缩放（例如被 `limit_1`
 保持原样的请求）不受限。缩放后再做任意角度的 `rotate`，画布最多可以扩大到该面积的
-两倍。设置了 `IXOSS_MAX_RESULT_DIMENSION` 时，会先按它缩小结果。
+两倍。设置了 `IXOSS_MAX_RESULT_DIMENSION` 时，会先按它缩小最终结果；如果缩放之后还有
+`crop` 或 90 的倍数的 `rotate`，该缩放的结果就不是最终结果。
 
 **`crop`** — `w_`/`h_` 尺寸、`x_`/`y_` 偏移、`g_` 锚点
 （`nw` *（默认）* `north` `ne` `west` `center` `east` `sw` `south` `se`）。
@@ -150,9 +159,10 @@ GET 和 HEAD 共享原始文件的弱 ETag 和长度，包括 `304` 条件响应
 这与 OSS 的行为一致。300×200 的源在 45° 时输出为 354×354，
 而 `rotate,45/format,jpg` 的角落是白色的。
 
-两者使用不同的 libvips 调用，自由旋转在 resize 契约满足*之后*运行：
+缩放之后的自由旋转会保留缩放结果的全部内容：
 `resize,m_fill,w_100,h_100/rotate,45` 得到 141×141 的结果，
 而不是一个被剪掉角落的 100×100 结果。
+`rotate,45/resize,m_fill,w_100,h_100` 则得到 100×100。
 
 **`auto-orient`** — `0` 或 `1`：是否应用 EXIF 方向标签。默认 1，与 OSS 一致。
 
@@ -793,6 +803,13 @@ internal/timeout/        iXoSS 从 imgproxy 的 server 包中需要的唯一函�
 12. **`vips.Image.Save` 新增 `SaveOverrides` 参数。** imgproxy 的保存选项都是
     进程范围的；OSS 的 `interlace` 是按 URL 的。覆盖结构体只携带这一个字段，
     因此 `internal/vips` 仍然不导入它在 (2) 中解耦的选项包。
+
+13. **主管线在一个请求中可以运行多次。** imgproxy 的步骤顺序是固定的，OSS 则按请求的
+    书写顺序。`ossprocess` 在处理链偏离管线顺序的地方把它分成多轮，由
+    `processing.runPasses` 逐轮运行管线；与管线顺序一致的链仍然只运行一次。
+    为此新增了三个步骤：`applyGeometry` 按每一轮实际拿到的图像推算缩放或索引裁剪，
+    `checkResizeLimit` 让结果不超过 OSS 的限制，`settleRotated` 在缩放之前把旋转过的
+    图像复制到内存。
 
 ## 构建要求
 

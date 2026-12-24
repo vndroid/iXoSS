@@ -389,31 +389,24 @@ func (c *Chain) NeedsSourceSize() bool {
 	return false
 }
 
-// ApplyCrop implements processing.Geometry. crop does not depend on the size,
-// but it and indexcrop set the same options and the later one counts.
+// ApplyCrop implements processing.Geometry for one pass.
 func (c *Chain) ApplyCrop(o *options.Options, w, h int) error {
 	for _, a := range c.Actions {
-		switch a.Name {
-		case "crop":
-			cr, err := parseCrop(a)
-			if err != nil {
-				return err
-			}
-			cr.apply(o)
-		case "indexcrop":
-			ic, err := parseIndexCrop(a)
-			if err != nil {
-				return err
-			}
-			if err := ic.apply(o, w, h); err != nil {
-				return err
-			}
+		if a.Name != "indexcrop" {
+			continue
+		}
+		ic, err := parseIndexCrop(a)
+		if err != nil {
+			return err
+		}
+		if err := ic.apply(o, w, h); err != nil {
+			return err
 		}
 	}
 	return nil
 }
 
-// ApplyResize implements processing.Geometry.
+// ApplyResize implements processing.Geometry for one pass.
 func (c *Chain) ApplyResize(o *options.Options, w, h int) error {
 	for _, a := range c.Actions {
 		if a.Name != "resize" {
@@ -428,20 +421,15 @@ func (c *Chain) ApplyResize(o *options.Options, w, h int) error {
 	return nil
 }
 
-// Apply translates the chain into pipeline options.
+// Apply translates the chain into pipeline options: o for the request as a whole
+// and the first pass, and a descendant of o for each further one. See passes.
 //
 // srcW and srcH are the source dimensions; they may be zero when
 // NeedsSourceSize reports false. They serve only for a first answer, which the
-// pipeline picks the output format by: it then asks the chain again, through
+// pipeline picks the output format by: it then asks each pass again, through
 // ApplyCrop and ApplyResize, about the image as it is by the time it is cropped
 // and scaled. Only transform chains reach here; call IsInfo first.
 func (c *Chain) Apply(o *options.Options, srcW, srcH int, srcFormat imagetype.Type) error {
-	if c.NeedsSourceSize() {
-		processing.SetGeometry(o, c)
-	}
-	if err := c.ApplyResize(o, srcW, srcH); err != nil {
-		return err
-	}
 	for _, a := range c.Actions {
 		switch a.Name {
 		case "format":
@@ -460,15 +448,64 @@ func (c *Chain) Apply(o *options.Options, srcW, srcH int, srcFormat imagetype.Ty
 				o.Set(keys.Format, t)
 			}
 
-		case "resize", "indexcrop":
-			// See ApplyResize and ApplyCrop.
-
 		case "quality":
 			q, err := a.quality()
 			if err != nil {
 				return err
 			}
 			o.Set(keys.Quality, q)
+
+		case "interlace":
+			on, err := parseInterlace(a)
+			if err != nil {
+				return err
+			}
+			o.Set(keys.Interlace, on)
+
+		case "auto-orient":
+			on, err := parseAutoOrient(a)
+			if err != nil {
+				return err
+			}
+			o.Set(keys.AutoRotate, on)
+
+		default:
+			if first, _ := a.steps(); first == noStep {
+				return fmt.Errorf("unsupported action %q", a.Name)
+			}
+		}
+	}
+
+	for i, pass := range c.passes() {
+		po := o
+		if i > 0 {
+			po = processing.AddPass(o)
+		}
+		if err := pass.applyPass(po, srcW, srcH); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// applyPass translates the actions of one pass.
+func (c *Chain) applyPass(o *options.Options, srcW, srcH int) error {
+	if c.NeedsSourceSize() {
+		processing.SetGeometry(o, c)
+	}
+	if err := c.ApplyResize(o, srcW, srcH); err != nil {
+		return err
+	}
+
+	// contrast scales around mid-grey, bright shifts. The pipeline does the one
+	// and then the other in a single step, and any sequence of the two comes to
+	// that: a later contrast scales the shifts before it as well.
+	contrast, bright := 1.0, 0.0
+
+	for _, a := range c.Actions {
+		switch a.Name {
+		case "resize", "indexcrop":
+			// See ApplyResize and ApplyCrop.
 
 		case "crop":
 			cr, err := parseCrop(a)
@@ -491,13 +528,6 @@ func (c *Chain) Apply(o *options.Options, srcW, srcH int, srcFormat imagetype.Ty
 				o.Set(keys.RotateFree, float64(deg))
 			}
 
-		case "auto-orient":
-			on, err := parseAutoOrient(a)
-			if err != nil {
-				return err
-			}
-			o.Set(keys.AutoRotate, on)
-
 		case "blur":
 			sigma, err := parseBlur(a)
 			if err != nil {
@@ -519,13 +549,6 @@ func (c *Chain) Apply(o *options.Options, srcW, srcH int, srcFormat imagetype.Ty
 			}
 			o.Set(keys.Pixelate, px)
 
-		case "interlace":
-			on, err := parseInterlace(a)
-			if err != nil {
-				return err
-			}
-			o.Set(keys.Interlace, on)
-
 		case "trim":
 			tr, err := parseTrim(a)
 			if err != nil {
@@ -538,14 +561,20 @@ func (c *Chain) Apply(o *options.Options, srcW, srcH int, srcFormat imagetype.Ty
 			if err != nil {
 				return err
 			}
-			o.Set(keys.Brightness, offset)
+			bright += offset
+			o.Set(keys.Brightness, bright)
 
 		case "contrast":
 			factor, err := parseContrast(a)
 			if err != nil {
 				return err
 			}
-			o.Set(keys.Contrast, factor)
+			contrast *= factor
+			o.Set(keys.Contrast, contrast)
+			if bright != 0 {
+				bright *= factor
+				o.Set(keys.Brightness, bright)
+			}
 
 		case "circle":
 			r, err := parseRadius(a)

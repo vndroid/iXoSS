@@ -248,9 +248,9 @@ type watermarkSpec struct {
 	interval int
 }
 
-func readWatermarkSpec(o *options.Options) watermarkSpec {
-	m := o.Main()
-
+// readWatermarkSpec reads o alone: a request may put a different watermark on in
+// each of its passes, and only their own options say which.
+func readWatermarkSpec(m *options.Options) watermarkSpec {
 	return watermarkSpec{
 		path:     m.GetString(ossprocess.KeyWatermarkPath, ""),
 		text:     m.GetString(ossprocess.KeyWatermarkText, ""),
@@ -279,12 +279,12 @@ func (s watermarkSpec) cacheKey() string {
 }
 
 // The transform and the provider must agree on the watermark version.
-type sourceKey struct{}
+type sourcesKey struct{}
 
-// WithSource records the watermark object a transform's cache key was built
-// from, so the provider builds that version and no other.
-func WithSource(ctx context.Context, info source.Info) context.Context {
-	return context.WithValue(ctx, sourceKey{}, info)
+// WithSources records the watermark objects a transform's cache key was built
+// from, by path, so the provider builds those versions and no others.
+func WithSources(ctx context.Context, infos map[string]source.Info) context.Context {
+	return context.WithValue(ctx, sourcesKey{}, infos)
 }
 
 // Identity names a watermark object's version for the processed cache key.
@@ -306,7 +306,8 @@ func (p *Provider) Get(ctx context.Context, o *options.Options) (imagedata.Image
 
 	key := spec.cacheKey()
 	if spec.path != "" {
-		expected, ok := ctx.Value(sourceKey{}).(source.Info)
+		infos, _ := ctx.Value(sourcesKey{}).(map[string]source.Info)
+		expected, ok := infos[spec.path]
 		if !ok {
 			info, err := p.src.Stat(ctx, "/"+spec.path)
 			if err != nil {

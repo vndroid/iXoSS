@@ -917,28 +917,30 @@ func (s *Server) serveProcessed(w http.ResponseWriter, r *http.Request, chain *o
 	if fixed {
 		variant += "\x00fixed-watermark-v1:" + s.fixedWatermarkDigest
 	}
-	path, err := chain.WatermarkPath()
+	paths, err := chain.WatermarkPaths()
 	if err != nil {
 		s.failProcess(w, r, watermark.ErrBad)
 		return
 	}
-	var mark *source.Info
-	if path != "" {
-		mark, err = s.src.Stat(r.Context(), "/"+path)
+	marks := make(map[string]source.Info, len(paths))
+	for _, path := range paths {
+		mark, err := s.src.Stat(r.Context(), "/"+path)
 		if err != nil {
 			s.failProcess(w, r, watermark.ErrBad)
 			return
 		}
+		marks[path] = *mark
 		variant += "\x00image-watermark-v1:" + watermark.Identity(*mark)
 	}
 	if hasWatermark(chain) {
-		variant += s.watermarks.LimitsIdentity(path != "")
+		variant += s.watermarks.LimitsIdentity(len(paths) > 0)
 	}
-	// v3 for chains that depend on the size of the image: until 0.8.0 they were
-	// worked out from the source header, so what v2 holds for a turned, trimmed
-	// or cropped image may be out of proportion.
+	// v3 for chains that depend on the size of the image or on the order of their
+	// actions. Until 0.8.0 the size was the one in the source header, so what v2
+	// holds for a turned, trimmed or cropped image may be out of proportion, and
+	// the order was always the pipeline's.
 	version := "processed-v2"
-	if chain.NeedsSourceSize() {
+	if chain.NeedsSourceSize() || chain.Reordered() {
 		version = "processed-v3"
 	}
 	key := s.cacheKey(info, version+"\x00"+variant+"\x00"+raw+"\x00"+accept)
@@ -973,9 +975,7 @@ func (s *Server) serveProcessed(w http.ResponseWriter, r *http.Request, chain *o
 	// The work runs on the flight's context, not this request's: it is cancelled
 	// only when every request waiting for it has gone.
 	res, err, shared := s.flight.DoContext(r.Context(), flightKey, func(ctx context.Context) (any, error) {
-		if mark != nil {
-			ctx = watermark.WithSource(ctx, *mark)
-		}
+		ctx = watermark.WithSources(ctx, marks)
 		return s.process(ctx, r.URL.Path, chain, negotiated)
 	})
 	if err != nil {
@@ -1063,9 +1063,11 @@ func (s *Server) process(ctx context.Context, urlPath string, chain *ossprocess.
 		setAutoFormat(o, src.Format(), negotiated)
 	}
 	if s.usesFixedWatermark(chain) {
-		o.Set(keys.WatermarkOpacity, 1.0)
-		o.Set(keys.WatermarkPosition, processing.GravitySouthEast)
-		o.Set(keys.WatermarkScale, 0.25)
+		// On the finished image, so in the last pass.
+		last := processing.LastPass(o)
+		last.Set(keys.WatermarkOpacity, 1.0)
+		last.Set(keys.WatermarkPosition, processing.GravitySouthEast)
+		last.Set(keys.WatermarkScale, 0.25)
 	}
 
 	res, err := s.proc.ProcessImage(ctx, src, o)

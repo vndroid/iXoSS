@@ -227,9 +227,14 @@ func TestBlur(t *testing.T) {
 }
 
 // TestChainOrder checks that a full chain sets every option it should, since
-// each action writes into the same bag and a typo'd key would be silent.
+// each action writes into the same bag and a typo'd key would be silent. The
+// turn comes after the resize, which takes a second pass.
 func TestChainOrder(t *testing.T) {
 	o := applyChain(t, "image/crop,w_300,h_200,g_center/resize,w_150/rotate,90/blur,r_3,s_2/quality,Q_70/format,webp")
+	second := o.Child()
+	if second == nil || second.HasChild() {
+		t.Fatal("want exactly two passes")
+	}
 
 	checks := []struct {
 		name string
@@ -239,8 +244,9 @@ func TestChainOrder(t *testing.T) {
 		{"crop height", o.GetFloat(keys.CropHeight, 0) == 200},
 		{"crop gravity", options.Get(o, keys.CropGravityType, processing.GravityUnknown) == processing.GravityCenter},
 		{"resize width", o.GetInt(keys.Width, 0) == 150},
-		{"rotate", o.GetInt(keys.Rotate, 0) == 90},
-		{"blur", o.GetFloat(keys.Blur, 0) == 2},
+		{"rotate", second.GetInt(keys.Rotate, 0) == 90 && !o.Has(keys.Rotate)},
+		{"blur", second.GetFloat(keys.Blur, 0) == 2 && !o.Has(keys.Blur)},
+		{"upright only once", !second.GetBool(keys.AutoRotate, true)},
 		{"quality", o.GetInt(keys.Quality, 0) == 70},
 		{"format set", o.Has(keys.Format)},
 	}

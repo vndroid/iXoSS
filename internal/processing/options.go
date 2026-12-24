@@ -369,6 +369,10 @@ func (po ProcessingOptions) MaxAnimationFrames() int {
 	return po.securityChecker.MaxAnimationFrames(po.Main())
 }
 
+// MaxResultDimension bounds the result, which only the last pass produces.
 func (po ProcessingOptions) MaxResultDimension() int {
+	if po.HasChild() {
+		return 0
+	}
 	return po.securityChecker.MaxResultDimension(po.Main())
 }

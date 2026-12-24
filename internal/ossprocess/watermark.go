@@ -3,6 +3,7 @@ package ossprocess
 import (
 	"encoding/base64"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -386,23 +387,23 @@ func decodeOSSBase64(s string) (string, error) {
 	return "", fmt.Errorf("not valid base64: %q", s)
 }
 
-// WatermarkPath mirrors apply: the last non-empty image path wins,
-// including when a later action only supplies text.
-func (c *Chain) WatermarkPath() (string, error) {
-	for i := len(c.Actions) - 1; i >= 0; i-- {
-		a := c.Actions[i]
+// WatermarkPaths returns the image of every watermark action that names one, in
+// order and without repeats.
+func (c *Chain) WatermarkPaths() ([]string, error) {
+	var paths []string
+	for _, a := range c.Actions {
 		if a.Name != "watermark" {
 			continue
 		}
 		w, err := parseWatermark(a)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
-		if w.Path != "" {
-			return w.Path, nil
+		if w.Path != "" && !slices.Contains(paths, w.Path) {
+			paths = append(paths, w.Path)
 		}
 	}
-	return "", nil
+	return paths, nil
 }
 
 func (w *Watermark) apply(o *options.Options) {
