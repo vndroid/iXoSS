@@ -934,7 +934,14 @@ func (s *Server) serveProcessed(w http.ResponseWriter, r *http.Request, chain *o
 	if hasWatermark(chain) {
 		variant += s.watermarks.LimitsIdentity(path != "")
 	}
-	key := s.cacheKey(info, "processed-v2\x00"+variant+"\x00"+raw+"\x00"+accept)
+	// v3 for chains that depend on the size of the image: until 0.8.0 they were
+	// worked out from the source header, so what v2 holds for a turned, trimmed
+	// or cropped image may be out of proportion.
+	version := "processed-v2"
+	if chain.NeedsSourceSize() {
+		version = "processed-v3"
+	}
+	key := s.cacheKey(info, version+"\x00"+variant+"\x00"+raw+"\x00"+accept)
 	flightKey := key.Hash()
 	var generation cache.Generation
 
@@ -1043,7 +1050,7 @@ func (s *Server) process(ctx context.Context, urlPath string, chain *ossprocess.
 
 	var srcW, srcH int
 	if chain.NeedsSourceSize() {
-		if srcW, srcH, err = s.sourceSize(ctx, src); err != nil {
+		if srcW, srcH, _, err = s.sourceSize(ctx, src); err != nil {
 			return nil, err
 		}
 	}
@@ -1106,11 +1113,12 @@ func setAutoFormat(o *options.Options, source, negotiated imagetype.Type) {
 
 // sourceSize reads the source's pixel dimensions as cheaply as the format
 // allows: a header parse for JPEG/PNG/GIF/WebP, a libvips header load otherwise.
+// They are the stored ones; turned reports an orientation tag that swaps them.
 // The caller holds a processing slot.
-func (s *Server) sourceSize(ctx context.Context, data imagedata.ImageData) (int, int, error) {
+func (s *Server) sourceSize(ctx context.Context, data imagedata.ImageData) (w, h int, turned bool, err error) {
 	size, err := data.Size()
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, false, err
 	}
 	info, err := imageinfo.Read(data.Reader(), int64(size))
 
@@ -1122,12 +1130,22 @@ func (s *Server) sourceSize(ctx context.Context, data imagedata.ImageData) (int,
 	var unsupported imageinfo.ErrUnsupportedContainer
 	if errors.As(err, &unsupported) || errors.Is(err, imageinfo.ErrHeaderTooShort) {
 		head, lerr := decode.ReadHeader(ctx, data, false)
-		return head.Width, head.Height, lerr
+		return head.Width, head.Height, head.Turned, lerr
 	}
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, false, err
 	}
-	return info.ImageWidth, info.ImageHeight, nil
+	return info.ImageWidth, info.ImageHeight, sidesSwapped(info), nil
+}
+
+// sidesSwapped reports whether info's EXIF orientation shows the image with its
+// width and height exchanged.
+func sidesSwapped(info *imageinfo.Info) bool {
+	switch info.Exif["Orientation"] {
+	case "5", "6", "7", "8":
+		return true
+	}
+	return false
 }
 
 // ------------------------------------------------------------------- helpers

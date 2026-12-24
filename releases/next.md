@@ -32,6 +32,14 @@
 
 ## Fixed
 
+- A resize keeps the proportions of an image that is not shown the way its
+  file stores it. The side a request leaves out, `p_`, `s_`, `m_mfit` and
+  `limit_1` went by the size in the source header, so portrait photos that
+  a phone stores on their side with an EXIF orientation tag came out
+  squashed: `resize,w_150` on one shown at 300x400 gave 150x112, not
+  150x200. So did an image trimmed, cropped or turned by 90 degrees to other
+  proportions first, as in `crop,w_100,h_100/resize,w_50`. `indexcrop` cut
+  such photos in the wrong places.
 - `rotate` by an angle that is not a multiple of 90 works on greyscale
   images, which it answered with `500`.
 - Health probes against a libvips that does not return no longer start
@@ -43,8 +51,13 @@
 - Requests that resize to more than 16,384 pixels a side or 16,777,216 in
   all need a smaller size; no setting raises the bounds. Where
   `IXOSS_MAX_RESULT_DIMENSION` is set, results are still scaled down to it
-  first. Larger results cached by an earlier version are served until they
-  expire or are purged.
+  first.
+- Cached results of chains with `resize` or `indexcrop` are not used after
+  the upgrade, since some are out of proportion. Each is made again when it
+  is next asked for, so expect more processing for a while. Other cached
+  results stay valid. The old files count towards `IXOSS_CACHE_MAX_BYTES`
+  until a sweep removes them. A CDN in front may hold squashed photos of its
+  own: purge it.
 - Converting a source without resizing it is bounded only by
   `IXOSS_MAX_SRC_RESOLUTION`, and AVIF takes about 21 MiB per megapixel.
   Lower it where strangers can add files to `IXOSS_ROOT`.

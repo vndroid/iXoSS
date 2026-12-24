@@ -32,7 +32,7 @@ func (e ResizeLimitError) Error() string { return e.msg }
 // It works on the sizes the pipeline computed rather than on the source header,
 // because the shape being resized is known only here: a crop, a trim or an EXIF
 // rotation changes it, and with it how much of its box an aspect-preserving
-// resize fills. It therefore runs right after trim, the last step to
+// resize fills. It therefore runs right after applyGeometry, the last step to
 // recalculate those sizes.
 func (p *Processor) checkResizeLimit(c *Context) error {
 	if c.PO.Width() <= 0 && c.PO.Height() <= 0 {

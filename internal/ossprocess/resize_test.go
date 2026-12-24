@@ -3,6 +3,9 @@ package ossprocess
 import (
 	"testing"
 
+	"github.com/vndroid/iXoSS/internal/imagetype"
+	"github.com/vndroid/iXoSS/internal/options"
+	"github.com/vndroid/iXoSS/internal/options/keys"
 	"github.com/vndroid/iXoSS/internal/processing"
 )
 
@@ -158,6 +161,31 @@ func TestResizeLimit(t *testing.T) {
 		got := resolve(t, tt.raw, srcW, srcH)
 		if got.Noop != tt.wantNoop {
 			t.Errorf("%s: Noop = %v, want %v", tt.raw, got.Noop, tt.wantNoop)
+		}
+	}
+}
+
+// The pipeline resolves a resize again once it knows the size of the image. The
+// second answer has to replace the first, not add to it.
+func TestApplyResizeReplacesTheFirstAnswer(t *testing.T) {
+	c, err := Parse("image/resize,m_pad,w_200,h_200")
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := options.New()
+	if err := c.Apply(o, srcW, srcH, imagetype.JPEG); err != nil {
+		t.Fatal(err)
+	}
+	if o.GetInt(keys.Width, 0) != 200 || !o.GetBool(keys.ExtendEnabled, false) || !o.Has(keys.Background) {
+		t.Fatalf("not padded for a %dx%d image: %v", srcW, srcH, o)
+	}
+	// Cropped to less than the box, limit_1 leaves the image alone.
+	if err := c.ApplyResize(o, 100, 100); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{keys.Width, keys.Height, keys.ResizingType, keys.Enlarge, keys.ExtendEnabled, keys.Background} {
+		if o.Has(key) {
+			t.Errorf("%s is left over from the first answer", key)
 		}
 	}
 }

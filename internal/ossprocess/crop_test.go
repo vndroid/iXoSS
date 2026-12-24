@@ -22,6 +22,9 @@ func applyChain(t *testing.T, raw string) *options.Options {
 	if err := c.Apply(o, srcW, srcH, imagetype.JPEG); err != nil {
 		t.Fatalf("Apply(%q): %v", raw, err)
 	}
+	if err := c.ApplyCrop(o, srcW, srcH); err != nil { // as the pipeline does
+		t.Fatalf("ApplyCrop(%q): %v", raw, err)
+	}
 	return o
 }
 

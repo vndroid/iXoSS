@@ -342,6 +342,12 @@
       "comparison": "identical_after_import_rewrite"
     },
     {
+      "path": "internal/processing/geometry.go",
+      "local_sha256": "658cd57a159103b9295b859d94c13e8427a1aa8f16d7e43f453069b2fa34ea2a",
+      "upstream_path": null,
+      "comparison": "local_only"
+    },
+    {
       "path": "internal/processing/gravity.go",
       "local_sha256": "219c14549626be5eb427868338bdf182ac39d5998faea8e4e3b2b1fd3dc5584b",
       "upstream_path": "processing/gravity.go",
@@ -385,7 +391,7 @@
     },
     {
       "path": "internal/processing/processing.go",
-      "local_sha256": "ec8b668151ab0d0b11c6fba30151127dd9fbb42ea38248318dd912b42a5030ca",
+      "local_sha256": "f11537890a32c234de8472ee33e63e21e1be68811919719c8c30b8c2d97759a4",
       "upstream_path": "processing/processing.go",
       "upstream_sha256": "1191ba6363b4c7f6d48a01a03cbda7a00d09975e3aa1ba23fcc49ad1fe21aa59",
       "comparison": "modified"
@@ -399,7 +405,7 @@
     },
     {
       "path": "internal/processing/resize_limit.go",
-      "local_sha256": "25e586c88500860998ba6bf98b0877a43c35ceaa3fe86ab49b80cf1fda6be460",
+      "local_sha256": "d049265f4a5a35e189976ff3289e7c923fb7ff37e1e9598cdc49ecb4a7dd3d60",
       "upstream_path": null,
       "comparison": "local_only"
     },
@@ -682,7 +688,7 @@
   "summary": {
     "identical_after_import_rewrite": 46,
     "modified": 36,
-    "local_only": 7
+    "local_only": 8
   },
   "components": [
     {
@@ -756,5 +762,5 @@
       "sha256": "b6c3b704f1b320add27ab41da2a954805a8cf4ff1509c5fd5b7397ef7595e951"
     }
   ],
-  "port_diff_sha256": "1287b2f2ec208d03de920bc8987c6409a6a449898894f75ef2a1b85d615d49fd"
+  "port_diff_sha256": "e0a6a45c1cef55235dca0690317247def626eba58b400fca202484b70d58b4ba"
 }

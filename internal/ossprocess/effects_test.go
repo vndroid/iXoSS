@@ -2,6 +2,7 @@ package ossprocess
 
 import (
 	"encoding/base64"
+	"errors"
 	"strings"
 	"testing"
 
@@ -74,7 +75,7 @@ func TestIndexCrop(t *testing.T) {
 
 func TestIndexCropOutOfRange(t *testing.T) {
 	// 400px wide in 100px slices is four slices, so i_4 does not exist. This is
-	// caught at Apply, not Validate, because it depends on the source size.
+	// caught at ApplyCrop, not Validate, because it depends on the size.
 	c, err := Parse("image/indexcrop,x_100,i_4")
 	if err != nil {
 		t.Fatal(err)
@@ -82,8 +83,14 @@ func TestIndexCropOutOfRange(t *testing.T) {
 	if err := c.Validate(); err != nil {
 		t.Fatalf("Validate should pass without the source size: %v", err)
 	}
-	if err := c.Apply(options.New(), srcW, srcH, imagetype.JPEG); err == nil {
-		t.Error("Apply should reject an index past the last slice")
+	var argErr ArgumentError
+	if err := c.ApplyCrop(options.New(), srcW, srcH); !errors.As(err, &argErr) {
+		t.Errorf("ApplyCrop should reject an index past the last slice, got %v", err)
+	}
+	// The header may not have the size the image is cropped at, so it cannot
+	// be what refuses the index.
+	if err := c.Apply(options.New(), srcW, srcH, imagetype.JPEG); err != nil {
+		t.Errorf("Apply judged the index by the header: %v", err)
 	}
 }
 

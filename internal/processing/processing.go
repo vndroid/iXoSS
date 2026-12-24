@@ -26,6 +26,7 @@ func (p *Processor) mainPipeline() Pipeline {
 	return Pipeline{
 		p.vectorGuardScale,
 		p.trim,
+		p.applyGeometry,
 		p.checkResizeLimit,
 		p.scaleOnLoad,
 		p.colorspaceToProcessing,

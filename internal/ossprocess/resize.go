@@ -285,8 +285,15 @@ func wouldEnlarge(mode ResizeMode, srcW, srcH, w, h int) bool {
 	}
 }
 
-// apply writes the resolved target into the pipeline options.
+// apply writes the resolved target into the pipeline options, replacing one
+// resolved earlier against another size.
 func (t Target) apply(o *options.Options) {
+	for _, key := range []string{
+		keys.Width, keys.Height, keys.ResizingType, keys.Enlarge,
+		keys.ExtendEnabled, keys.Background,
+	} {
+		o.Delete(key)
+	}
 	if t.Noop {
 		return
 	}

@@ -36,7 +36,7 @@ func TestMatchingRequestsBypassProcessingAndCache(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	key := s.cacheKey(info, "processed-v2\x00\x00image/resize,w_700\x00")
+	key := s.cacheKey(info, "processed-v3\x00\x00image/resize,w_700\x00")
 	stale := testJPEG(t, 700, 500, 0)
 	if err := disk.Put(key, stale); err != nil {
 		t.Fatal(err)

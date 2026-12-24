@@ -248,6 +248,16 @@ func TestInfoRejectsNonImageWithoutPanicking(t *testing.T) {
 	}
 }
 
+// jpegOf encodes img at a quality that keeps flat colours.
+func jpegOf(t *testing.T, img image.Image) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: 95}); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
 // testJPEG encodes a JPEG and pads it past minSize with trailing bytes. Padding
 // after EOI changes only the file's length, which is the point: the header walk
 // still answers, and the size limit still sees a large file.

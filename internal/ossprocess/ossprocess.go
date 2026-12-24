@@ -32,6 +32,7 @@ import (
 	"github.com/vndroid/iXoSS/internal/imagetype"
 	"github.com/vndroid/iXoSS/internal/options"
 	"github.com/vndroid/iXoSS/internal/options/keys"
+	"github.com/vndroid/iXoSS/internal/processing"
 	"github.com/vndroid/iXoSS/internal/vips"
 )
 
@@ -375,7 +376,7 @@ func (c *Chain) CheckEncoders() error {
 	return nil
 }
 
-// NeedsSourceSize reports whether Apply requires the source dimensions.
+// NeedsSourceSize reports whether the outcome depends on the size of the image.
 //
 // resize and indexcrop do; the caller pays a header read for them, which is
 // worth avoiding on a plain `format,avif`, the common case.
@@ -388,12 +389,59 @@ func (c *Chain) NeedsSourceSize() bool {
 	return false
 }
 
+// ApplyCrop implements processing.Geometry. crop does not depend on the size,
+// but it and indexcrop set the same options and the later one counts.
+func (c *Chain) ApplyCrop(o *options.Options, w, h int) error {
+	for _, a := range c.Actions {
+		switch a.Name {
+		case "crop":
+			cr, err := parseCrop(a)
+			if err != nil {
+				return err
+			}
+			cr.apply(o)
+		case "indexcrop":
+			ic, err := parseIndexCrop(a)
+			if err != nil {
+				return err
+			}
+			if err := ic.apply(o, w, h); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// ApplyResize implements processing.Geometry.
+func (c *Chain) ApplyResize(o *options.Options, w, h int) error {
+	for _, a := range c.Actions {
+		if a.Name != "resize" {
+			continue
+		}
+		r, err := parseResize(a)
+		if err != nil {
+			return err
+		}
+		r.Resolve(w, h).apply(o)
+	}
+	return nil
+}
+
 // Apply translates the chain into pipeline options.
 //
 // srcW and srcH are the source dimensions; they may be zero when
-// NeedsSourceSize reports false. Only transform chains reach here; call IsInfo
-// first.
+// NeedsSourceSize reports false. They serve only for a first answer, which the
+// pipeline picks the output format by: it then asks the chain again, through
+// ApplyCrop and ApplyResize, about the image as it is by the time it is cropped
+// and scaled. Only transform chains reach here; call IsInfo first.
 func (c *Chain) Apply(o *options.Options, srcW, srcH int, srcFormat imagetype.Type) error {
+	if c.NeedsSourceSize() {
+		processing.SetGeometry(o, c)
+	}
+	if err := c.ApplyResize(o, srcW, srcH); err != nil {
+		return err
+	}
 	for _, a := range c.Actions {
 		switch a.Name {
 		case "format":
@@ -412,12 +460,8 @@ func (c *Chain) Apply(o *options.Options, srcW, srcH int, srcFormat imagetype.Ty
 				o.Set(keys.Format, t)
 			}
 
-		case "resize":
-			r, err := parseResize(a)
-			if err != nil {
-				return err
-			}
-			r.Resolve(srcW, srcH).apply(o)
+		case "resize", "indexcrop":
+			// See ApplyResize and ApplyCrop.
 
 		case "quality":
 			q, err := a.quality()
@@ -516,15 +560,6 @@ func (c *Chain) Apply(o *options.Options, srcW, srcH int, srcFormat imagetype.Ty
 				return err
 			}
 			o.Set(keys.RoundedCornersRadius, r)
-
-		case "indexcrop":
-			ic, err := parseIndexCrop(a)
-			if err != nil {
-				return err
-			}
-			if err := ic.apply(o, srcW, srcH); err != nil {
-				return err
-			}
 
 		case "watermark":
 			wm, err := parseWatermark(a)

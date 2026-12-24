@@ -36,9 +36,10 @@ func (s *Server) tryServeOriginal(w http.ResponseWriter, r *http.Request, chain 
 		return false
 	}
 	var width, height int
+	var turned bool
 	info, _ := imageinfo.Read(bytes.NewReader(header), obj.Size)
 	if info != nil {
-		width, height = info.ImageWidth, info.ImageHeight
+		width, height, turned = info.ImageWidth, info.ImageHeight, sidesSwapped(info)
 	}
 	if chain.NeedsSourceSize() && (width <= 0 || height <= 0) {
 		// Formats without a header parser need a metadata load, not a transcode.
@@ -50,7 +51,7 @@ func (s *Server) tryServeOriginal(w http.ResponseWriter, r *http.Request, chain 
 			s.failBusy(w, r)
 			return true
 		}
-		width, height, err = s.measure(ctx, h, obj)
+		width, height, turned, err = s.measure(ctx, h, obj)
 		if err != nil {
 			if ctx.Err() != nil {
 				s.failProcess(w, r, ctx.Err())
@@ -60,6 +61,12 @@ func (s *Server) tryServeOriginal(w http.ResponseWriter, r *http.Request, chain 
 		}
 	}
 	if !chain.MatchesOriginal(width, height, format, negotiated) {
+		return false
+	}
+	// Shown on its side, the image has the other proportions, unless
+	// IXOSS_AUTO_ROTATE is off. Only a chain that changes nothing either way is
+	// sure to change nothing.
+	if turned && !chain.MatchesOriginal(height, width, format, negotiated) {
 		return false
 	}
 	if s.cfg.HeaderChecker != nil && width > 0 && height > 0 {
@@ -75,11 +82,11 @@ func (s *Server) tryServeOriginal(w http.ResponseWriter, r *http.Request, chain 
 
 // measure reads obj's dimensions in place and releases h, the processing slot
 // the caller acquired.
-func (s *Server) measure(ctx context.Context, h *hold, obj *source.Object) (int, int, error) {
+func (s *Server) measure(ctx context.Context, h *hold, obj *source.Object) (width, height int, turned bool, err error) {
 	defer s.release(h)
 	data, err := newFileData(obj.Section(), obj.Size)
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, false, err
 	}
 	defer data.Close()
 	return s.sourceSize(ctx, data)

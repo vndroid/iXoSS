@@ -497,6 +497,62 @@
 +		errctx.WithShouldReport(false),
 +	)}
 +}
+--- /dev/null
++++ internal/processing/geometry.go
+@@ -0,0 +1,53 @@
++package processing
++
++import (
++	"github.com/imgproxy/imgproxy/v4/imath"
++	"github.com/imgproxy/imgproxy/v4/options"
++)
++
++// geometryKey holds the request's Geometry among the options.
++const geometryKey = "geometry"
++
++// Geometry works out the options that depend on the size of the image being
++// worked on: which part an indexed crop keeps, and what a resize that keeps the
++// aspect ratio, or refuses to enlarge, comes to.
++//
++// The size in the source header is not the one to work with. An EXIF tag or a
++// rotation by 90 degrees swaps its sides, and a trim or a crop changes them, so
++// the pipeline asks once it has the image in the shape each step sees.
++type Geometry interface {
++	// ApplyCrop sets the crop for an image of w x h.
++	ApplyCrop(o *options.Options, w, h int) error
++	// ApplyResize sets the resize for an image that is w x h once cropped. It
++	// replaces whatever an earlier call set.
++	ApplyResize(o *options.Options, w, h int) error
++}
++
++// SetGeometry makes the pipeline ask g for the options that depend on the size
++// of the image.
++func SetGeometry(o *options.Options, g Geometry) { o.Set(geometryKey, g) }
++
++// applyGeometry asks the request's Geometry about the image as it now is,
++// upright and trimmed, and recalculates the sizes from the answer. It runs
++// after trim and before anything is cropped or scaled.
++func (p *Processor) applyGeometry(c *Context) error {
++	if !c.PO.Has(geometryKey) {
++		return nil
++	}
++	g := options.Get[Geometry](c.PO.Options, geometryKey, nil)
++
++	if err := g.ApplyCrop(c.PO.Options, c.SrcWidth, c.SrcHeight); err != nil {
++		return err
++	}
++	if gravity := c.PO.CropGravity(); gravity.Type != GravityUnknown {
++		c.CropGravity = gravity
++	}
++
++	w := imath.MinNonZero(CalcCropSize(c.SrcWidth, c.PO.CropWidth()), c.SrcWidth)
++	h := imath.MinNonZero(CalcCropSize(c.SrcHeight, c.PO.CropHeight()), c.SrcHeight)
++	if err := g.ApplyResize(c.PO.Options, w, h); err != nil {
++		return err
++	}
++	c.CalcParams()
++	return nil
++}
 --- upstream/processing/gravity_type.go
 +++ internal/processing/gravity_type.go
 @@ -4,0 +5 @@
@@ -617,15 +673,16 @@
 -	"github.com/imgproxy/imgproxy/v4/server"
 +	"github.com/imgproxy/imgproxy/v4/security"
 +	"github.com/imgproxy/imgproxy/v4/timeout"
-@@ -22,0 +25 @@
+@@ -22,0 +25,2 @@
++		p.applyGeometry,
 +		p.checkResizeLimit,
-@@ -28,0 +32 @@
+@@ -28,0 +33 @@
 +		p.rotateFree,
-@@ -29,0 +34 @@
+@@ -29,0 +35 @@
 +		p.adjust,
-@@ -32,0 +38 @@
+@@ -32,0 +39 @@
 +		p.roundCorners,
-@@ -70,0 +77,19 @@
+@@ -70,0 +78,19 @@
 +	// The checks between steps cannot stop a single long libvips operation,
 +	// so let ctx interrupt decoding, transforms and encoding as they run.
 +	defer vips.WatchContext(ctx)()
@@ -645,14 +702,14 @@
 +	imgdata imagedata.ImageData,
 +	o *options.Options,
 +) (*Result, error) {
-@@ -92,0 +118,6 @@
+@@ -92,0 +119,6 @@
 +	// The format the caller actually named, read before determineOutputFormat
 +	// overwrites the same key with what it resolved. Unknown here means the
 +	// caller named none — a bare transform, or format,auto — and that difference
 +	// is what checkAnimationIsReadable turns on.
 +	requestedFormat := po.Format()
 +
-@@ -102,0 +134,7 @@
+@@ -102,0 +135,7 @@
 +
 +	// An animation libvips cannot see is not the same thing as a still.
 +	if !animated {
@@ -660,7 +717,7 @@
 +			return nil, err
 +		}
 +	}
-@@ -163,0 +202,69 @@
+@@ -163,0 +203,69 @@
 +// checkAnimationIsReadable refuses a source whose container holds an animation
 +// this build of libvips cannot see, when the caller explicitly asked for a
 +// format that could have carried it.
@@ -730,11 +787,11 @@
 +	return info.FrameCount
 +}
 +
-@@ -165 +272,2 @@
+@@ -165 +273,2 @@
 -// For animated images, it loads all frames up to MaxAnimationFrames.
 +// For animated images, it loads every frame, having first checked there are not
 +// too many.
-@@ -172,2 +280,6 @@
+@@ -172,2 +281,6 @@
 -	// If we are going to process the image as animated, we need to load all frames
 -	// up to MaxAnimationFrames
 +	// This was min(img.Pages(), po.MaxAnimationFrames()), which quietly produced
@@ -743,7 +800,7 @@
 +	// the frame count it multiplies by is the *loaded* one, so truncating first
 +	// makes its arithmetic pass every time. Hence the check here, before the
 +	// load, where the real count is still known.
-@@ -175,2 +287,5 @@
+@@ -175,2 +288,5 @@
 -		frames := min(img.Pages(), po.MaxAnimationFrames())
 -		return img.Load(imgdata, 1.0, 0, frames)
 +		pages := img.Pages()
@@ -751,12 +808,12 @@
 +			return err
 +		}
 +		return img.Load(imgdata, 1.0, 0, pages)
-@@ -194,0 +310,4 @@
+@@ -194,0 +311,4 @@
 +	}
 +
 +	if err := security.CheckBands(img.Bands()); err != nil {
 +		return width, height, err
-@@ -265,6 +384,11 @@
+@@ -265,6 +385,11 @@
 -	imgdata, err = p.svg.Process(po.Options, imgdata)
 -	if err != nil {
 -		return nil, err
@@ -774,24 +831,24 @@
 +
 +	processedData := imgdata.Ref()
 +
-@@ -272 +396 @@
+@@ -272 +397 @@
 -		OutData:      imgdata,
 +		OutData:      processedData,
-@@ -290,0 +415,3 @@
+@@ -290,0 +416,3 @@
 +	// circle and rounded-corners punch holes in an otherwise opaque image, so
 +	// they have to count here too: without them a `circle/format,auto` request
 +	// would be answered with JPEG and the corners flattened to the background.
-@@ -292 +419,3 @@
+@@ -292 +420,3 @@
 -		(img.HasAlpha() || po.PaddingEnabled() || po.ExtendEnabled())
 +		(img.HasAlpha() || po.PaddingEnabled() || po.ExtendEnabled() ||
 +			po.CircleEnabled() || po.RoundedCornersEnabled() ||
 +			po.RotateFreeEnabled())
-@@ -295,3 +424 @@
+@@ -295,3 +425 @@
 -
 -	switch {
 -	case format == imagetype.SVG:
 +	if format == imagetype.SVG {
-@@ -299,0 +427,23 @@
+@@ -299,0 +428,23 @@
 +	}
 +	format = p.resolveOutputFormat(po, imgdata.Format(), animated, expectTransparency)
 +
@@ -815,12 +872,12 @@
 +	format := po.Format()
 +
 +	switch {
-@@ -308,2 +458,2 @@
+@@ -308,2 +459,2 @@
 -		case p.isImageTypePreferred(imgdata.Format()):
 -			format = imgdata.Format()
 +		case p.isImageTypePreferred(source):
 +			format = source
-@@ -321,7 +471 @@
+@@ -321,7 +472 @@
 -	po.SetFormat(format)
 -
 -	if !vips.SupportsSave(format) {
@@ -829,19 +886,19 @@
 -
 -	return format, nil
 +	return format
-@@ -436 +580 @@
+@@ -436 +581 @@
 -		if err = p.mainPipeline().Run(ctx, frame, po, nil); err != nil {
 +		if err = p.mainPipeline().RunFrame(ctx, frame, po, framesCount); err != nil {
-@@ -447 +591 @@
+@@ -447 +592 @@
 -			if err = server.CheckTimeout(ctx); err != nil {
 +			if err = timeout.Check(ctx); err != nil {
-@@ -525,0 +670,2 @@
+@@ -525,0 +671,2 @@
 +	ov := po.saveOverrides()
 +
-@@ -527 +673 @@
+@@ -527 +674 @@
 -		return saveImageToFitBytes(ctx, img, outFormat, quality, maxBytes, po.Options)
 +		return saveImageToFitBytes(ctx, img, outFormat, quality, maxBytes, po.Options, ov)
-@@ -531,2 +677,2 @@
+@@ -531,2 +678,2 @@
 -	return img.Save(outFormat, quality, po.Options)
 -}
 +	return img.Save(outFormat, quality, ov)
@@ -891,7 +948,7 @@
 +// It works on the sizes the pipeline computed rather than on the source header,
 +// because the shape being resized is known only here: a crop, a trim or an EXIF
 +// rotation changes it, and with it how much of its box an aspect-preserving
-+// resize fills. It therefore runs right after trim, the last step to
++// resize fills. It therefore runs right after applyGeometry, the last step to
 +// recalculate those sizes.
 +func (p *Processor) checkResizeLimit(c *Context) error {
 +	if c.PO.Width() <= 0 && c.PO.Height() <= 0 {

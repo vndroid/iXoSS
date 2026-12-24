@@ -163,6 +163,10 @@ the request continues through the regular processing path.
 `limit_1` is the default and matches OSS: if honouring the request would enlarge
 the source, the source is returned unchanged. `limit_0` allows upscaling.
 
+The side a request leaves out, a percentage, and whether a resize enlarges are
+worked out from the image as it is by then: upright by its EXIF orientation, and
+after any `trim`, `crop` or `rotate` by a multiple of 90 in the chain.
+
 A resize produces at most 16,384 pixels a side and 16,777,216 (4096×4096) in
 all, and `w_`, `h_`, `l_` and `s_` stop at 16384, as in OSS; past that the
 answer is `400 InvalidArgument`. It counts for shrinking too, but not for a

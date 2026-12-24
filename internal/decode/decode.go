@@ -32,8 +32,9 @@ import (
 // Header is what a header-only load reports.
 type Header struct {
 	Width  int
-	Height int // one page
-	Pages  int // the file's page count, not the one page loaded
+	Height int  // one page
+	Pages  int  // the file's page count, not the one page loaded
+	Turned bool // an orientation tag shows it with its sides swapped
 	EXIF   []byte
 }
 
@@ -50,7 +51,8 @@ func ReadHeader(ctx context.Context, data imagedata.ImageData, withEXIF bool) (H
 	if err := img.LoadContext(ctx, data, 1.0, 0, 1); err != nil {
 		return Header{}, err
 	}
-	h := Header{Width: img.Width(), Height: img.PageHeight(), Pages: img.Pages()}
+	h := Header{Width: img.Width(), Height: img.PageHeight(), Pages: img.Pages(),
+		Turned: img.Orientation() >= 5 && img.Orientation() <= 8}
 	if withEXIF {
 		if b, err := img.GetBlob(vips.MetaEXIF); err == nil && len(b) > 0 {
 			h.EXIF = b
