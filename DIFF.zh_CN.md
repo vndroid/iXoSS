@@ -130,25 +130,31 @@ OSS 没有文档化的此类限制，因此 OSS 能渲染的更长文字在这�
 乘以 `IXOSS_CONCURRENCY`。`IXOSS_MAX_SOURCE_BYTES`（100 MiB）约束文件但不约束像素数
 ——一个 238 MP 的纯色 JPEG 小于 4 MiB——因此它不能替代尺寸调整。
 
-输出格式的影响不亚于尺寸。下表是单个请求期间容器的内存峰值，按结果的大小列出，
-由一张 12 MP 的 JPEG 放大测得：
+输出格式的影响不亚于尺寸，是否带 alpha 通道也同样重要。下表是单个请求期间容器的内存峰值，
+按结果的大小列出，由一张 12 MP 的 JPEG 放大测得；带 alpha 的两列由 PNG 文件测得：
 
-| 结果 | 16.8 MP（缩放允许的最大值） | 100 MP |
-|---|---|---|
-| PNG | 52 MiB | 200 MiB |
-| JPEG | 66 MiB | 312 MiB |
-| TIFF | 102 MiB | 580 MiB |
-| WebP | 141 MiB | 649 MiB |
-| JPEG XL | 249 MiB | 433 MiB |
-| AVIF | 361 MiB | 2080 MiB |
-| HEIC | 365 MiB | 1715 MiB |
-| AVIF，缩放后再 `rotate,45` | 1074 MiB | — |
+| 结果 | 16.8 MP（缩放允许的最大值） | 16.8 MP，带 alpha | 100 MP | 100 MP，带 alpha |
+|---|---|---|---|---|
+| PNG | 52 MiB | 55 MiB | 200 MiB | 192 MiB |
+| JPEG | 66 MiB | — | 312 MiB | — |
+| TIFF | 102 MiB | 134 MiB | 580 MiB | 849 MiB |
+| WebP | 141 MiB | 333 MiB | 649 MiB | 1902 MiB |
+| JPEG XL | 249 MiB | 429 MiB | 433 MiB | 611 MiB |
+| AVIF | 361 MiB | 614 MiB | 2080 MiB | 3505 MiB |
+| HEIC | 365 MiB | 544 MiB | 1715 MiB | 3004 MiB |
+| AVIF，缩放后再 `rotate,45` | — | 1074 MiB | — | — |
 
-缩放已经不能产生最后一列那么大的结果，但对同样大的源执行 `format,avif` 仍然可以，
-能挡住它的只有 `IXOSS_MAX_SRC_RESOLUTION`：在 250 MP 的上限处，AVIF 大约需要 5 GiB。
-如果外部用户可以向 `IXOSS_ROOT` 添加文件，请调低该值。无论如何都应限制容器的内存，
-如 [compose.example.yaml](compose.example.yaml) 所示，这样内存耗尽时被终止的是本容器，
-而不是同一主机上的其他容器。
+即使每个像素都不透明，只要有 alpha 通道就按带 alpha 计算，许多软件导出的 PNG 就是如此：
+这样一张 24 MP 的 PNG 转成 AVIF 需要 841 MiB，同样大的 JPEG 是 509 MiB。`circle`、
+`rounded-corners` 和任意角度的 `rotate` 会给没有 alpha 通道的图像加上它。AVIF 每百万像素
+大约需要 21 MiB，带 alpha 时约 36 MiB。
+
+缩放已经不能产生 100 MP 那么大的结果，但对同样大的源执行 `format,avif` 仍然可以，
+默认能挡住它的只有 `IXOSS_MAX_SRC_RESOLUTION`：在 250 MP 的上限处，AVIF 大约需要 5 GiB，
+带 alpha 时约 9 GiB。如果外部用户可以向 `IXOSS_ROOT` 添加文件，请调低该值，或者设置
+`IXOSS_MAX_RESULT_DIMENSION`：设为 4096 时，任何结果都不会超出 16.8 MP 的两列。无论如何都应
+限制容器的内存，如 [compose.example.yaml](compose.example.yaml) 所示，这样内存耗尽时被终止的
+是本容器，而不是同一主机上的其他容器。
 
 单维度行是剩余的差距：OSS 拒绝宽度或高度超过 30,000 px 的源，
 `rotate` 为 4,096 px；iXoSS 都不强制执行，因此它接受 OSS 会拒绝的形状。

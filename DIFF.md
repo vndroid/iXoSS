@@ -141,27 +141,33 @@ near the ceiling costs about a gigabyte, multiplied by `IXOSS_CONCURRENCY`.
 238 MP JPEG of a flat colour is under 4 MiB — so it is not a substitute for
 sizing the box.
 
-The output format matters as much as the size. Peak memory of the container over
-one request, by the size of the result, measured on results enlarged from a
-12 MP JPEG:
+The output format matters as much as the size, and so does an alpha channel.
+Peak memory of the container over one request, by the size of the result,
+measured on results enlarged from a 12 MP JPEG and, with alpha, on PNG files:
 
-| Result | 16.8 MP, the most a resize may produce | 100 MP |
-|---|---|---|
-| PNG | 52 MiB | 200 MiB |
-| JPEG | 66 MiB | 312 MiB |
-| TIFF | 102 MiB | 580 MiB |
-| WebP | 141 MiB | 649 MiB |
-| JPEG XL | 249 MiB | 433 MiB |
-| AVIF | 361 MiB | 2080 MiB |
-| HEIC | 365 MiB | 1715 MiB |
-| AVIF, with `rotate,45` after the resize | 1074 MiB | — |
+| Result | 16.8 MP, the most a resize may produce | 16.8 MP with alpha | 100 MP | 100 MP with alpha |
+|---|---|---|---|---|
+| PNG | 52 MiB | 55 MiB | 200 MiB | 192 MiB |
+| JPEG | 66 MiB | — | 312 MiB | — |
+| TIFF | 102 MiB | 134 MiB | 580 MiB | 849 MiB |
+| WebP | 141 MiB | 333 MiB | 649 MiB | 1902 MiB |
+| JPEG XL | 249 MiB | 429 MiB | 433 MiB | 611 MiB |
+| AVIF | 361 MiB | 614 MiB | 2080 MiB | 3505 MiB |
+| HEIC | 365 MiB | 544 MiB | 1715 MiB | 3004 MiB |
+| AVIF, with `rotate,45` after the resize | — | 1074 MiB | — | — |
 
-A resize can no longer reach the last column, but `format,avif` on a source that
-large still does, and only `IXOSS_MAX_SRC_RESOLUTION` stands in its way: at the
-250 MP ceiling AVIF would take about 5 GiB. Lower it where strangers can add
-files to `IXOSS_ROOT`. Cap the container's memory in any case, as
-[compose.example.yaml](compose.example.yaml) does, so that running out kills
-this container and not another one on the host.
+The channel counts even if every pixel is opaque, as in many exported PNG files:
+a 24 MP one takes 841 MiB to turn into AVIF, against 509 MiB for a JPEG of that
+size. `circle`, `rounded-corners` and a free `rotate` add the channel to an image
+that has none. AVIF comes to about 21 MiB per megapixel without it and 36 with it.
+
+A resize can no longer reach the 100 MP columns, but `format,avif` on a source
+that large still does, and by default only `IXOSS_MAX_SRC_RESOLUTION` stands in
+its way: at the 250 MP ceiling AVIF would take about 5 GiB, or 9 GiB with alpha.
+Where strangers can add files to `IXOSS_ROOT`, lower it or set
+`IXOSS_MAX_RESULT_DIMENSION`: at 4096, no result is past the 16.8 MP columns. Cap
+the container's memory in any case, as [compose.example.yaml](compose.example.yaml)
+does, so that running out kills this container and not another one on the host.
 
 The single-dimension rows are the remaining gap: OSS refuses a source wider or
 taller than 30,000 px, and 4,096 px for `rotate`; iXoSS enforces neither, so it

@@ -32,3 +32,8 @@
 - With that setting, a `resize` over 16,384 pixels a side or 16,777,216 in
   all that a `circle` follows gets the `400` it gets without it, as one that
   a `crop` follows already did. Resize to less, or leave the `resize` out.
+- Plan more memory for images with an alpha channel, which many PNG files
+  have though nothing in them is transparent. Turning one into AVIF takes
+  about 36 MiB per megapixel, not 21; `DIFF.md` lists the other formats.
+  Setting `IXOSS_MAX_RESULT_DIMENSION` to 4096 keeps the largest results at
+  about 610 MiB.
