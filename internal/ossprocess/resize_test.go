@@ -184,6 +184,10 @@ func TestResizeRejects(t *testing.T) {
 		"image/resize,p_50,w_100",              // percent with a box
 		"image/resize,m_crop,w_100",            // unknown mode
 		"image/resize,w_0",                     // out of range
+		"image/resize,w_16385",                 // over OSS's range
+		"image/resize,w_1,h_16385",             // likewise
+		"image/resize,l_16385",                 // likewise
+		"image/resize,s_16385",                 // likewise
 		"image/resize,w_abc",                   // not a number
 		"image/resize,limit_2",                 // not a flag
 		"image/resize,color_XYZ,m_pad,w_1,h_1", // bad colour
@@ -200,6 +204,20 @@ func TestResizeRejects(t *testing.T) {
 		}
 		if err := c.Validate(); err == nil {
 			t.Errorf("Validate(%q): expected an error", raw)
+		}
+	}
+}
+
+func TestResizeRange(t *testing.T) {
+	for _, raw := range []string{
+		"image/resize,w_16384,h_16384", "image/resize,l_16384", "image/resize,s_16384", "image/resize,p_1000",
+	} {
+		c, err := Parse(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := c.Validate(); err != nil {
+			t.Errorf("Validate(%q): %v", raw, err)
 		}
 	}
 }

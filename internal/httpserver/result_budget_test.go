@@ -31,22 +31,24 @@ func writeStrip(t *testing.T, dir, name string, w, h int) {
 	}
 }
 
-// A 65,536-pixel strip passes every source limit. Padding it to a square used
-// to ask libvips for four billion pixels even with the default limit_1,
-// because pad mode only counts as enlarging when both sides grow.
-func TestPaddedResultOverPixelBudgetIsRefused(t *testing.T) {
+// A 65,000-pixel strip passes every source limit, and the bounds on a resize do
+// not apply to a rotation alone. Turned by 45 degrees its canvas still comes to
+// two billion pixels.
+func TestRotatedResultOverPixelBudgetIsRefused(t *testing.T) {
 	dir := t.TempDir()
-	writeStrip(t, dir, "strip.png", 1, 65536)
+	if err := os.WriteFile(filepath.Join(dir, "strip.jpg"), testJPEG(t, 1, 65000, 0), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	s := newFullServer(t, dir, nil)
 
 	start := time.Now()
 	w := httptest.NewRecorder()
 	s.ServeHTTP(w, httptest.NewRequest(http.MethodGet,
-		"/strip.png?x-oss-process=image/resize,m_pad,w_65536,h_65536/format,png", nil))
+		"/strip.jpg?x-oss-process=image/rotate,45/format,png", nil))
 	if w.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("status = %d, want 422; body: %s", w.Code, w.Body)
 	}
-	if !strings.Contains(w.Body.String(), "65536x65536") {
+	if !strings.Contains(w.Body.String(), "exceeds the limit of 250000000 pixels") {
 		t.Errorf("body should name the requested size: %s", w.Body)
 	}
 	// Refused from geometry alone, not after rendering.

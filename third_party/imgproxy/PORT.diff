@@ -617,13 +617,15 @@
 -	"github.com/imgproxy/imgproxy/v4/server"
 +	"github.com/imgproxy/imgproxy/v4/security"
 +	"github.com/imgproxy/imgproxy/v4/timeout"
-@@ -28,0 +31 @@
+@@ -22,0 +25 @@
++		p.checkResizeLimit,
+@@ -28,0 +32 @@
 +		p.rotateFree,
-@@ -29,0 +33 @@
+@@ -29,0 +34 @@
 +		p.adjust,
-@@ -32,0 +37 @@
+@@ -32,0 +38 @@
 +		p.roundCorners,
-@@ -70,0 +76,19 @@
+@@ -70,0 +77,19 @@
 +	// The checks between steps cannot stop a single long libvips operation,
 +	// so let ctx interrupt decoding, transforms and encoding as they run.
 +	defer vips.WatchContext(ctx)()
@@ -643,14 +645,14 @@
 +	imgdata imagedata.ImageData,
 +	o *options.Options,
 +) (*Result, error) {
-@@ -92,0 +117,6 @@
+@@ -92,0 +118,6 @@
 +	// The format the caller actually named, read before determineOutputFormat
 +	// overwrites the same key with what it resolved. Unknown here means the
 +	// caller named none — a bare transform, or format,auto — and that difference
 +	// is what checkAnimationIsReadable turns on.
 +	requestedFormat := po.Format()
 +
-@@ -102,0 +133,7 @@
+@@ -102,0 +134,7 @@
 +
 +	// An animation libvips cannot see is not the same thing as a still.
 +	if !animated {
@@ -658,7 +660,7 @@
 +			return nil, err
 +		}
 +	}
-@@ -163,0 +201,69 @@
+@@ -163,0 +202,69 @@
 +// checkAnimationIsReadable refuses a source whose container holds an animation
 +// this build of libvips cannot see, when the caller explicitly asked for a
 +// format that could have carried it.
@@ -728,11 +730,11 @@
 +	return info.FrameCount
 +}
 +
-@@ -165 +271,2 @@
+@@ -165 +272,2 @@
 -// For animated images, it loads all frames up to MaxAnimationFrames.
 +// For animated images, it loads every frame, having first checked there are not
 +// too many.
-@@ -172,2 +279,6 @@
+@@ -172,2 +280,6 @@
 -	// If we are going to process the image as animated, we need to load all frames
 -	// up to MaxAnimationFrames
 +	// This was min(img.Pages(), po.MaxAnimationFrames()), which quietly produced
@@ -741,7 +743,7 @@
 +	// the frame count it multiplies by is the *loaded* one, so truncating first
 +	// makes its arithmetic pass every time. Hence the check here, before the
 +	// load, where the real count is still known.
-@@ -175,2 +286,5 @@
+@@ -175,2 +287,5 @@
 -		frames := min(img.Pages(), po.MaxAnimationFrames())
 -		return img.Load(imgdata, 1.0, 0, frames)
 +		pages := img.Pages()
@@ -749,12 +751,12 @@
 +			return err
 +		}
 +		return img.Load(imgdata, 1.0, 0, pages)
-@@ -194,0 +309,4 @@
+@@ -194,0 +310,4 @@
 +	}
 +
 +	if err := security.CheckBands(img.Bands()); err != nil {
 +		return width, height, err
-@@ -265,6 +383,11 @@
+@@ -265,6 +384,11 @@
 -	imgdata, err = p.svg.Process(po.Options, imgdata)
 -	if err != nil {
 -		return nil, err
@@ -772,24 +774,24 @@
 +
 +	processedData := imgdata.Ref()
 +
-@@ -272 +395 @@
+@@ -272 +396 @@
 -		OutData:      imgdata,
 +		OutData:      processedData,
-@@ -290,0 +414,3 @@
+@@ -290,0 +415,3 @@
 +	// circle and rounded-corners punch holes in an otherwise opaque image, so
 +	// they have to count here too: without them a `circle/format,auto` request
 +	// would be answered with JPEG and the corners flattened to the background.
-@@ -292 +418,3 @@
+@@ -292 +419,3 @@
 -		(img.HasAlpha() || po.PaddingEnabled() || po.ExtendEnabled())
 +		(img.HasAlpha() || po.PaddingEnabled() || po.ExtendEnabled() ||
 +			po.CircleEnabled() || po.RoundedCornersEnabled() ||
 +			po.RotateFreeEnabled())
-@@ -295,3 +423 @@
+@@ -295,3 +424 @@
 -
 -	switch {
 -	case format == imagetype.SVG:
 +	if format == imagetype.SVG {
-@@ -299,0 +426,23 @@
+@@ -299,0 +427,23 @@
 +	}
 +	format = p.resolveOutputFormat(po, imgdata.Format(), animated, expectTransparency)
 +
@@ -813,12 +815,12 @@
 +	format := po.Format()
 +
 +	switch {
-@@ -308,2 +457,2 @@
+@@ -308,2 +458,2 @@
 -		case p.isImageTypePreferred(imgdata.Format()):
 -			format = imgdata.Format()
 +		case p.isImageTypePreferred(source):
 +			format = source
-@@ -321,7 +470 @@
+@@ -321,7 +471 @@
 -	po.SetFormat(format)
 -
 -	if !vips.SupportsSave(format) {
@@ -827,19 +829,19 @@
 -
 -	return format, nil
 +	return format
-@@ -436 +579 @@
+@@ -436 +580 @@
 -		if err = p.mainPipeline().Run(ctx, frame, po, nil); err != nil {
 +		if err = p.mainPipeline().RunFrame(ctx, frame, po, framesCount); err != nil {
-@@ -447 +590 @@
+@@ -447 +591 @@
 -			if err = server.CheckTimeout(ctx); err != nil {
 +			if err = timeout.Check(ctx); err != nil {
-@@ -525,0 +669,2 @@
+@@ -525,0 +670,2 @@
 +	ov := po.saveOverrides()
 +
-@@ -527 +672 @@
+@@ -527 +673 @@
 -		return saveImageToFitBytes(ctx, img, outFormat, quality, maxBytes, po.Options)
 +		return saveImageToFitBytes(ctx, img, outFormat, quality, maxBytes, po.Options, ov)
-@@ -531,2 +676,2 @@
+@@ -531,2 +677,2 @@
 -	return img.Save(outFormat, quality, po.Options)
 -}
 +	return img.Save(outFormat, quality, ov)
@@ -852,6 +854,100 @@
 -	svg               *svg.Processor
 @@ -31 +28,0 @@
 -		svg:               svg.New(&config.Svg),
+--- /dev/null
++++ internal/processing/resize_limit.go
+@@ -0,0 +1,91 @@
++package processing
++
++import (
++	"fmt"
++	"math"
++
++	"github.com/imgproxy/imgproxy/v4/imath"
++)
++
++// OSS's bounds on what a resize may produce: a side, and the pixels in all.
++// They are what keeps a small source from being turned into a result that
++// takes gigabytes to encode.
++const (
++	MaxResizedDimension  = 16384
++	MaxResizedResolution = 16_777_216
++)
++
++// maxRotatedResolution bounds a resize result once a free rotation has grown
++// its canvas. OSS rotates nothing over 4096 pixels a side, so the most it can
++// produce is 4096x4096 at 45 degrees: twice the area. Without a bound of its
++// own, a 16384x1024 strip turned by 45 degrees comes to 151 megapixels.
++const maxRotatedResolution = 2 * MaxResizedResolution
++
++// ResizeLimitError reports a resize whose result is over the bounds above. The
++// size asked for is the caller's to change, so the message says what it was.
++type ResizeLimitError struct{ msg string }
++
++func (e ResizeLimitError) Error() string { return e.msg }
++
++// checkResizeLimit refuses an oversized resize before anything is scaled.
++//
++// It works on the sizes the pipeline computed rather than on the source header,
++// because the shape being resized is known only here: a crop, a trim or an EXIF
++// rotation changes it, and with it how much of its box an aspect-preserving
++// resize fills. It therefore runs right after trim, the last step to
++// recalculate those sizes.
++func (p *Processor) checkResizeLimit(c *Context) error {
++	if c.PO.Width() <= 0 && c.PO.Height() <= 0 {
++		return nil
++	}
++	r := resizeResult{
++		srcW:  imath.MinNonZero(c.CropWidth, c.SrcWidth),
++		srcH:  imath.MinNonZero(c.CropHeight, c.SrcHeight),
++		w:     imath.MinNonZero(c.ScaledWidth, c.ResultCropWidth),
++		h:     imath.MinNonZero(c.ScaledHeight, c.ResultCropHeight),
++		angle: c.PO.RotateFree(),
++	}
++	if c.PO.ExtendEnabled() {
++		r.padW, r.padH = c.TargetWidth, c.TargetHeight
++	}
++	return r.check()
++}
++
++// resizeResult is the geometry of one resize: what goes in, what comes out,
++// the canvas it is padded to if any, and the free rotation that follows.
++type resizeResult struct {
++	srcW, srcH int
++	w, h       int
++	padW, padH int
++	angle      float64
++}
++
++func (r resizeResult) check() error {
++	w, h := max(r.w, r.padW), max(r.h, r.padH)
++	if w == r.srcW && h == r.srcH {
++		return nil // nothing is resized
++	}
++	if w > MaxResizedDimension || h > MaxResizedDimension || w*h > MaxResizedResolution {
++		return ResizeLimitError{fmt.Sprintf(
++			"\"resize\" to %dx%d is over the limit of %d pixels a side and %d in all",
++			w, h, MaxResizedDimension, MaxResizedResolution)}
++	}
++	if r.angle == 0 {
++		return nil
++	}
++
++	// The canvas grows to the bounding box of the rotated image, and padding
++	// is applied after that.
++	sin, cos := math.Sincos(r.angle * math.Pi / 180)
++	sin, cos = math.Abs(sin), math.Abs(cos)
++	rw := max(float64(r.w)*cos+float64(r.h)*sin, float64(r.padW))
++	rh := max(float64(r.w)*sin+float64(r.h)*cos, float64(r.padH))
++	// One pixel of tolerance: 4096x4096 at 45 degrees lands exactly on the
++	// bound, give or take the last bit.
++	if rw*rh > maxRotatedResolution+1 {
++		return ResizeLimitError{fmt.Sprintf(
++			"\"rotate\" would turn the %dx%d \"resize\" result into %.0fx%.0f, over the limit of %d pixels",
++			r.w, r.h, rw, rh, maxRotatedResolution)}
++	}
++	return nil
++}
 --- upstream/processing/resize_type.go
 +++ internal/processing/resize_type.go
 @@ -4,0 +5 @@

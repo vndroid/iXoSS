@@ -26,7 +26,7 @@ imagemeta/photoshop/photoshop.go.) UPSTREAM.json
 records the local and upstream SHA-256 values and classification for each file.
 [PORT.diff](PORT.diff) contains the complete normalized source differences
 (a unified diff without context lines),
-including the six local-only files. It is comparison evidence; module-path
+including the seven local-only files. It is comparison evidence; module-path
 rewriting is intentionally absent from that diff.
 Tests are excluded from the source count, not from verification.
 
@@ -70,9 +70,10 @@ The 36 modified files fall into these groups; the per-file list is in the lock:
 | imagemeta/iptc | The v4.0.25 dataset length check |
 | imagemeta/photoshop | Resource names parsed by their length byte, so truncated metadata ends parsing instead of panicking (unfixed upstream as of v4.0.28) |
 
-The six local-only files are processing/adjust.go, rotate_free.go and
-round_corners.go, and vips/watch.c, watch.go and watch.h, which let a
-request deadline stop libvips evaluation in progress. The rewritten internal/imagedata and internal/timeout are
+The seven local-only files are processing/adjust.go, rotate_free.go,
+round_corners.go and resize_limit.go, which holds a resize to OSS's result
+bounds, and vips/watch.c, watch.go and watch.h, which let a request deadline
+stop libvips evaluation in progress. The rewritten internal/imagedata and internal/timeout are
 outside the 13 copied directory trees. Removed upstream packages (including
 cloud storage, monitoring, URL parser and SVG processing), HTTP/OSS front-end
 code and new tests are not described as identical upstream files. See the

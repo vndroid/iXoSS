@@ -91,13 +91,16 @@ None of these can be byte-identical to OSS; they are calibrated, not derived.
 ## Limits and defaults
 
 iXoSS is self-hosted, so these are configuration rather than platform policy.
-The pixel budget matches OSS deliberately; the rest are iXoSS's own.
+The pixel budget and the bounds on a resize match OSS deliberately; the rest are
+iXoSS's own.
 
 | Limit | OSS | iXoSS default | Environment variable |
 |---|---|---|---|
 | Total pixels (`width × height × frames`) | 250,000,000 | 250,000,000 | `IXOSS_MAX_SRC_RESOLUTION` |
 | Source single dimension | 30,000 px | unbounded; the pixel budget still applies | — |
-| Output single dimension | — | scaling is reduced to fit the configured bound | `IXOSS_MAX_RESULT_DIMENSION` |
+| Resize result | 16,384 px a side and 16,777,216 px in all | Same: `400 InvalidArgument` past either | — |
+| Resize result after a free `rotate` | no figure of its own | 33,554,432 px, which is what OSS's 4,096 px limit on `rotate` comes to at 45° | — |
+| Output single dimension | as for a resize | unbounded otherwise; when set, results are scaled down to fit | `IXOSS_MAX_RESULT_DIMENSION` |
 | Single dimension for `rotate` | 4,096 px | unbounded — a 5000 px source rotates fine | — |
 | Animation frames | pixel budget only | 300 | `IXOSS_MAX_ANIMATION_FRAMES` |
 | Source file size | — | 100 MiB | `IXOSS_MAX_SOURCE_BYTES` |
@@ -137,6 +140,28 @@ near the ceiling costs about a gigabyte, multiplied by `IXOSS_CONCURRENCY`.
 `IXOSS_MAX_SOURCE_BYTES` (100 MiB) bounds the file but not the pixel count — a
 238 MP JPEG of a flat colour is under 4 MiB — so it is not a substitute for
 sizing the box.
+
+The output format matters as much as the size. Peak memory of the container over
+one request, by the size of the result, measured on results enlarged from a
+12 MP JPEG:
+
+| Result | 16.8 MP, the most a resize may produce | 100 MP |
+|---|---|---|
+| PNG | 52 MiB | 200 MiB |
+| JPEG | 66 MiB | 312 MiB |
+| TIFF | 102 MiB | 580 MiB |
+| WebP | 141 MiB | 649 MiB |
+| JPEG XL | 249 MiB | 433 MiB |
+| AVIF | 361 MiB | 2080 MiB |
+| HEIC | 365 MiB | 1715 MiB |
+| AVIF, with `rotate,45` after the resize | 1074 MiB | — |
+
+A resize can no longer reach the last column, but `format,avif` on a source that
+large still does, and only `IXOSS_MAX_SRC_RESOLUTION` stands in its way: at the
+250 MP ceiling AVIF would take about 5 GiB. Lower it where strangers can add
+files to `IXOSS_ROOT`. Cap the container's memory in any case, as
+[compose.example.yaml](compose.example.yaml) does, so that running out kills
+this container and not another one on the host.
 
 The single-dimension rows are the remaining gap: OSS refuses a source wider or
 taller than 30,000 px, and 4,096 px for `rotate`; iXoSS enforces neither, so it

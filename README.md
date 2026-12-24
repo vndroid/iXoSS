@@ -163,6 +163,13 @@ the request continues through the regular processing path.
 `limit_1` is the default and matches OSS: if honouring the request would enlarge
 the source, the source is returned unchanged. `limit_0` allows upscaling.
 
+A resize produces at most 16,384 pixels a side and 16,777,216 (4096×4096) in
+all, and `w_`, `h_`, `l_` and `s_` stop at 16384, as in OSS; past that the
+answer is `400 InvalidArgument`. It counts for shrinking too, but not for a
+resize that changes nothing, such as one `limit_1` leaves alone. A free `rotate`
+after the resize may grow the canvas to twice that area.
+`IXOSS_MAX_RESULT_DIMENSION`, when set, scales the result down first.
+
 **`crop`** — `w_`/`h_` size, `x_`/`y_` offset, `g_` anchor
 (`nw` *(default)* `north` `ne` `west` `center` `east` `sw` `south` `se`).
 A crop larger than the image is clamped to the image, as in OSS.
@@ -440,8 +447,10 @@ served normally.
 > the cap governs is the per-frame overhead a pixel count cannot see — a
 > small, endless animation. `IXOSS_MAX_ANIMATION_FRAME_RESOLUTION` can add a
 > per-frame limit on top; unlike imgproxy, it never replaces the total budget.
-> Results are held to the same budget, so enlarging, padding or rotating
-> cannot ask for more pixels than a source may have; such requests get `422`.
+> Results are held to the same budget, so rotating a source or enlarging every
+> frame of an animation cannot ask for more pixels than a source may have; such
+> requests get `422`. A single resized image has a tighter bound, given under
+> [`resize`](#supported-actions).
 
 One surprise worth knowing about: the output can have **fewer** frames than the
 source, without anything having been dropped. libwebp merges a frame identical

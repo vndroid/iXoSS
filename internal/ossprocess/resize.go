@@ -104,25 +104,25 @@ func parseResize(a Action) (*Resize, error) {
 			}
 			r.Mode = m
 		case "w":
-			v, err := positive(p, 1, 1<<16)
+			v, err := positive(p, 1, processing.MaxResizedDimension)
 			if err != nil {
 				return nil, err
 			}
 			r.W = v
 		case "h":
-			v, err := positive(p, 1, 1<<16)
+			v, err := positive(p, 1, processing.MaxResizedDimension)
 			if err != nil {
 				return nil, err
 			}
 			r.H = v
 		case "l":
-			v, err := positive(p, 1, 1<<16)
+			v, err := positive(p, 1, processing.MaxResizedDimension)
 			if err != nil {
 				return nil, err
 			}
 			r.Long = v
 		case "s":
-			v, err := positive(p, 1, 1<<16)
+			v, err := positive(p, 1, processing.MaxResizedDimension)
 			if err != nil {
 				return nil, err
 			}

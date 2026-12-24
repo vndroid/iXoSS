@@ -1321,6 +1321,13 @@ func (s *Server) failProcess(w http.ResponseWriter, r *http.Request, err error) 
 		s.fail(w, r, http.StatusBadRequest, "InvalidArgument", argErr.Error())
 		return
 	}
+	// So is a resize to more than OSS allows, which is known only once the
+	// pipeline has worked out the shape it is resizing.
+	var limitErr processing.ResizeLimitError
+	if errors.As(err, &limitErr) {
+		s.fail(w, r, http.StatusBadRequest, "InvalidArgument", limitErr.Error())
+		return
+	}
 	if errors.Is(err, watermark.ErrBad) {
 		s.fail(w, r, http.StatusBadRequest, "InvalidArgument", watermark.ErrBad.Error())
 		return

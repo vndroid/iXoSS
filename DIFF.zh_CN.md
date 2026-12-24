@@ -87,13 +87,15 @@ OSS 自己列表中的每个操作都已实现：`resize`、`crop`、`indexcrop`
 ## 限制和默认值
 
 iXoSS 是自托管的，因此这些是配置而不是平台策略。
-像素预算是有意与 OSS 匹配的；其余是 iXoSS 自己的。
+像素预算和缩放结果的限制有意与 OSS 一致；其余是 iXoSS 自己的。
 
 | 限制 | OSS | iXoSS 默认值 | 环境变量 |
 |---|---|---|---|
 | 总像素数（`宽 × 高 × 帧数`） | 250,000,000 | 250,000,000 | `IXOSS_MAX_SRC_RESOLUTION` |
 | 源单维度 | 30,000 px | 无限制；像素预算仍然适用 | — |
-| 输出单维度 | — | 缩放以降低到配置的边界 | `IXOSS_MAX_RESULT_DIMENSION` |
+| 缩放结果 | 单边 16,384 px，总计 16,777,216 px | 相同：超出任一项返回 `400 InvalidArgument` | — |
+| 缩放后再任意角度 `rotate` 的结果 | 没有单独的数值 | 33,554,432 px，即 OSS 对 `rotate` 的 4,096 px 限制在 45° 时能得到的最大值 | — |
+| 输出单维度 | 同缩放结果 | 其他情况无限制；设置后结果会缩小到该边界以内 | `IXOSS_MAX_RESULT_DIMENSION` |
 | `rotate` 的单维度 | 4,096 px | 无限制——5000 px 的源可以正常旋转 | — |
 | 动画帧数 | 仅像素预算 | 300 | `IXOSS_MAX_ANIMATION_FRAMES` |
 | 源文件大小 | — | 100 MiB | `IXOSS_MAX_SOURCE_BYTES` |
@@ -127,6 +129,26 @@ OSS 没有文档化的此类限制，因此 OSS 能渲染的更长文字在这�
 因此缩略图工作负载接近零，而接近上限的全尺寸转码约消耗 1 GB，
 乘以 `IXOSS_CONCURRENCY`。`IXOSS_MAX_SOURCE_BYTES`（100 MiB）约束文件但不约束像素数
 ——一个 238 MP 的纯色 JPEG 小于 4 MiB——因此它不能替代尺寸调整。
+
+输出格式的影响不亚于尺寸。下表是单个请求期间容器的内存峰值，按结果的大小列出，
+由一张 12 MP 的 JPEG 放大测得：
+
+| 结果 | 16.8 MP（缩放允许的最大值） | 100 MP |
+|---|---|---|
+| PNG | 52 MiB | 200 MiB |
+| JPEG | 66 MiB | 312 MiB |
+| TIFF | 102 MiB | 580 MiB |
+| WebP | 141 MiB | 649 MiB |
+| JPEG XL | 249 MiB | 433 MiB |
+| AVIF | 361 MiB | 2080 MiB |
+| HEIC | 365 MiB | 1715 MiB |
+| AVIF，缩放后再 `rotate,45` | 1074 MiB | — |
+
+缩放已经不能产生最后一列那么大的结果，但对同样大的源执行 `format,avif` 仍然可以，
+能挡住它的只有 `IXOSS_MAX_SRC_RESOLUTION`：在 250 MP 的上限处，AVIF 大约需要 5 GiB。
+如果外部用户可以向 `IXOSS_ROOT` 添加文件，请调低该值。无论如何都应限制容器的内存，
+如 [compose.example.yaml](compose.example.yaml) 所示，这样内存耗尽时被终止的是本容器，
+而不是同一主机上的其他容器。
 
 单维度行是剩余的差距：OSS 拒绝宽度或高度超过 30,000 px 的源，
 `rotate` 为 4,096 px；iXoSS 都不强制执行，因此它接受 OSS 会拒绝的形状。

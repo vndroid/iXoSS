@@ -149,8 +149,8 @@ func TestProcessedHeadAgreesWithGetOnSourceLimits(t *testing.T) {
 	}
 	write("many.gif", buf.Bytes())
 
-	// A strip that passes every source limit but pads to four billion pixels.
-	writeStrip(t, dir, "strip.png", 1, 65536)
+	// A strip that passes every source limit but rotates to two billion pixels.
+	write("strip.jpg", testJPEG(t, 1, 65000, 0))
 
 	s := newFullServer(t, dir, nil)
 	for _, tc := range []struct {
@@ -161,7 +161,8 @@ func TestProcessedHeadAgreesWithGetOnSourceLimits(t *testing.T) {
 		{"/broken.jpg", "image/resize,w_1", 0},
 		{"/long.jpg", "image/resize,w_10", http.StatusOK},
 		{"/many.gif", "image/resize,w_1/format,webp", http.StatusUnprocessableEntity},
-		{"/strip.png", "image/resize,m_pad,w_65536,h_65536/format,png", http.StatusUnprocessableEntity},
+		{"/strip.jpg", "image/rotate,45/format,png", http.StatusUnprocessableEntity},
+		{"/strip.jpg", "image/resize,m_pad,w_16384,h_16384/format,png", http.StatusBadRequest},
 	} {
 		url := tc.path + "?x-oss-process=" + tc.chain
 		head := status(s, http.MethodHead, url, "")
