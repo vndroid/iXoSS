@@ -139,6 +139,26 @@ func TestIndexCropOfTurnedImageKeepsTheRightPart(t *testing.T) {
 	}
 }
 
+// libvips finds the border through a window of 3x3 pixels, so trim answered 500
+// for an image without room for one.
+func TestTrimLeavesThinImagesAlone(t *testing.T) {
+	dir := t.TempDir()
+	writePNG(t, dir, "scene.png", scene(240, 150, 0, false))
+	s := newFullServer(t, dir, nil)
+	for _, size := range []image.Point{{X: 1, Y: 1}, {X: 2, Y: 2}, {X: 300, Y: 1}, {X: 1, Y: 300}, {X: 300, Y: 2}, {X: 2, Y: 300}, {X: 3, Y: 3}} {
+		want := fmt.Sprintf("%dx%d", size.X, size.Y)
+		for _, alpha := range []bool{false, true} {
+			writePNG(t, dir, "thin.png", scene(size.X, size.Y, 0, alpha))
+			if got := outcome(t, s, "thin.png", "trim"); got != want {
+				t.Errorf("%s, alpha %v: %s", want, alpha, got)
+			}
+		}
+		if got := outcome(t, s, "scene.png", fmt.Sprintf("resize,m_fixed,w_%d,h_%d,limit_0/trim", size.X, size.Y)); got != want {
+			t.Errorf("resized to %s: %s", want, got)
+		}
+	}
+}
+
 // Results that depended on the size in the header are not served from the cache
 // any more; the rest of the cache stays valid.
 func TestSizeDependentResultsMissTheOldCache(t *testing.T) {

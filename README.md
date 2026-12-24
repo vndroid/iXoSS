@@ -239,7 +239,8 @@ computing the block size from a zoom level need not special-case the smallest.
 Omitting `c_` detects the colour from the image's own border, which is what you
 want almost always; giving it trims that colour specifically and leaves anything
 else alone. `eh_1`/`ev_1` remove the *same* amount from opposite sides, keeping
-the subject centred rather than flush.
+the subject centred rather than flush. An image less than 3 pixels wide or high
+is left as it is.
 
 > `trim` is an **iXoSS addition**, not an OSS action. It earns its place because
 > it fixes a class of source file rather than restyling it: screenshots and

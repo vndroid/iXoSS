@@ -3200,7 +3200,22 @@
 +	return nil
 +}
 +
-@@ -718,0 +1051,33 @@
+@@ -680,0 +1013,6 @@
++	// libvips looks for the border through a window of 3x3 pixels, and fails on
++	// an image that has no room for it. Such an image is left as it is.
++	if img.Width() < 3 || img.Height() < 3 {
++		return nil
++	}
++
+@@ -710,0 +1049,33 @@
++		return Error()
++	}
++
++	img.swapAndUnref(tmp)
++
++	return nil
++}
++
 +// Linear applies out = in*a + b to the colour bands, leaving alpha untouched.
 +//
 +// It is the primitive behind brightness and contrast: both are linear, so a
@@ -3226,15 +3241,7 @@
 +	var tmp *C.VipsImage
 +
 +	if C.vips_round_corners_go(img.VipsImage, &tmp, C.double(radius)) != 0 {
-+		return Error()
-+	}
-+
-+	img.swapAndUnref(tmp)
-+
-+	return nil
-+}
-+
-@@ -840,0 +1206,2 @@
+@@ -840,0 +1212,2 @@
 +	// The copy has no upstream links, so it does not inherit a watch.
 +	watchRoot(tmp)
 --- upstream/vips/vips.h

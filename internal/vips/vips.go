@@ -1014,6 +1014,12 @@ func (img *Image) SmartCrop(width, height int) error {
 }
 
 func (img *Image) Trim(threshold float64, smart bool, color color.RGB, equalHor bool, equalVer bool) error {
+	// libvips looks for the border through a window of 3x3 pixels, and fails on
+	// an image that has no room for it. Such an image is left as it is.
+	if img.Width() < 3 || img.Height() < 3 {
+		return nil
+	}
+
 	var tmp *C.VipsImage
 
 	if err := img.CopyMemory(); err != nil {

@@ -21,6 +21,8 @@
   half a pixel of a side. With the setting at 1000,
   `resize,m_fill,w_3000,h_1,limit_0` on a 500x1000 image came out at
   1000x2000 instead of 1000x1.
+- `trim` leaves an image less than 3 pixels wide or high as it is. It
+  answered with `500`.
 
 ## Upgrade notes
 
