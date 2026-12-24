@@ -13,6 +13,12 @@ services:
     # (IXOSS_PROCESS_TIMEOUT_MS, 20 s by default) plus 5 s. Docker's own
     # default is 10 s before it kills the container.
     stop_grace_period: 30s
+    # Running out of memory then stops this container, which restarts, and not
+    # another one on the host. Each of the IXOSS_CONCURRENCY slots, one per CPU
+    # by default, takes tens of MiB for a thumbnail, about 500 MiB to turn a
+    # 24 MP photo into AVIF, and up to 1.1 GiB for the largest rotated result.
+    # Raise this, or lower IXOSS_CONCURRENCY, to match the work and the host.
+    mem_limit: 2g
     ports:
       - "8080:8080"
     environment:

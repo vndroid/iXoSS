@@ -14,6 +14,11 @@
   health probe has been inside libvips that long, `/healthz` and `/readyz`
   answer `503` and the process exits with status 1 five seconds later.
 
+## Changed
+
+- The Compose example limits the container to 2 GiB of memory, so that
+  running out stops this container and not another one on the host.
+
 ## Fixed
 
 - Health probes against a libvips that does not return no longer start
