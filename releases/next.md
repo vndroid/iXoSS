@@ -32,6 +32,8 @@
 
 ## Fixed
 
+- `rotate` by an angle that is not a multiple of 90 works on greyscale
+  images, which it answered with `500`.
 - Health probes against a libvips that does not return no longer start
   one more call into libvips each. Every probe used to leave a thread
   behind, until the process ran out of them.

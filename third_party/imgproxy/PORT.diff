@@ -2046,7 +2046,7 @@
 +  // a newer libvips are refused here. The alternative is what this replaced —
 +  // passing a property the loader does not have, which fails *every* TIFF with
 +  // "no property named `unlimited'".
-@@ -1379,0 +1439,402 @@
+@@ -1379,0 +1439,403 @@
 +
 +// vips_linear_go applies out = in * a + b to the colour bands only, leaving any
 +// alpha channel exactly as it was, and casts the result back to the input's band
@@ -2231,8 +2231,9 @@
 +    img = t[0];
 +  }
 +
-+  double bg[4] = { 0.0, 0.0, 0.0, 0.0 };
-+  VipsArrayDouble *background = vips_array_double_new(bg, 4);
++  // One value stands for every band. Naming four broke greyscale images, which
++  // have two here.
++  VipsArrayDouble *background = vips_array_double_newv(1, 0.0);
 +
 +  int ret = vips_rotate(img, out, angle, "background", background, NULL);
 +

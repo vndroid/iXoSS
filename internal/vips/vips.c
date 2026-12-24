@@ -1624,8 +1624,9 @@ vips_rotate_go(VipsImage *in, VipsImage **out, double angle)
     img = t[0];
   }
 
-  double bg[4] = { 0.0, 0.0, 0.0, 0.0 };
-  VipsArrayDouble *background = vips_array_double_new(bg, 4);
+  // One value stands for every band. Naming four broke greyscale images, which
+  // have two here.
+  VipsArrayDouble *background = vips_array_double_newv(1, 0.0);
 
   int ret = vips_rotate(img, out, angle, "background", background, NULL);
 
