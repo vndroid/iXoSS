@@ -501,11 +501,24 @@ libvips 可用、`IXOSS_ROOT` 可列目录、启用缓存时 `IXOSS_CACHE_DIR` �
 日志。两者都免签名，因此根目录下名为 `healthz`、`readyz` 的对象无法访问。探针检查
 目录是否可访问，无法确认该目录是否挂载了预期的文件系统。
 
+**libvips 卡死。** `IXOSS_PROCESS_TIMEOUT_MS` 只能在 libvips 计算图像的各个分块之间
+中止处理，单次进入编解码库的调用会一直运行到结束：1 亿像素的 HEIC 结果会超过任何
+截止时间继续编码；而永不返回的调用（例如解码器被畸形文件困在死循环里）会一直占着
+处理槽。看门狗把超过 `IXOSS_PROCESS_TIMEOUT_MS` 五分钟仍未归还的处理槽视为卡死，
+并在日志中记下占用它的请求。服务继续用剩下的处理槽工作，
+`ixoss_processing_slots_stuck` 显示已卡死的数量。当所有处理槽都卡死，或者某次探针
+在 libvips 里停留了同样久，任何需要 libvips 的工作都无法进行：`/healthz` 和
+`/readyz` 返回 `503`，5 秒后进程以退出码 1 结束，由重启策略拉起新进程，例如
+Compose 示例中的 `restart: unless-stopped`、systemd 的 `Restart=on-failure` 或编排
+系统。Docker 不会因为健康检查失败而重启容器。探针到达时若上一次探针仍在 libvips
+中，会等待它而不是再发起一次。设置 `IXOSS_PROCESS_TIMEOUT_MS=0` 时看门狗关闭。
+
 **指标。** 设置 `IXOSS_METRICS_BIND`（如 `127.0.0.1:9090`）后，仅在该地址的
 `/metrics` 提供 Prometheus 文本格式。该端口没有鉴权，不要对外开放。指标包括
 `ixoss_http_requests_total{method,code}`、`ixoss_cache_responses_total{status}`、
 请求与处理耗时直方图、`ixoss_processing_slots`、
-`ixoss_processing_slots_in_use`、`ixoss_processing_queue_length`、
+`ixoss_processing_slots_in_use`、`ixoss_processing_slots_stuck`、
+`ixoss_processing_queue_length`、
 `ixoss_processing_rejections_total{reason}`、`ixoss_cache_write_errors_total`、
 libvips 内存指标和 `ixoss_build_info`。探针请求不计数。
 

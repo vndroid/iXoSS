@@ -42,14 +42,7 @@ func TestProcessingTimeoutIsGatewayTimeout(t *testing.T) {
 // source themselves.
 func TestNoSlotIsServiceUnavailable(t *testing.T) {
 	s := overloadServer(t)
-	for range cap(s.sem) {
-		s.sem <- struct{}{}
-	}
-	defer func() {
-		for range cap(s.sem) {
-			s.release()
-		}
-	}()
+	defer occupy(t, s, cap(s.sem))()
 
 	s.cfg.ProcessTimeout = 20 * time.Millisecond
 	for _, url := range []string{
@@ -67,7 +60,10 @@ func TestNoSlotIsServiceUnavailable(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	waiting := make(chan error, 1)
-	go func() { waiting <- s.acquire(ctx) }()
+	go func() {
+		_, err := s.acquire(ctx, "waiter")
+		waiting <- err
+	}()
 	for s.queued.Load() != 1 {
 		time.Sleep(time.Millisecond)
 	}
@@ -110,8 +106,7 @@ func TestInfoFallbackTimeout(t *testing.T) {
 	if w := get(s, target); w.Code != 504 || len(s.sem) != 0 {
 		t.Fatalf("after admission: %d, slots %d", w.Code, len(s.sem))
 	}
-	s.sem <- struct{}{}
-	defer s.release()
+	defer occupy(t, s, 1)()
 	if w := get(s, target); w.Code != 503 || w.Header().Get("Retry-After") != "1" {
 		t.Fatalf("queue: %d", w.Code)
 	}

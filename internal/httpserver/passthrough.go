@@ -45,11 +45,12 @@ func (s *Server) tryServeOriginal(w http.ResponseWriter, r *http.Request, chain 
 		// It reads obj in place, so the bytes measured are the bytes sent.
 		ctx, cancel := s.processingContext(r.Context())
 		defer cancel()
-		if err := s.acquire(ctx); err != nil {
+		h, busy := s.acquire(ctx, "measure "+r.URL.Path)
+		if busy != nil {
 			s.failBusy(w, r)
 			return true
 		}
-		width, height, err = s.measure(ctx, obj)
+		width, height, err = s.measure(ctx, h, obj)
 		if err != nil {
 			if ctx.Err() != nil {
 				s.failProcess(w, r, ctx.Err())
@@ -72,10 +73,10 @@ func (s *Server) tryServeOriginal(w http.ResponseWriter, r *http.Request, chain 
 	return true
 }
 
-// measure reads obj's dimensions in place and releases the processing slot the
-// caller acquired.
-func (s *Server) measure(ctx context.Context, obj *source.Object) (int, int, error) {
-	defer s.release()
+// measure reads obj's dimensions in place and releases h, the processing slot
+// the caller acquired.
+func (s *Server) measure(ctx context.Context, h *hold, obj *source.Object) (int, int, error) {
+	defer s.release(h)
 	data, err := newFileData(obj.Section(), obj.Size)
 	if err != nil {
 		return 0, 0, err

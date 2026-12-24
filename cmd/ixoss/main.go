@@ -298,6 +298,15 @@ func run() error {
 	select {
 	case err := <-errCh:
 		return err
+	case <-srv.Stuck():
+		// The watchdog has logged what is stuck. Nothing that needs libvips can
+		// finish, so the rest get only a moment, and the exit status is an error
+		// so that a restart policy brings up a new process. drained stays false
+		// whatever the stop reports: the stuck work is still inside libvips.
+		ctx, cancel := context.WithTimeout(context.Background(), stuckGrace)
+		defer cancel()
+		_, _ = stopServers(ctx, httpSrv, adminSrv, metricsSrv)
+		return errStuck
 	case <-stop:
 		grace := shutdownGrace(hc.ProcessTimeout)
 		slog.Info("shutting down", "grace", grace)
@@ -330,6 +339,12 @@ func stopServers(ctx context.Context, image, admin, metrics *http.Server) (drain
 	}
 	return imageErr == nil, err
 }
+
+// stuckGrace is how long a stop forced by stuck libvips work waits for the
+// requests that need no processing slot.
+const stuckGrace = 5 * time.Second
+
+var errStuck = errors.New("libvips is stuck: exiting so the process can be restarted")
 
 // shutdownGrace is how long a stop waits for requests in flight: the longest
 // a transform may run, plus time to send its result. A grace shorter than the

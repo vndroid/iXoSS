@@ -593,13 +593,29 @@ one of `libvips`, `source` or `cache`; the cause is logged. Both are exempt from
 signing, so an object named `healthz` or `readyz` at the root cannot be served.
 The probe checks directory access. It cannot verify that the intended filesystem is mounted.
 
+**Stuck libvips.** `IXOSS_PROCESS_TIMEOUT_MS` stops libvips between the pieces
+of an image it computes, but a single call into a codec runs to its end: a
+100 MP HEIC result runs on past any deadline, and a call that never returns,
+such as a decoder caught in a loop by a malformed file, keeps its processing
+slot for good. A watchdog counts a slot held five minutes past
+`IXOSS_PROCESS_TIMEOUT_MS` as stuck and logs the request holding it. The server
+keeps serving with the slots left, and `ixoss_processing_slots_stuck` says how
+many are gone. Once every slot is stuck, or a probe has been inside libvips
+that long, nothing that needs libvips can run: `/healthz` and `/readyz` answer
+`503`, and five seconds later the process exits with status 1, so that a
+restart policy brings up a new one, such as the Compose example's
+`restart: unless-stopped`, systemd's `Restart=on-failure` or an orchestrator.
+Docker does not restart a container for failing its health check. Probes that
+arrive while one is still inside libvips wait for it instead of starting
+another. With `IXOSS_PROCESS_TIMEOUT_MS=0` the watchdog is off.
+
 **Metrics.** Set `IXOSS_METRICS_BIND`, for example `127.0.0.1:9090`, to serve
 Prometheus text format at `/metrics` on that address only. It has no
 authentication; do not publish it. Series include
 `ixoss_http_requests_total{method,code}`,
 `ixoss_cache_responses_total{status}`, request and processing duration
 histograms, `ixoss_processing_slots`, `ixoss_processing_slots_in_use`,
-`ixoss_processing_queue_length`,
+`ixoss_processing_slots_stuck`, `ixoss_processing_queue_length`,
 `ixoss_processing_rejections_total{reason}`,
 `ixoss_cache_write_errors_total`, libvips memory gauges and `ixoss_build_info`.
 Probe requests are not counted.

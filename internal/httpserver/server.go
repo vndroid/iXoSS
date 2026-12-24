@@ -24,6 +24,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -171,6 +172,8 @@ type Server struct {
 	// extra steps.
 	sem     chan struct{}
 	queued  atomic.Int64 // requests waiting for sem
+	holdMu  sync.Mutex
+	holds   map[*hold]struct{} // slots in use
 	metrics metrics
 	flight  singleflight.Group
 
@@ -184,6 +187,12 @@ type Server struct {
 	verifier SignatureVerifier
 
 	stop chan struct{}
+
+	// stuck is closed, once, when the watchdog finds libvips no longer giving
+	// back what it was handed; stuckReason then says what it found.
+	stuck       chan struct{}
+	stuckOnce   sync.Once
+	stuckReason atomic.Pointer[string]
 }
 
 // New builds a Server.
@@ -256,7 +265,7 @@ func New(cfg Config, newProcessor func(auximageprovider.Provider) (*processing.P
 	}
 
 	owned = true
-	return &Server{
+	s := &Server{
 		cfg:                  cfg,
 		src:                  src,
 		cache:                c,
@@ -268,7 +277,10 @@ func New(cfg Config, newProcessor func(auximageprovider.Provider) (*processing.P
 		fixedWatermarkDigest: fixedDigest,
 		verifier:             verifier,
 		stop:                 stop,
-	}, nil
+		stuck:                make(chan struct{}),
+	}
+	s.startWatchdog(stop)
+	return s, nil
 }
 
 // SourceDescription names where objects come from, for the startup log.
@@ -621,10 +633,11 @@ var errUnreadableImage = errors.New("the image could not be read")
 func (s *Server) hue(ctx context.Context, urlPath string) (*processed, error) {
 	ctx, cancel := s.processingContext(ctx)
 	defer cancel()
-	if err := s.acquire(ctx); err != nil {
+	h, err := s.acquire(ctx, "average-hue "+urlPath)
+	if err != nil {
 		return nil, err
 	}
-	defer s.release()
+	defer s.release(h)
 
 	obj, err := s.openSource(ctx, urlPath)
 	if err != nil {
@@ -751,7 +764,7 @@ func (s *Server) serveInfo(w http.ResponseWriter, r *http.Request) {
 	needsGeometry := errors.As(err, &unsupported) || errors.Is(err, imageinfo.ErrHeaderTooShort)
 
 	if needsGeometry || !info.FrameCountKnown {
-		refined, rerr := s.infoViaVips(r.Context(), obj, info)
+		refined, rerr := s.infoViaVips(r.Context(), r.URL.Path, obj, info)
 		switch {
 		case rerr == nil:
 			info, err = refined, nil
@@ -811,7 +824,7 @@ func (s *Server) serveInfo(w http.ResponseWriter, r *http.Request) {
 // MaxSourceBytes bounds what is read rather than how large the file is. Only
 // where the loader reads the whole file, as for WebP, GIF and JPEG XL, does the
 // size decide, and then before anything is read.
-func (s *Server) infoViaVips(ctx context.Context, obj *source.Object, partial *imageinfo.Info) (*imageinfo.Info, error) {
+func (s *Server) infoViaVips(ctx context.Context, urlPath string, obj *source.Object, partial *imageinfo.Info) (*imageinfo.Info, error) {
 	limit := s.cfg.MaxSourceBytes
 
 	var r io.ReaderAt = obj.Section()
@@ -831,10 +844,11 @@ func (s *Server) infoViaVips(ctx context.Context, obj *source.Object, partial *i
 
 	ctx, cancel := s.processingContext(ctx)
 	defer cancel()
-	if err := s.acquire(ctx); err != nil {
+	h, err := s.acquire(ctx, "info "+urlPath)
+	if err != nil {
 		return nil, err
 	}
-	defer s.release()
+	defer s.release(h)
 
 	head, err := decode.ReadHeader(ctx, data, partial.Exif == nil)
 	if err != nil {
@@ -1005,10 +1019,11 @@ func (s *Server) process(ctx context.Context, urlPath string, chain *ossprocess.
 	// is read until the slot is held.
 	ctx, cancel := s.processingContext(ctx)
 	defer cancel()
-	if err := s.acquire(ctx); err != nil {
+	h, err := s.acquire(ctx, "transform "+urlPath)
+	if err != nil {
 		return nil, err
 	}
-	defer s.release()
+	defer s.release(h)
 	defer func(held time.Time) { s.metrics.processingTime.observe(time.Since(held)) }(time.Now())
 
 	// The source is read in place, as much of it as libvips needs and as often
@@ -1243,6 +1258,10 @@ func (s *Server) setCachePolicy(w http.ResponseWriter) {
 func (s *Server) health(w http.ResponseWriter) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
+	if reason := s.stuckReason.Load(); reason != nil {
+		http.Error(w, "libvips is stuck: "+*reason, http.StatusServiceUnavailable)
+		return
+	}
 	if err := vips.Health(); err != nil {
 		http.Error(w, err.Error(), http.StatusServiceUnavailable)
 		return

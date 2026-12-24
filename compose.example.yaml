@@ -6,6 +6,8 @@ services:
     build:
       context: .
     image: ixoss:alpine3.24
+    # Also brings the service back after it exits on libvips work that never
+    # returns. Docker does not restart a container for failing its health check.
     restart: unless-stopped
     # A stop lets requests in flight finish for the processing timeout
     # (IXOSS_PROCESS_TIMEOUT_MS, 20 s by default) plus 5 s. Docker's own

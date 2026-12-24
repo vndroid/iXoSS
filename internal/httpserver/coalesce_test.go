@@ -21,9 +21,7 @@ func TestLeaderDisconnectDoesNotFailCoalescedRequests(t *testing.T) {
 	s := newFullServer(t, dir, nil)
 
 	// Hold every worker, so the flight waits where the disconnect happens.
-	for range cap(s.sem) {
-		s.sem <- struct{}{}
-	}
+	release := occupy(t, s, cap(s.sem))
 
 	serve := func(ctx context.Context) <-chan *httptest.ResponseRecorder {
 		done := make(chan *httptest.ResponseRecorder, 1)
@@ -43,9 +41,7 @@ func TestLeaderDisconnectDoesNotFailCoalescedRequests(t *testing.T) {
 
 	cancel()
 	time.Sleep(50 * time.Millisecond)
-	for range cap(s.sem) {
-		s.release()
-	}
+	release()
 
 	for i, done := range followers {
 		w := <-done

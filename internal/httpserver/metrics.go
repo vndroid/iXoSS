@@ -133,6 +133,7 @@ func (s *Server) writeMetrics(w io.Writer) {
 
 	single(w, "ixoss_processing_slots", "gauge", "Configured processing slots.", float64(cap(s.sem)))
 	single(w, "ixoss_processing_slots_in_use", "gauge", "Processing slots currently held.", float64(len(s.sem)))
+	single(w, "ixoss_processing_slots_stuck", "gauge", "Processing slots held so far past the processing timeout that libvips is not giving them back.", float64(s.stuckSlots(time.Now())))
 	single(w, "ixoss_processing_queue_length", "gauge", "Requests waiting for a slot.", float64(s.queued.Load()))
 	header(w, "ixoss_processing_rejections_total", "counter", "Requests that got no processing slot.")
 	fmt.Fprintf(w, "ixoss_processing_rejections_total{reason=\"queue_full\"} %d\n", m.rejectedFull.Load())

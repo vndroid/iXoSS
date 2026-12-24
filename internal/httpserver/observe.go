@@ -1,6 +1,7 @@
 package httpserver
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -201,6 +202,9 @@ func clip(s string) string {
 // readiness reports the first thing that would make requests fail. The names
 // are all a client is told; the error goes to the log.
 func (s *Server) readiness() (string, error) {
+	if reason := s.stuckReason.Load(); reason != nil {
+		return "libvips", errors.New("stuck: " + *reason)
+	}
 	if err := vips.Health(); err != nil {
 		return "libvips", err
 	}
