@@ -87,6 +87,18 @@ func (c *Chain) passes() []*Chain {
 	return all
 }
 
+// ChangesScaledSize reports whether the chain has an action that changes the
+// size of an image after the pipeline has scaled it: a rotate by any angle but a
+// multiple of 90, or a circle.
+func (c *Chain) ChangesScaledSize() bool {
+	for _, a := range c.Actions {
+		if first, _ := a.steps(); first == stepRotate || a.Name == "circle" {
+			return true
+		}
+	}
+	return false
+}
+
 // Reordered reports whether the chain asks for its actions in another order than
 // one run of the pipeline does them. Up to 0.7.0 the pipeline's order was the
 // only one, and of two actions of a kind the later one replaced the other.

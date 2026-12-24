@@ -17,13 +17,14 @@ The audit on 2026-10-22 compared every non-test Go/C/header file in the 13
 derived directories listed in NOTICE. Only the import prefix was normalized
 from `github.com/vndroid/iXoSS/internal/` to
 `github.com/imgproxy/imgproxy/v4/`; comments, whitespace and code were not
-normalized. Against v4.0.17, 45 files match exactly after that rewrite, 37
+normalized. Against v4.0.17, 44 files match exactly after that rewrite, 38
 contain modifications, and 9 have no upstream counterpart. (The 2026-10-22
 audit found 51 and 31; the v4.0.21 backport moved vips/bmpsave.c and
 vips/source.go from identical to modified, the v4.0.25 backport moved
 imagemeta/iptc/iptc.go, the bounded resource-name parser moved
-imagemeta/photoshop/photoshop.go, and running actions in the order of the
-request moved processing/fix_size.go.) UPSTREAM.json
+imagemeta/photoshop/photoshop.go, running actions in the order of the
+request moved processing/fix_size.go, and holding rotated images and circles to
+the largest result dimension moved processing/prepare.go.) UPSTREAM.json
 records the local and upstream SHA-256 values and classification for each file.
 [PORT.diff](PORT.diff) contains the complete normalized source differences
 (a unified diff without context lines),
@@ -59,11 +60,11 @@ cherry-picked or that every master change was imported.
 
 ## Intentional differences
 
-The 37 modified files fall into these groups; the per-file list is in the lock:
+The 38 modified files fall into these groups; the per-file list is in the lock:
 
 | Area | Differences retained by iXoSS |
 | --- | --- |
-| processing (10 files), options/keys | OSS-specific operations/options, several runs of the pipeline for one request, arbitrary rotation, brightness/contrast, rounded shapes, output format/animation handling, removal of SVG processing, local timeout API and error handling, deadline cancellation of libvips work, a result pixel check after every pipeline step |
+| processing (11 files), options/keys | OSS-specific operations/options, several runs of the pipeline for one request, arbitrary rotation, brightness/contrast, rounded shapes and what these do to the largest result dimension, output format/animation handling, removal of SVG processing, local timeout API and error handling, deadline cancellation of libvips work, a result pixel check after every pipeline step |
 | vips (13 files) | Additional C operations, runtime encoder/load-option probes, per-request save overrides, decoupling from upstream imagedata/options, configuration/error adaptation, libvips saver compatibility, ICO buffer cleanup, deadline hooks on loads and memory copies, the RLE8 padding bound and the v4.0.21 and v4.0.22 BMP/ICO loader fixes |
 | security (4 files) | IXOSS configuration and limit validation, original-header checks, signing helper and adapted errors, a result pixel budget, and a frame limit that adds to rather than replaces the total budget |
 | auximageprovider (3 files) | Close interface, startup-loaded fixed watermarks with bounded HTTP(S) reads, and removal of inactive fallback configuration |

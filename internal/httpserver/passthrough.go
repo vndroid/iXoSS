@@ -41,7 +41,8 @@ func (s *Server) tryServeOriginal(w http.ResponseWriter, r *http.Request, chain 
 	if info != nil {
 		width, height, turned = info.ImageWidth, info.ImageHeight, sidesSwapped(info)
 	}
-	if chain.NeedsSourceSize() && (width <= 0 || height <= 0) {
+	bound := s.maxResultDimension()
+	if (chain.NeedsSourceSize() || bound > 0) && (width <= 0 || height <= 0) {
 		// Formats without a header parser need a metadata load, not a transcode.
 		// It reads obj in place, so the bytes measured are the bytes sent.
 		ctx, cancel := s.processingContext(r.Context())
@@ -67,6 +68,10 @@ func (s *Server) tryServeOriginal(w http.ResponseWriter, r *http.Request, chain 
 	// IXOSS_AUTO_ROTATE is off. Only a chain that changes nothing either way is
 	// sure to change nothing.
 	if turned && !chain.MatchesOriginal(height, width, format, negotiated) {
+		return false
+	}
+	// Only the processor scales a result down to IXOSS_MAX_RESULT_DIMENSION.
+	if bound > 0 && max(width, height) > bound {
 		return false
 	}
 	if s.cfg.HeaderChecker != nil && width > 0 && height > 0 {

@@ -145,4 +145,13 @@ func TestResizeLimitAfterMaxResultDimension(t *testing.T) {
 			t.Errorf("%s: width %d (%v), want %d", tc.processed, cfg.Width, err, tc.wantW)
 		}
 	}
+
+	// A resize that another action turns or takes a piece of is not the result.
+	s := newFullServerWith(t, dir, func(c *security.Config) { c.MaxResultDimension = 1000 }, nil)
+	for _, next := range []string{"crop,w_9,h_9", "circle,r_9", "rotate,90"} {
+		url := "/photo.jpg?x-oss-process=image/resize,m_fixed,w_8000,h_8000,limit_0/" + next
+		if got := status(s, http.MethodGet, url, ""); got != http.StatusBadRequest {
+			t.Errorf("resize and %s: status %d, want 400", next, got)
+		}
+	}
 }

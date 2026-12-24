@@ -75,6 +75,24 @@ func TestPasses(t *testing.T) {
 	}
 }
 
+func TestChangesScaledSize(t *testing.T) {
+	for chain, want := range map[string]bool{
+		"crop,w_9/resize,w_9/rotate,90/format,png": false,
+		"rounded-corners,r_9/blur,r_3,s_2":         false,
+		"resize,w_9/rotate,45":                     true,
+		"rotate,45/resize,w_9":                     true,
+		"circle,r_9":                               true,
+	} {
+		c, err := Parse("image/" + chain)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := c.ChangesScaledSize(); got != want {
+			t.Errorf("%s: %v, want %v", chain, got, want)
+		}
+	}
+}
+
 func TestWatermarkPaths(t *testing.T) {
 	c, err := Parse("image/watermark,image_YS5wbmc/watermark,text_SGk/resize,w_9/watermark,image_Yi5wbmc/watermark,image_YS5wbmc")
 	if err != nil {

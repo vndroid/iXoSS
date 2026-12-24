@@ -100,7 +100,8 @@ ETag 和输出长度），只是没有 body。缓存未命中时它会编码图�
 
 对于 700x500 的 JPEG，`image/resize,w_700`、`image/resize,w_700,h_500`、
 `image/format,jpg` 和 `image/resize,w_700/format,jpg` 在关闭两项剥离设置时才会传输原始文件。
-被默认 `limit_1` 规则阻止的 resize 也符合条件。`format,auto`
+被默认 `limit_1` 规则阻止的 resize 也符合条件。大于 `IXOSS_MAX_RESULT_DIMENSION`
+的图像会被缩小，因此不符合条件。`format,auto`
 仅在其协商格式（或源回退）未变化时符合条件；它仍然发送 `Vary: Accept`。
 `format,gif` 兼容规则继续保留非 GIF 源格式。
 
@@ -146,7 +147,7 @@ GET 和 HEAD 共享原始文件的弱 ETag 和长度，包括 `304` 条件响应
 `400 InvalidArgument`。缩小同样受此限制，但不改变尺寸的缩放（例如被 `limit_1`
 保持原样的请求）不受限。缩放后再做任意角度的 `rotate`，画布最多可以扩大到该面积的
 两倍。设置了 `IXOSS_MAX_RESULT_DIMENSION` 时，会先按它缩小最终结果；如果缩放之后还有
-`crop` 或 90 的倍数的 `rotate`，该缩放的结果就不是最终结果。
+`crop`、`circle` 或 90 的倍数的 `rotate`，该缩放的结果就不是最终结果。
 
 **`crop`** — `w_`/`h_` 尺寸、`x_`/`y_` 偏移、`g_` 锚点
 （`nw` *（默认）* `north` `ne` `west` `center` `east` `sw` `south` `se`）。
@@ -796,6 +797,7 @@ internal/timeout/        iXoSS 从 imgproxy 的 server 包中需要的唯一函�
 
     三个匹配的管线步骤——`processing.adjust`、`processing.rotateFree`
     和 `processing.roundCorners`——位于 `cropToResult` 和 `fixSize` 之间。
+    后两个步骤会改变图像尺寸，`limitScale` 会把这一点计算在内。
 
 11. **`internal/imageinfo` 新增 EXIF 读取。** imgproxy 没有 info 端点；
     回答 `image/info` 的 TIFF/IFD 遍历是 iXoSS 的。

@@ -113,8 +113,8 @@ type Config struct {
 	// Verifier checks request signatures. Nil, or one that reports signing is
 	// unconfigured, serves every request unsigned.
 	Verifier SignatureVerifier
-	// HeaderChecker applies the source pixel budget where the server measures
-	// an image outside the processor: average hue and original-byte shortcuts.
+	// HeaderChecker applies the size limits where the server measures an image
+	// outside the processor: average hue and original-byte shortcuts.
 	HeaderChecker HeaderChecker
 }
 
@@ -122,6 +122,7 @@ type Config struct {
 // applies itself. *security.Checker implements it.
 type HeaderChecker interface {
 	CheckDimensions(*options.Options, int, int, int) error
+	MaxResultDimension(*options.Options) int
 }
 
 // SignatureVerifier checks that a request was issued by someone holding the
@@ -706,6 +707,14 @@ func (s *Server) averageHue(ctx context.Context, data imagedata.ImageData) (colo
 	return img.AverageHue(ctx)
 }
 
+// maxResultDimension is the most pixels a side of a result may have, or 0.
+func (s *Server) maxResultDimension() int {
+	if s.cfg.HeaderChecker == nil {
+		return 0
+	}
+	return s.cfg.HeaderChecker.MaxResultDimension(options.New())
+}
+
 func (s *Server) checkHueDimensions(width, height int) error {
 	if s.cfg.HeaderChecker != nil {
 		return s.cfg.HeaderChecker.CheckDimensions(options.New(), width, height, 1)
@@ -939,8 +948,14 @@ func (s *Server) serveProcessed(w http.ResponseWriter, r *http.Request, chain *o
 	// actions. Until 0.8.0 the size was the one in the source header, so what v2
 	// holds for a turned, trimmed or cropped image may be out of proportion, and
 	// the order was always the pipeline's.
+	//
+	// v4 for chains whose result came out in the wrong size, up to 0.8.0, where
+	// IXOSS_MAX_RESULT_DIMENSION is set.
 	version := "processed-v2"
-	if chain.NeedsSourceSize() || chain.Reordered() {
+	switch {
+	case s.maxResultDimension() > 0 && chain.ChangesScaledSize():
+		version = "processed-v4"
+	case chain.NeedsSourceSize() || chain.Reordered():
 		version = "processed-v3"
 	}
 	key := s.cacheKey(info, version+"\x00"+variant+"\x00"+raw+"\x00"+accept)

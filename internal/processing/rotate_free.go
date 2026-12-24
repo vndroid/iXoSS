@@ -1,5 +1,7 @@
 package processing
 
+import "math"
+
 // rotateFree applies a rotation by an angle that is not a multiple of 90.
 //
 // It is a separate step from rotateAndFlip, and runs after cropToResult, for one
@@ -29,6 +31,14 @@ func (p *Processor) rotateFree(c *Context) error {
 		next.Set(rotatedKey, true)
 	}
 	return nil
+}
+
+// rotatedBox returns the canvas that holds an image of w x h turned by angle
+// degrees. libvips rounds it to whole pixels.
+func rotatedBox(w, h int, angle float64) (float64, float64) {
+	sin, cos := math.Sincos(angle * math.Pi / 180)
+	sin, cos = math.Abs(sin), math.Abs(cos)
+	return float64(w)*cos + float64(h)*sin, float64(w)*sin + float64(h)*cos
 }
 
 // rotatedKey marks a pass whose image an earlier one rotated by a free angle,

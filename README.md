@@ -129,7 +129,8 @@ For a 700x500 JPEG, `image/resize,w_700`, `image/resize,w_700,h_500`,
 stripping settings are disabled. With the default
 stripping settings, they use normal processing and remove metadata even when
 the requested dimensions match.
-A resize blocked by the default `limit_1` rule also qualifies. `format,auto`
+A resize blocked by the default `limit_1` rule also qualifies. An image larger
+than `IXOSS_MAX_RESULT_DIMENSION` does not, since it is scaled down. `format,auto`
 qualifies only when its negotiated format (or source fallback) is unchanged;
 it still sends `Vary: Accept`. The `format,gif` compatibility rule continues to
 preserve non-GIF source formats.
@@ -184,7 +185,8 @@ answer is `400 InvalidArgument`. It counts for shrinking too, but not for a
 resize that changes nothing, such as one `limit_1` leaves alone. A free `rotate`
 after the resize may grow the canvas to twice that area.
 `IXOSS_MAX_RESULT_DIMENSION`, when set, scales the final result down first; a
-resize with a `crop` or a `rotate` by a multiple of 90 after it is not final.
+resize with a `crop`, a `circle` or a `rotate` by a multiple of 90 after it is
+not final.
 
 **`crop`** — `w_`/`h_` size, `x_`/`y_` offset, `g_` anchor
 (`nw` *(default)* `north` `ne` `west` `center` `east` `sw` `south` `se`).
@@ -943,6 +945,7 @@ internal/timeout/        the one function iXoSS needed from imgproxy's server pa
 
     Three matching pipeline steps — `processing.adjust`, `processing.rotateFree`
     and `processing.roundCorners` — sit between `cropToResult` and `fixSize`.
+    The last two change the size of the image, which `limitScale` allows for.
 
 11. **EXIF reading added to `internal/imageinfo`.** imgproxy has no info
     endpoint; the TIFF/IFD walk that answers `image/info` is iXoSS's.

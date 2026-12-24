@@ -758,6 +758,35 @@
 +		}
 +
 +		if err := timeout.Check(ctx); err != nil {
+--- upstream/processing/prepare.go
++++ internal/processing/prepare.go
+@@ -176,2 +176,3 @@
+-	c.TargetWidth = imath.Scale(po.Width(), c.DprScale*po.ZoomWidth())
+-	c.TargetHeight = imath.Scale(po.Height(), c.DprScale*po.ZoomHeight())
++	// iXoSS: a side that was asked for stays at least 1, since 0 says it was not.
++	c.TargetWidth = max(imath.Scale(po.Width(), c.DprScale*po.ZoomWidth()), min(po.Width(), 1))
++	c.TargetHeight = max(imath.Scale(po.Height(), c.DprScale*po.ZoomHeight()), min(po.Height(), 1))
+@@ -231,0 +233,9 @@
++
++	// iXoSS: turning the image by a free angle grows its canvas. The sides are
++	// rounded before that adds them up, so aim two pixels lower.
++	aim := maxresultDim
++	if po.RotateFreeEnabled() {
++		w, h := rotatedBox(outWidth, outHeight, po.RotateFree())
++		outWidth, outHeight = imath.Round(w), imath.Round(h)
++		aim = max(maxresultDim-2, 1)
++	}
+@@ -245,0 +256,7 @@
++	// iXoSS: a circle keeps a square of the image, unless there is no room for
++	// one in a pixel or two.
++	if short := min(outWidth, outHeight); po.CircleEnabled() && min(short, aim) > 2 {
++		outWidth = min(short, 2*po.CircleRadius()+1)
++		outHeight = outWidth
++	}
++
+@@ -247 +264 @@
+-		downScale := float64(maxresultDim) / float64(max(outWidth, outHeight))
++		downScale := float64(aim) / float64(max(outWidth, outHeight))
 --- upstream/processing/processing.go
 +++ internal/processing/processing.go
 @@ -10,0 +11 @@
@@ -1046,12 +1075,11 @@
 -		svg:               svg.New(&config.Svg),
 --- /dev/null
 +++ internal/processing/resize_limit.go
-@@ -0,0 +1,110 @@
+@@ -0,0 +1,107 @@
 +package processing
 +
 +import (
 +	"fmt"
-+	"math"
 +
 +	"github.com/imgproxy/imgproxy/v4/imath"
 +)
@@ -1144,10 +1172,8 @@
 +
 +	// The canvas grows to the bounding box of the rotated image, and padding
 +	// is applied after that.
-+	sin, cos := math.Sincos(r.angle * math.Pi / 180)
-+	sin, cos = math.Abs(sin), math.Abs(cos)
-+	rw := max(float64(r.w)*cos+float64(r.h)*sin, float64(r.padW))
-+	rh := max(float64(r.w)*sin+float64(r.h)*cos, float64(r.padH))
++	rw, rh := rotatedBox(r.w, r.h, r.angle)
++	rw, rh = max(rw, float64(r.padW)), max(rh, float64(r.padH))
 +	// One pixel of tolerance: 4096x4096 at 45 degrees lands exactly on the
 +	// bound, give or take the last bit.
 +	if rw*rh > maxRotatedResolution+1 {
@@ -1168,8 +1194,10 @@
 +}
 --- /dev/null
 +++ internal/processing/rotate_free.go
-@@ -0,0 +1,59 @@
+@@ -0,0 +1,69 @@
 +package processing
++
++import "math"
 +
 +// rotateFree applies a rotation by an angle that is not a multiple of 90.
 +//
@@ -1202,6 +1230,14 @@
 +	return nil
 +}
 +
++// rotatedBox returns the canvas that holds an image of w x h turned by angle
++// degrees. libvips rounds it to whole pixels.
++func rotatedBox(w, h int, angle float64) (float64, float64) {
++	sin, cos := math.Sincos(angle * math.Pi / 180)
++	sin, cos = math.Abs(sin), math.Abs(cos)
++	return float64(w)*cos + float64(h)*sin, float64(w)*sin + float64(h)*cos
++}
++
 +// rotatedKey marks a pass whose image an earlier one rotated by a free angle,
 +// and which is not in memory yet.
 +const rotatedKey = "rotated_by_request"
@@ -1230,7 +1266,7 @@
 +}
 --- /dev/null
 +++ internal/processing/round_corners.go
-@@ -0,0 +1,64 @@
+@@ -0,0 +1,65 @@
 +package processing
 +
 +// roundCorners applies the `circle` and `rounded-corners` options, both of which
@@ -1268,8 +1304,9 @@
 +	if circle {
 +		// OSS clamps a too-large radius to the largest inscribed circle and
 +		// returns a (2r+1)-square, so an odd-sized result is expected even from
-+		// an even-sized source.
-+		radius = min(c.PO.CircleRadius(), (min(w, h)-1)/2)
++		// an even-sized source. DprScale is below 1 where limitScale shrank the
++		// image to IXOSS_MAX_RESULT_DIMENSION: the circle shrinks with it.
++		radius = min(int(float64(c.PO.CircleRadius())*c.DprScale), (min(w, h)-1)/2)
 +		if radius < 1 {
 +			return nil
 +		}

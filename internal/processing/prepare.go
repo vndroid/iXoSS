@@ -177,8 +177,9 @@ func (c *Context) calcScale(width, height int, po ProcessingOptions) {
 }
 
 func (c *Context) calcSizes(widthToScale, heightToScale int, po ProcessingOptions) {
-	c.TargetWidth = imath.Scale(po.Width(), c.DprScale*po.ZoomWidth())
-	c.TargetHeight = imath.Scale(po.Height(), c.DprScale*po.ZoomHeight())
+	// iXoSS: a side that was asked for stays at least 1, since 0 says it was not.
+	c.TargetWidth = max(imath.Scale(po.Width(), c.DprScale*po.ZoomWidth()), min(po.Width(), 1))
+	c.TargetHeight = max(imath.Scale(po.Height(), c.DprScale*po.ZoomHeight()), min(po.Height(), 1))
 
 	c.ScaledWidth = imath.Scale(widthToScale, c.WScale)
 	c.ScaledHeight = imath.Scale(heightToScale, c.HScale)
@@ -234,6 +235,15 @@ func (c *Context) limitScale(widthToScale, heightToScale int, po ProcessingOptio
 	outWidth := imath.MinNonZero(c.ScaledWidth, c.ResultCropWidth)
 	outHeight := imath.MinNonZero(c.ScaledHeight, c.ResultCropHeight)
 
+	// iXoSS: turning the image by a free angle grows its canvas. The sides are
+	// rounded before that adds them up, so aim two pixels lower.
+	aim := maxresultDim
+	if po.RotateFreeEnabled() {
+		w, h := rotatedBox(outWidth, outHeight, po.RotateFree())
+		outWidth, outHeight = imath.Round(w), imath.Round(h)
+		aim = max(maxresultDim-2, 1)
+	}
+
 	if po.ExtendEnabled() {
 		outWidth = max(outWidth, c.TargetWidth)
 		outHeight = max(outHeight, c.TargetHeight)
@@ -247,8 +257,15 @@ func (c *Context) limitScale(widthToScale, heightToScale int, po ProcessingOptio
 	outHeight += imath.ScaleToEven(po.PaddingTop(), c.DprScale)
 	outHeight += imath.ScaleToEven(po.PaddingBottom(), c.DprScale)
 
+	// iXoSS: a circle keeps a square of the image, unless there is no room for
+	// one in a pixel or two.
+	if short := min(outWidth, outHeight); po.CircleEnabled() && min(short, aim) > 2 {
+		outWidth = min(short, 2*po.CircleRadius()+1)
+		outHeight = outWidth
+	}
+
 	if maxresultDim > 0 && (outWidth > maxresultDim || outHeight > maxresultDim) {
-		downScale := float64(maxresultDim) / float64(max(outWidth, outHeight))
+		downScale := float64(aim) / float64(max(outWidth, outHeight))
 
 		c.WScale *= downScale
 		c.HScale *= downScale

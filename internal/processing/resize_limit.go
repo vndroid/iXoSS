@@ -2,7 +2,6 @@ package processing
 
 import (
 	"fmt"
-	"math"
 
 	"github.com/vndroid/iXoSS/internal/imath"
 )
@@ -95,10 +94,8 @@ func (r resizeResult) check() error {
 
 	// The canvas grows to the bounding box of the rotated image, and padding
 	// is applied after that.
-	sin, cos := math.Sincos(r.angle * math.Pi / 180)
-	sin, cos = math.Abs(sin), math.Abs(cos)
-	rw := max(float64(r.w)*cos+float64(r.h)*sin, float64(r.padW))
-	rh := max(float64(r.w)*sin+float64(r.h)*cos, float64(r.padH))
+	rw, rh := rotatedBox(r.w, r.h, r.angle)
+	rw, rh = max(rw, float64(r.padW)), max(rh, float64(r.padH))
 	// One pixel of tolerance: 4096x4096 at 45 degrees lands exactly on the
 	// bound, give or take the last bit.
 	if rw*rh > maxRotatedResolution+1 {

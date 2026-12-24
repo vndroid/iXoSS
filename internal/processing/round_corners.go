@@ -35,8 +35,9 @@ func (p *Processor) roundCorners(c *Context) error {
 	if circle {
 		// OSS clamps a too-large radius to the largest inscribed circle and
 		// returns a (2r+1)-square, so an odd-sized result is expected even from
-		// an even-sized source.
-		radius = min(c.PO.CircleRadius(), (min(w, h)-1)/2)
+		// an even-sized source. DprScale is below 1 where limitScale shrank the
+		// image to IXOSS_MAX_RESULT_DIMENSION: the circle shrinks with it.
+		radius = min(int(float64(c.PO.CircleRadius())*c.DprScale), (min(w, h)-1)/2)
 		if radius < 1 {
 			return nil
 		}

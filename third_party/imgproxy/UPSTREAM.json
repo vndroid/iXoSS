@@ -390,10 +390,10 @@
     },
     {
       "path": "internal/processing/prepare.go",
-      "local_sha256": "1bd36101181fdf336e018278f58d84cb73dcd67733fafdf1f6dd06a54ad0b927",
+      "local_sha256": "bc52de93b7077f1d971fcf73dd981168fc838361f3a7b617272345e9ac960cf7",
       "upstream_path": "processing/prepare.go",
       "upstream_sha256": "65ad789639663301f9ab1a8e41c5163d5b91879cfc5b62ec36b341f97fd40832",
-      "comparison": "identical_after_import_rewrite"
+      "comparison": "modified"
     },
     {
       "path": "internal/processing/processing.go",
@@ -411,7 +411,7 @@
     },
     {
       "path": "internal/processing/resize_limit.go",
-      "local_sha256": "c73079e557d8338bb2ec28e8112a43ad41c3eb0511ab0e086f2343ff4ee1eccb",
+      "local_sha256": "8485c1ec47eb98fdef0f5b9d44913b732cd982529d6ec40622656a052caee70f",
       "upstream_path": null,
       "comparison": "local_only"
     },
@@ -431,13 +431,13 @@
     },
     {
       "path": "internal/processing/rotate_free.go",
-      "local_sha256": "41da452ce39b7e97f22c4590dc118fe4e0984afa726b47a982bad28c380d2b97",
+      "local_sha256": "50262d07253719c618745cf8bdeb4a3050fcbf23cd24e9b7403e0f59ba370a3d",
       "upstream_path": null,
       "comparison": "local_only"
     },
     {
       "path": "internal/processing/round_corners.go",
-      "local_sha256": "7584964d5c36e212d680778d481ed48b5563e5bc791de83078137b9b384f836e",
+      "local_sha256": "7a31a21feeef05627a1b8a8b2975e5124297ba8c5960aaa20c3d896ce92775d9",
       "upstream_path": null,
       "comparison": "local_only"
     },
@@ -692,8 +692,8 @@
     }
   ],
   "summary": {
-    "identical_after_import_rewrite": 45,
-    "modified": 37,
+    "identical_after_import_rewrite": 44,
+    "modified": 38,
     "local_only": 9
   },
   "components": [
@@ -768,5 +768,5 @@
       "sha256": "b6c3b704f1b320add27ab41da2a954805a8cf4ff1509c5fd5b7397ef7595e951"
     }
   ],
-  "port_diff_sha256": "123d3ce36e576e8fd61bd655ab203755f66220166ab6f34ccf328dddbd9747c0"
+  "port_diff_sha256": "ed62bdd306211d74b06fec979ad01f1af0be39f39c553e47912fedc839e33ed6"
 }
