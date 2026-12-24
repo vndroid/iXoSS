@@ -2370,7 +2370,91 @@
 +	}
 +	Cleanup()
 +
-@@ -138,0 +148,23 @@
+@@ -98,0 +108,23 @@
++// healthProbe is one vips_health call. A call stuck inside libvips cannot be
++// abandoned, so Health joins the probe in flight instead of starting another:
++// a wedged libvips then holds one thread, not one more per health check.
++type healthProbe struct {
++	started time.Time
++	done    chan struct{}
++	err     error
++}
++
++var (
++	healthMu      sync.Mutex
++	healthRunning *healthProbe
++
++	// Variables so tests can stand in a probe that does not return.
++	healthCheck = func() error {
++		if C.vips_health() != 0 {
++			return Error()
++		}
++		return nil
++	}
++	healthTimeout = 5 * time.Second
++)
++
+@@ -100 +132,23 @@
+-	timer := time.NewTimer(5 * time.Second)
++	healthMu.Lock()
++	p := healthRunning
++	if p == nil {
++		p = &healthProbe{started: time.Now(), done: make(chan struct{})}
++		healthRunning = p
++
++		go func() {
++			runtime.LockOSThread()
++			defer runtime.UnlockOSThread()
++
++			defer Cleanup()
++
++			p.err = healthCheck()
++
++			healthMu.Lock()
++			healthRunning = nil
++			healthMu.Unlock()
++			close(p.done)
++		}()
++	}
++	healthMu.Unlock()
++
++	timer := time.NewTimer(healthTimeout)
+@@ -103,17 +156,0 @@
+-	done := make(chan struct{})
+-
+-	var err error
+-
+-	go func(done chan struct{}) {
+-		runtime.LockOSThread()
+-		defer runtime.UnlockOSThread()
+-
+-		defer Cleanup()
+-
+-		if C.vips_health() != 0 {
+-			err = Error()
+-		}
+-
+-		close(done)
+-	}(done)
+-
+@@ -121,2 +158,2 @@
+-	case <-done:
+-		return err
++	case <-p.done:
++		return p.err
+@@ -127,0 +165,11 @@
++// HealthProbeAge reports how long the health probe in flight has been inside
++// libvips, or zero when none is.
++func HealthProbeAge() time.Duration {
++	healthMu.Lock()
++	defer healthMu.Unlock()
++	if healthRunning == nil {
++		return 0
++	}
++	return time.Since(healthRunning.started)
++}
++
+@@ -138,0 +187,23 @@
 +// loadError reports a failed load as the source's fault even when libvips
 +// gave no reason. Its PNG loader passes libpng errors to g_warning only
 +// (vipspng.c), so a PNG cut off after its header fails with an empty error
@@ -2394,7 +2478,7 @@
 +// wrapped it in, and the bytes are a bare TIFF block.
 +const MetaEXIF = "exif-data"
 +
-@@ -140,0 +173,17 @@
+@@ -140,0 +212,17 @@
 +}
 +
 +// operationHasArgument reports whether a loader or saver takes an argument of
@@ -2412,10 +2496,10 @@
 +// tiffload_source. The loader itself consults the same answer on the C side.
 +func tiffSupportsUnlimited() bool {
 +	return C.vips_tiffload_supports_unlimited() != 0
-@@ -165,2 +213,0 @@
+@@ -165,2 +252,0 @@
 -	case imagetype.SVG:
 -		sup = hasOperation("svgload_source")
-@@ -177,0 +225,15 @@
+@@ -177,0 +264,15 @@
 +// SupportsSave reports whether this build can actually produce it.
 +//
 +// Not whether the saver operation was compiled in — that is a weaker question,
@@ -2431,7 +2515,7 @@
 +// So the answer comes from encoding an image: 32x32, once per format, cached.
 +// Init warms the whole set, so no request pays for it. It is the only version of
 +// this question that cannot lie.
-@@ -183,2 +245,10 @@
+@@ -183,2 +284,10 @@
 -	sup := false
 -
 +	sup := hasSaveOperation(it) && probeSave(it)
@@ -2444,31 +2528,31 @@
 +// hasSaveOperation reports whether the saver was compiled in at all. Cheap, and
 +// it spares probeSave from formats that have no chance.
 +func hasSaveOperation(it imagetype.Type) bool {
-@@ -187 +257 @@
+@@ -187 +296 @@
 -		sup = hasOperation("jpegsave_target")
 +		return hasOperation("jpegsave_target")
-@@ -189 +259 @@
+@@ -189 +298 @@
 -		sup = hasOperation("jxlsave_target")
 +		return hasOperation("jxlsave_target")
-@@ -191 +261 @@
+@@ -191 +300 @@
 -		sup = hasOperation("pngsave_target")
 +		return hasOperation("pngsave_target")
-@@ -193 +263 @@
+@@ -193 +302 @@
 -		sup = hasOperation("webpsave_target")
 +		return hasOperation("webpsave_target")
-@@ -195 +265 @@
+@@ -195 +304 @@
 -		sup = hasOperation("gifsave_target")
 +		return hasOperation("gifsave_target")
-@@ -197 +267 @@
+@@ -197 +306 @@
 -		sup = hasOperation("heifsave_target")
 +		return hasOperation("heifsave_target")
-@@ -199 +269 @@
+@@ -199 +308 @@
 -		sup = hasOperation("bmpsave_target")
 +		return hasOperation("bmpsave_target")
-@@ -201 +271 @@
+@@ -201 +310 @@
 -		sup = hasOperation("tiffsave_target")
 +		return hasOperation("tiffsave_target")
-@@ -203,6 +273,62 @@
+@@ -203,6 +312,62 @@
 -		sup = hasOperation("icosave_target")
 -	}
 -
@@ -2537,13 +2621,13 @@
 +		}
 +	}
 +	return out
-@@ -235,0 +362,5 @@
+@@ -235,0 +401,5 @@
 +}
 +
 +// Bands is the number of channels per pixel, alpha included.
 +func (img *Image) Bands() int {
 +	return int(img.VipsImage.Bands)
-@@ -264,3 +395,38 @@
+@@ -264,3 +434,38 @@
 -	var tmp *C.VipsImage
 -
 -	source := newVipsImgproxySource(imgdata.Reader())
@@ -2585,10 +2669,10 @@
 +	var tmp *C.VipsImage
 +
 +	source := newVipsImgproxySource(reader)
-@@ -284,2 +449,0 @@
+@@ -284,2 +488,0 @@
 -	case imagetype.SVG:
 -		err = C.vips_svgload_source_go(source, &tmp, lo)
-@@ -298,3 +462,4 @@
+@@ -298,3 +501,4 @@
 -		return Error()
 -	}
 -
@@ -2596,7 +2680,7 @@
 +	}
 +
 +	watchRoot(tmp)
-@@ -328,3 +493,4 @@
+@@ -328,3 +532,4 @@
 -		return Error()
 -	}
 -
@@ -2604,22 +2688,22 @@
 +	}
 +
 +	watchRoot(tmp)
-@@ -339 +505 @@
+@@ -339 +544 @@
 -	o *options.Options,
 +	ov SaveOverrides,
-@@ -347 +513 @@
+@@ -347 +552 @@
 -	so := newSaveOptions(o)
 +	so := newSaveOptions(ov)
-@@ -527,0 +694,3 @@
+@@ -527,0 +733,3 @@
 +	if size > math.MaxInt32 {
 +		return nil, newVipsError("blob is too large")
 +	}
-@@ -547,0 +717,4 @@
+@@ -547,0 +756,4 @@
 +	if len(value) == 0 {
 +		return
 +	}
 +
-@@ -612,0 +786,120 @@
+@@ -612,0 +825,120 @@
 +// AverageHue returns the mean colour of the image, in sRGB.
 +//
 +// It answers OSS's `image/average-hue`. Transparency is weighted rather than
@@ -2740,7 +2824,7 @@
 +	return nil
 +}
 +
-@@ -718,0 +1012,33 @@
+@@ -718,0 +1051,33 @@
 +// Linear applies out = in*a + b to the colour bands, leaving alpha untouched.
 +//
 +// It is the primitive behind brightness and contrast: both are linear, so a
@@ -2774,7 +2858,7 @@
 +	return nil
 +}
 +
-@@ -840,0 +1167,2 @@
+@@ -840,0 +1206,2 @@
 +	// The copy has no upstream links, so it does not inherit a watch.
 +	watchRoot(tmp)
 --- upstream/vips/vips.h

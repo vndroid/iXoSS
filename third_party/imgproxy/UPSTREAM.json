@@ -635,7 +635,7 @@
     },
     {
       "path": "internal/vips/vips.go",
-      "local_sha256": "dfdb4bf41c739673938996aacf8c1531954668ff6be1e5117098cc9ffb72c2dd",
+      "local_sha256": "cde81f66ca8000017ba0e1dc00d512b7810ab0ac1c0ddc7aba08bd2636c91579",
       "upstream_path": "vips/vips.go",
       "upstream_sha256": "b8ae37055db446e69a7579446077f745dd696f824833e90baa69ed43616febd6",
       "comparison": "modified"
@@ -750,5 +750,5 @@
       "sha256": "b6c3b704f1b320add27ab41da2a954805a8cf4ff1509c5fd5b7397ef7595e951"
     }
   ],
-  "port_diff_sha256": "752ec12c65bc8db0603e52a0e308fa7e2b9719947b5becb924ba96b2c5e51906"
+  "port_diff_sha256": "4fd41ad77603f16947bc6e87f741f621c765f919906e9f599cc5bff783dead04"
 }

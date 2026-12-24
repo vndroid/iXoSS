@@ -109,33 +109,72 @@ func Shutdown() {
 	C.vips_shutdown()
 }
 
+// healthProbe is one vips_health call. A call stuck inside libvips cannot be
+// abandoned, so Health joins the probe in flight instead of starting another:
+// a wedged libvips then holds one thread, not one more per health check.
+type healthProbe struct {
+	started time.Time
+	done    chan struct{}
+	err     error
+}
+
+var (
+	healthMu      sync.Mutex
+	healthRunning *healthProbe
+
+	// Variables so tests can stand in a probe that does not return.
+	healthCheck = func() error {
+		if C.vips_health() != 0 {
+			return Error()
+		}
+		return nil
+	}
+	healthTimeout = 5 * time.Second
+)
+
 func Health() error {
-	timer := time.NewTimer(5 * time.Second)
+	healthMu.Lock()
+	p := healthRunning
+	if p == nil {
+		p = &healthProbe{started: time.Now(), done: make(chan struct{})}
+		healthRunning = p
+
+		go func() {
+			runtime.LockOSThread()
+			defer runtime.UnlockOSThread()
+
+			defer Cleanup()
+
+			p.err = healthCheck()
+
+			healthMu.Lock()
+			healthRunning = nil
+			healthMu.Unlock()
+			close(p.done)
+		}()
+	}
+	healthMu.Unlock()
+
+	timer := time.NewTimer(healthTimeout)
 	defer timer.Stop()
 
-	done := make(chan struct{})
-
-	var err error
-
-	go func(done chan struct{}) {
-		runtime.LockOSThread()
-		defer runtime.UnlockOSThread()
-
-		defer Cleanup()
-
-		if C.vips_health() != 0 {
-			err = Error()
-		}
-
-		close(done)
-	}(done)
-
 	select {
-	case <-done:
-		return err
+	case <-p.done:
+		return p.err
 	case <-timer.C:
 		return context.DeadlineExceeded
 	}
+}
+
+// HealthProbeAge reports how long the health probe in flight has been inside
+// libvips, or zero when none is.
+func HealthProbeAge() time.Duration {
+	healthMu.Lock()
+	defer healthMu.Unlock()
+	if healthRunning == nil {
+		return 0
+	}
+	return time.Since(healthRunning.started)
 }
 
 func Cleanup() {
