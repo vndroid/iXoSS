@@ -169,6 +169,13 @@ Where strangers can add files to `IXOSS_ROOT`, lower it or set
 the container's memory in any case, as [compose.example.yaml](compose.example.yaml)
 does, so that running out kills this container and not another one on the host.
 
+The source comes on top of these figures where it is held in memory as a whole:
+in HEIC, AVIF, WebP and JPEG XL files, and by `trim`, `blur`, `circle`,
+`rounded-corners` or a free `rotate` in front of a `resize`. That is 4 bytes per
+pixel with alpha, and about 7 for JPEG XL. On images of 40 MP, with
+`IXOSS_MAX_RESULT_DIMENSION` at 4096, the heaviest requests we tried took 779 MiB,
+or 896 MiB for a JPEG XL file, so that 1 GiB per slot was enough.
+
 The single-dimension rows are the remaining gap: OSS refuses a source wider or
 taller than 30,000 px, and 4,096 px for `rotate`; iXoSS enforces neither, so it
 accepts shapes OSS would reject.

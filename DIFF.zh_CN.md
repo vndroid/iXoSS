@@ -156,6 +156,12 @@ OSS 没有文档化的此类限制，因此 OSS 能渲染的更长文字在这�
 限制容器的内存，如 [compose.example.yaml](compose.example.yaml) 所示，这样内存耗尽时被终止的
 是本容器，而不是同一主机上的其他容器。
 
+源图需要整张放在内存里时，还要在上述数值之外再加上源图本身：HEIC、AVIF、WebP 和 JPEG XL
+文件都是如此，`resize` 之前有 `trim`、`blur`、`circle`、`rounded-corners` 或任意角度的
+`rotate` 时也是。带 alpha 时每像素 4 字节，JPEG XL 约 7 字节。对 40 MP 的图像，
+`IXOSS_MAX_RESULT_DIMENSION` 设为 4096 时，测过的最重请求占用 779 MiB，JPEG XL 文件为
+896 MiB，因此每个处理名额 1 GiB 就够了。
+
 单维度行是剩余的差距：OSS 拒绝宽度或高度超过 30,000 px 的源，
 `rotate` 为 4,096 px；iXoSS 都不强制执行，因此它接受 OSS 会拒绝的形状。
 
