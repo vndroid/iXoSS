@@ -41,6 +41,10 @@ type Source interface {
 
 	// Describe names the root directory, for startup logs and nothing else.
 	Describe() string
+
+	// Close releases the root. Only the owner calls it: the server, not
+	// the watermark provider that shares the source.
+	Close() error
 }
 
 // Info identifies an object well enough to build a cache key from it, without
