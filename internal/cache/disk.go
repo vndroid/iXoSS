@@ -16,6 +16,7 @@ package cache
 
 import (
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -126,11 +127,17 @@ func (g Generation) path(k Key) string {
 	return filepath.Join(g.disk.generationRoot(g.id), s[:2], s[2:4], s[4:])
 }
 
-// A single atomic cache file contains a magic value, digest and image bytes.
-// Legacy files are misses, so hits never hash image contents.
-const headerSize = 40
+// A single atomic cache file contains a magic value, the length of the image,
+// its digest and its bytes. Legacy files are misses, so hits never hash image
+// contents. The length finds a file cut short, which a crash of the host can
+// leave behind because entries are not synced.
+const headerSize = 48
 
-var cacheMagic = [8]byte{'I', 'X', 'O', 'S', 'S', 'C', '2', 0}
+var cacheMagic = [8]byte{'I', 'X', 'O', 'S', 'S', 'C', '3', 0}
+
+// lengthlessMagic starts the entries written up to 0.8.1, which had no length.
+// They are misses, but still recognized as ours when a purge deletes files.
+var lengthlessMagic = [8]byte{'I', 'X', 'O', 'S', 'S', 'C', '2', 0}
 
 // Entry exposes only image bytes; the digest header is hidden from readers.
 type Entry struct {
@@ -174,13 +181,17 @@ func (g Generation) Get(k Key) (*Entry, error) {
 		f.Close()
 		return nil, ErrMiss
 	}
+	size := st.Size() - headerSize
+	if binary.BigEndian.Uint64(header[8:]) != uint64(size) {
+		f.Close()
+		return nil, ErrMiss
+	}
 	if used := atime(st); time.Since(used) > touchAfter {
 		// Best effort: an entry evicted meanwhile has nothing to renew.
 		_ = os.Chtimes(f.Name(), time.Now(), st.ModTime())
 	}
-	size := st.Size() - headerSize
 	return &Entry{File: f, reader: io.NewSectionReader(f, headerSize, size), Size: size,
-		ETag: fmt.Sprintf(`"%x"`, header[8:])}, nil
+		ETag: fmt.Sprintf(`"%x"`, header[16:])}, nil
 }
 
 // Put stores b under k.
@@ -203,7 +214,11 @@ func (g Generation) Put(k Key, b []byte) error {
 
 func writeEntry(tmp *os.File, b []byte) error {
 	digest := sha256.Sum256(b)
-	if _, err := tmp.Write(append(cacheMagic[:], digest[:]...)); err != nil {
+	header := make([]byte, 0, headerSize)
+	header = append(header, cacheMagic[:]...)
+	header = binary.BigEndian.AppendUint64(header, uint64(len(b)))
+	header = append(header, digest[:]...)
+	if _, err := tmp.Write(header); err != nil {
 		tmp.Close()
 		return err
 	}
@@ -239,7 +254,8 @@ func (g Generation) finish(name, temp string, size int64, writeErr error) error 
 		return err
 	}
 
-	// Entries lost to a crash are recomputed, so avoid fsync on every write.
+	// Entries lost or cut short by a crash are recomputed, so avoid fsync on
+	// every write.
 	if err := os.Rename(temp, name); err != nil {
 		return err
 	}

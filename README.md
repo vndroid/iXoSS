@@ -1578,8 +1578,10 @@ requests. Original requests without processing options always return original
 bytes; they can contain EXIF/GPS. Disabling both stripping settings permits the
 identity shortcut on cache misses and retains all original metadata.
 
-Processed cache files atomically store a SHA-256 digest followed by image bytes.
-Cache hits read the saved digest for strong ETags; they do not rehash the image.
+Processed cache files atomically store the image's length and SHA-256 digest
+followed by its bytes. Cache hits read the saved digest for strong ETags; they do
+not rehash the image. A file whose size does not match the length, as a power
+loss can leave behind, is a miss and is made again.
 The format, processing settings and libvips encoder settings are part of cache
 identity. Settings that cannot change a successful result are not:
 `IXOSS_VIPS_LEAK_CHECK`, `IXOSS_VIPS_CACHE_TRACE` and `IXOSS_TIFF_UNLIMITED`,
@@ -1587,5 +1589,5 @@ so toggling them keeps existing entries.
 `IXOSS_PNG_UNLIMITED` is excluded only while metadata is stripped: with
 `IXOSS_STRIP_METADATA=false` it decides whether more than 20 PNG text chunks
 reach the output. Upgrades or configuration changes can leave unused entries.
-The byte limit counts the digest header as well as the image. Use a filesystem
+The byte limit counts this header as well as the image. Use a filesystem
 quota to bound filesystem overhead and the footprint of open, deleted files.

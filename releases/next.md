@@ -26,6 +26,8 @@
   WebP a PNG where the source format, such as JPEG, cannot hold the
   transparent corners. It gave a JPEG with white ones, against what the
   README says.
+- A cached result cut short by a power loss or a crash of the host is made
+  again. It was served as a complete `200` with the ETag of the whole image.
 
 ## Security
 
@@ -44,6 +46,7 @@
 
 - If you ran with `IXOSS_LOG_LEVEL=debug`, earlier logs may hold tokens from
   the `Referer` header. Delete those logs or restrict access to them.
-- Animated results of `format,auto` cached as GIF for clients that accept AVIF
-  stay in use until they are evicted. Purge the cache to have them made again
-  as WebP; every other result is then made again too.
+- The disk cache starts empty, because its files have a new format: each result
+  is made again when it is first asked for, so expect more CPU use at first.
+  The old files are no longer read. They count towards
+  `IXOSS_CACHE_MAX_BYTES` until they are evicted or the cache is purged.

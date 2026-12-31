@@ -336,7 +336,7 @@ func (d *Disk) discardEntries(id string, stop <-chan struct{}) (bool, error) {
 		if err != nil {
 			return err
 		}
-		if magic != cacheMagic {
+		if magic != cacheMagic && magic != lengthlessMagic {
 			return nil
 		}
 		if err := root.Remove(relative); err == nil {
