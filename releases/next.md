@@ -38,6 +38,9 @@
   `g_east` without an offset sits on the centre line, as on OSS. The default
   offset of 10 px, meant for edges, moved it 10 px right or down, or both.
   Offsets given in the request work as before.
+- `rounded-corners`, `blur` and `pixelate` shrink with a result that
+  `IXOSS_MAX_RESULT_DIMENSION` scales down, as `circle` does. Their pixel sizes
+  were kept, so the smaller the bound, the stronger the effect.
 
 ## Security
 

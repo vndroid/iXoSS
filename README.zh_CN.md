@@ -464,7 +464,7 @@ Docker 镜像使用 libvips 8.19.0 和支持 APNG 的 libpng，转换为 WebP �
 | `IXOSS_MAX_ANIMATION_FRAMES` | `300` | 拒绝超过此长度的动画 |
 | `IXOSS_MAX_SRC_RESOLUTION` | `250` *（百万像素）* | 拒绝像素数超过此值的源图和输出，动画计入所有帧 |
 | `IXOSS_MAX_ANIMATION_FRAME_RESOLUTION` | `0` *（关闭）* | 另外拒绝任一帧超过此百万像素数的动画 |
-| `IXOSS_MAX_RESULT_DIMENSION` | `0` *（关闭）* | 缩小输出，使任一边不超过此像素数 |
+| `IXOSS_MAX_RESULT_DIMENSION` | `0` *（关闭）* | 缩小输出，使任一边不超过此像素数；`circle`、`rounded-corners`、`blur` 和 `pixelate` 随之缩小 |
 | `IXOSS_MAX_WATERMARK_RESOLUTION` | `8` *（百万像素）* | 拒绝超过此像素数的水印——参见[水印限制](#水印限制) |
 | `IXOSS_MAX_WATERMARK_BYTES` | `16777216` | 拒绝线路上大于此值的水印 |
 | `IXOSS_WATERMARK_CACHE_BYTES` | `67108864` | 水印缓存可持有的总内存 |

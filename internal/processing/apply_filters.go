@@ -4,6 +4,8 @@
 
 package processing
 
+import "math"
+
 func (p *Processor) applyFilters(c *Context) error {
 	blur := c.PO.Blur()
 	sharpen := c.PO.Sharpen()
@@ -12,6 +14,12 @@ func (p *Processor) applyFilters(c *Context) error {
 	if blur == 0 && sharpen == 0 && pixelate <= 1 {
 		return nil
 	}
+
+	// iXoSS: DprScale is below 1 where limitScale shrank the image to
+	// IXOSS_MAX_RESULT_DIMENSION. Blur and pixelate by as much of the picture as
+	// without it, and never by less: pixelate is there to make things unreadable.
+	blur *= c.DprScale
+	pixelate = int(math.Ceil(float64(pixelate) * c.DprScale))
 
 	if err := c.Img.CopyMemory(); err != nil {
 		return err

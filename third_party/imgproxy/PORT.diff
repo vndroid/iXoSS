@@ -359,6 +359,18 @@
 +
 +	return c.Img.Linear(contrast, 127.5*(1-contrast)+brightness)
 +}
+--- upstream/processing/apply_filters.go
++++ internal/processing/apply_filters.go
+@@ -1,0 +2,2 @@
++
++import "math"
+@@ -10,0 +13,6 @@
++
++	// iXoSS: DprScale is below 1 where limitScale shrank the image to
++	// IXOSS_MAX_RESULT_DIMENSION. Blur and pixelate by as much of the picture as
++	// without it, and never by less: pixelate is there to make things unreadable.
++	blur *= c.DprScale
++	pixelate = int(math.Ceil(float64(pixelate) * c.DprScale))
 --- upstream/processing/config.go
 +++ internal/processing/config.go
 @@ -10 +9,0 @@
@@ -1276,8 +1288,10 @@
 +}
 --- /dev/null
 +++ internal/processing/round_corners.go
-@@ -0,0 +1,65 @@
+@@ -0,0 +1,68 @@
 +package processing
++
++import "github.com/imgproxy/imgproxy/v4/imath"
 +
 +// roundCorners applies the `circle` and `rounded-corners` options, both of which
 +// end up as an alpha mask over the finished image.
@@ -1327,8 +1341,9 @@
 +		}
 +	} else {
 +		// A radius of half the shorter side is a full arc on that axis; beyond
-+		// that the shape stops changing, so OSS clamps there too.
-+		radius = min(c.PO.RoundedCornersRadius(), min(w, h)/2)
++		// that the shape stops changing, so OSS clamps there too. The radius
++		// shrinks with the image, as above.
++		radius = min(imath.Round(float64(c.PO.RoundedCornersRadius())*c.DprScale), min(w, h)/2)
 +		if radius < 1 {
 +			return nil
 +		}

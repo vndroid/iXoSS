@@ -1,5 +1,7 @@
 package processing
 
+import "github.com/vndroid/iXoSS/internal/imath"
+
 // roundCorners applies the `circle` and `rounded-corners` options, both of which
 // end up as an alpha mask over the finished image.
 //
@@ -48,8 +50,9 @@ func (p *Processor) roundCorners(c *Context) error {
 		}
 	} else {
 		// A radius of half the shorter side is a full arc on that axis; beyond
-		// that the shape stops changing, so OSS clamps there too.
-		radius = min(c.PO.RoundedCornersRadius(), min(w, h)/2)
+		// that the shape stops changing, so OSS clamps there too. The radius
+		// shrinks with the image, as above.
+		radius = min(imath.Round(float64(c.PO.RoundedCornersRadius())*c.DprScale), min(w, h)/2)
 		if radius < 1 {
 			return nil
 		}
