@@ -218,6 +218,21 @@ func parseWatermark(a Action) (*Watermark, error) {
 		}
 	}
 
+	// The default offset is a distance from an edge, and a centred axis has
+	// none to be measured from.
+	switch w.Gravity {
+	case processing.GravityNorth, processing.GravityCenter, processing.GravitySouth:
+		if !seen["x"] {
+			w.X = 0
+		}
+	}
+	switch w.Gravity {
+	case processing.GravityWest, processing.GravityCenter, processing.GravityEast:
+		if !seen["y"] && !seen["voffset"] {
+			w.Y = 0
+		}
+	}
+
 	return w, w.validate(seen)
 }
 

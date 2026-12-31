@@ -34,6 +34,10 @@
 - `trim` with `eh_1` or `ev_1` keeps the sides equal that the caller sees. On
   an image its EXIF orientation turns by 90 degrees, such as a photo taken
   upright, `eh_1` acted on the top and bottom and `ev_1` on the left and right.
+- A watermark anchored at `g_center`, `g_north`, `g_south`, `g_west` or
+  `g_east` without an offset sits on the centre line, as on OSS. The default
+  offset of 10 px, meant for edges, moved it 10 px right or down, or both.
+  Offsets given in the request work as before.
 
 ## Security
 

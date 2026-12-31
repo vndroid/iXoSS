@@ -291,8 +291,8 @@ parameter OSS documents is accepted.
 | `text_` | base64url of UTF-8 text, at most 7 CJK or 14 other characters |
 | `t_0..100` | opacity, default 100 |
 | `g_` | anchor, default `se` |
-| `x_`/`y_0..4096` | offset from the anchored edges, default 10 |
-| `voffset_-1000..1000` | offset from the centre line, for the middle row of anchors |
+| `x_`/`y_0..4096` | offset from the anchored edges, default 10; from the centre line where the anchor is centred, default 0 |
+| `voffset_-1000..1000` | offset from the centre line, for the middle row of anchors, default 0 |
 | `P_1..100` | scale an image watermark to a percentage of the base image |
 | `fill_0|1` | tile the watermark across the whole image |
 | `padx_`/`pady_0..4096` | gaps between tiles |
