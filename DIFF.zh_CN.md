@@ -32,6 +32,15 @@ OSS 自己列表中的每个操作都已实现：`resize`、`crop`、`indexcrop`
 | `GET /readyz` | 就绪探针：libvips、源目录和缓存目录；免签名。 |
 | `IXOSS_METRICS_BIND` | 可选，在独立监听地址提供 Prometheus 指标。 |
 
+## 裁剪
+
+| 情况 | OSS | iXoSS |
+|---|---|---|
+| `crop` 超出图像边缘 | 裁到边缘为止，结果小于请求的尺寸 | 把裁剪框移回图像内，结果保持请求的尺寸。对 400 px 宽的图像，`crop,x_350,w_100,h_100` 返回第 300 到 400 列，宽 100 px；OSS 返回 50 px。 |
+| `crop` 起点在图像之外 | `400 BadRequest`，`Advance cut's position is out of image.` | `200`，同样移回图像内：对同一图像，`x_500` 也返回第 300 到 400 列 |
+
+裁剪尺寸大于图像时，两者都限制到图像大小。
+
 ## 格式转换
 
 | 情况 | OSS | iXoSS |

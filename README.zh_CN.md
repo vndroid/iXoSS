@@ -152,6 +152,8 @@ GET 和 HEAD 共享原始文件的弱 ETag 和长度，包括 `304` 条件响应
 **`crop`** — `w_`/`h_` 尺寸、`x_`/`y_` 偏移、`g_` 锚点
 （`nw` *（默认）* `north` `ne` `west` `center` `east` `sw` `south` `se`）。
 裁剪区域大于图像时会被限制到图像范围内，与 OSS 一致。
+超出图像边缘的裁剪框会移回图像内，而 OSS 会裁短或返回 `400`：参见
+[DIFF.zh_CN.md](DIFF.zh_CN.md#裁剪)。
 
 **`rotate`** — `0..360`，顺时针，与 OSS 一致。
 

@@ -190,7 +190,9 @@ not final.
 
 **`crop`** — `w_`/`h_` size, `x_`/`y_` offset, `g_` anchor
 (`nw` *(default)* `north` `ne` `west` `center` `east` `sw` `south` `se`).
-A crop larger than the image is clamped to the image, as in OSS.
+A crop larger than the image is clamped to the image, as in OSS. One that reaches
+past an edge is moved back inside, where OSS cuts it short or answers `400`: see
+[DIFF.md](DIFF.md#crop).
 
 **`rotate`** — `0..360`, clockwise, as in OSS.
 

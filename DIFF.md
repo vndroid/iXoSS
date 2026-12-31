@@ -34,6 +34,15 @@ through `IXOSS_STYLES` rather than the OSS console.
 | `GET /readyz` | Readiness probe: libvips, source directory and cache directory; exempt from signing. |
 | `IXOSS_METRICS_BIND` | Optional Prometheus metrics on a separate listener. |
 
+## Crop
+
+| Case | OSS | iXoSS |
+|---|---|---|
+| `crop` reaching past an edge of the image | Cut off at the edge, so the result is smaller than asked for | Moved back inside, so the result keeps the size asked for. On a 400 px wide image `crop,x_350,w_100,h_100` returns the columns 300 to 400, 100 px wide; OSS returns 50 px. |
+| `crop` starting outside the image | `400 BadRequest`, `Advance cut's position is out of image.` | `200`, moved back inside in the same way: `x_500` on that image also returns the columns 300 to 400 |
+
+A crop larger than the image is clamped to it on both.
+
 ## Format conversion
 
 | Case | OSS | iXoSS |
