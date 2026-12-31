@@ -348,7 +348,8 @@ available format with the client's highest `q` value — AVIF wins ties over Web
 — then falls back to the source's own format, and sets `Vary: Accept`. It exists
 because the alternative is a `<picture>` element with an AVIF `<source>` and a
 fallback, hand-written at every call site and stale the moment browser support
-moves.
+moves. Of several `format` actions in a chain the last one counts, `auto`
+included.
 
 Wildcards are ignored on purpose: every browser sends `*/*`, and treating that
 as "AVIF is fine" would send AVIF to clients that cannot read it. JPEG XL is not

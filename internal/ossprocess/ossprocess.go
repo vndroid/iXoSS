@@ -296,15 +296,34 @@ func OSSFormatName(t imagetype.Type) string {
 // site and stale the moment browser support moves.
 const FormatAuto = "auto"
 
-// IsAutoFormat reports whether the chain asks for content-negotiated output.
+// IsAutoFormat reports whether the chain asks for content-negotiated output. Of
+// several format actions the last one counts.
 func (c *Chain) IsAutoFormat() bool {
+	auto := false
 	for _, a := range c.Actions {
-		if a.Name == "format" && len(a.Params) == 1 &&
-			strings.ToLower(a.Params[0].Value) == FormatAuto {
+		if a.Name == "format" {
+			auto = a.isAuto()
+		}
+	}
+	return auto
+}
+
+// AutoReplacesFormat reports whether a format,auto follows another format. Up to
+// 0.8.1 which of the two counted depended on what the client accepted.
+func (c *Chain) AutoReplacesFormat() bool {
+	if !c.IsAutoFormat() {
+		return false
+	}
+	for _, a := range c.Actions {
+		if a.Name == "format" && !a.isAuto() {
 			return true
 		}
 	}
 	return false
+}
+
+func (a Action) isAuto() bool {
+	return len(a.Params) == 1 && strings.ToLower(a.Params[0].Value) == FormatAuto
 }
 
 // FixedOutputFormat reports a format whose MIME type is known before decoding
@@ -446,6 +465,8 @@ func (c *Chain) Apply(o *options.Options, srcW, srcH int, srcFormat imagetype.Ty
 			}
 			if t != imagetype.Unknown {
 				o.Set(keys.Format, t)
+			} else {
+				o.Delete(keys.Format)
 			}
 
 		case "quality":

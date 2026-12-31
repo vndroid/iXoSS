@@ -17,6 +17,10 @@
 - `format,auto` turns an animation into WebP for a client that accepts both
   AVIF and WebP, as it does for one that accepts WebP alone. It kept the
   source format, usually GIF, because AVIF cannot hold an animation.
+- Of several `format` actions the last one counts, `format,auto` included.
+  With `format,auto` and a fixed format in one chain, in either order, a
+  client that accepts AVIF or WebP got the fixed format and any other client
+  the source's.
 
 ## Security
 

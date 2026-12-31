@@ -54,6 +54,12 @@ func TestAutoFormat(t *testing.T) {
 		{"moving.gif", "format,auto", []string{"*/*"}, gif},
 		{"still.gif", "format,auto", both, avif},
 		{"still.gif", "format,auto", []string{"image/avif"}, avif},
+
+		// Of several formats the last one counts, whatever the client accepts.
+		{"photo.jpg", "format,png/format,auto", both, avif},
+		{"photo.jpg", "format,png/format,auto", []string{"*/*"}, jpeg},
+		{"photo.jpg", "format,auto/format,png", both, png},
+		{"photo.jpg", "format,auto/format,png", []string{"*/*"}, png},
 	} {
 		r := httptest.NewRequest(http.MethodGet, "/"+tc.name+"?x-oss-process=image/"+tc.chain, nil)
 		for _, line := range tc.accept {
