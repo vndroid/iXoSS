@@ -513,7 +513,7 @@ Docker 镜像使用 libvips 8.19.0 和支持 APNG 的 libpng，转换为 WebP �
 `referer`、`accept`、`accept-encoding`、`origin`、`range`、`if-none-match`、
 `if-modified-since`、`forwarded`、`x-forwarded-host`、`x-forwarded-proto`、
 `x-forwarded-port`、`x-real-ip`、`via`），以及响应的 `resp_content-type` 和
-`resp_etag`。`Authorization`、`Cookie` 等其他请求头一律不记录。
+`resp_etag`。`referer` 去掉查询参数、片段和用户信息后再记录。`Authorization`、`Cookie` 等其他请求头一律不记录。
 
 **探针。** `GET /healthz` 为存活探针：libvips 可用。`GET /readyz` 为就绪探针：
 libvips 可用、`IXOSS_ROOT` 可列目录、启用缓存时 `IXOSS_CACHE_DIR` 可写入文件。

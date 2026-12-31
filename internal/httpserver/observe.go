@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -160,7 +161,8 @@ var debugHeaders = []string{
 // requestDetails describes where a request arrived and what the client sent,
 // for tracing a request through proxies and CDNs. Query values other than
 // x-oss-process are not logged, only their names: x-ixoss-signature is a
-// credential, and so may be the tokens other systems append.
+// credential, and so may be the tokens other systems append. The page a request
+// came from has a query of its own, which is left out for the same reason.
 func requestDetails(r *http.Request, rec *responseRecorder) []slog.Attr {
 	attrs := []slog.Attr{
 		slog.String("host", clip(r.Host)),
@@ -181,6 +183,9 @@ func requestDetails(r *http.Request, rec *responseRecorder) []slog.Attr {
 	}
 	for _, h := range debugHeaders {
 		if v := r.Header.Values(h); len(v) > 0 {
+			if h == "Referer" {
+				v = []string{redactReferer(v[0])}
+			}
 			attrs = append(attrs, slog.String(strings.ToLower(h), clip(strings.Join(v, ", "))))
 		}
 	}
@@ -190,6 +195,18 @@ func requestDetails(r *http.Request, rec *responseRecorder) []slog.Attr {
 		}
 	}
 	return attrs
+}
+
+// redactReferer keeps the scheme, host and path of a Referer header.
+func redactReferer(v string) string {
+	u, err := url.Parse(v)
+	if err != nil {
+		return "(invalid)"
+	}
+	if u.Opaque != "" {
+		return u.Scheme + ":"
+	}
+	return (&url.URL{Scheme: u.Scheme, Host: u.Host, Path: u.Path, RawPath: u.RawPath}).String()
 }
 
 func clip(s string) string {

@@ -612,7 +612,8 @@ without values), a fixed set of request headers under lower-case names
 (`user-agent`, `referer`, `accept`, `accept-encoding`, `origin`, `range`,
 `if-none-match`, `if-modified-since`, `forwarded`, `x-forwarded-host`,
 `x-forwarded-proto`, `x-forwarded-port`, `x-real-ip`, `via`) and the response's
-`resp_content-type` and `resp_etag`. `Authorization`, `Cookie` and other headers
+`resp_content-type` and `resp_etag`. `referer` is logged without its query,
+fragment and user information. `Authorization`, `Cookie` and other headers
 are never logged.
 
 **Probes.** `GET /healthz` is liveness: libvips answers. `GET /readyz` is

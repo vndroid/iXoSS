@@ -89,10 +89,12 @@ func TestAccessLogDetailsAtDebug(t *testing.T) {
 	r.Header.Set("X-Forwarded-Host", "cdn.example.test")
 	r.Header.Set("Authorization", "Bearer SECRET3")
 	r.Header.Set("Cookie", "session=SECRET4")
+	r.Header.Set("Referer", "https://user:SECRET5@shop.example.test/item/7?token=SECRET6#SECRET7")
 	s.ServeHTTP(httptest.NewRecorder(), r)
 
 	out := buf.String()
 	for _, want := range []string{"host=img.example.test", "proto=HTTP/1.1", "user-agent=probe/1.0",
+		"referer=https://shop.example.test/item/7 ",
 		"x-forwarded-host=cdn.example.test", "query_keys=utm,x-ixoss-signature", "resp_content-type=image/jpeg"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("debug log lacks %s:\n%s", want, out)
@@ -109,6 +111,23 @@ func TestAccessLogDetailsAtDebug(t *testing.T) {
 	s.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "http://img.example.test/photo.jpg", nil))
 	if strings.Contains(log.String(), "host=") {
 		t.Errorf("info log carries debug details:\n%s", log.String())
+	}
+}
+
+func TestRedactReferer(t *testing.T) {
+	for in, want := range map[string]string{
+		"https://a.test/b%2Fc?token=SECRET":   "https://a.test/b%2Fc",
+		"https://user:SECRET@a.test:8443/":    "https://a.test:8443/",
+		"https://a.test/#access_token=SECRET": "https://a.test/",
+		"https://a.test?SECRET":               "https://a.test",
+		"/page?SECRET":                        "/page",
+		"app:SECRET":                          "app:",
+		"https://a.test/%zz?SECRET":           "(invalid)",
+		"":                                    "",
+	} {
+		if got := redactReferer(in); got != want {
+			t.Errorf("redactReferer(%q) = %q, want %q", in, got, want)
+		}
 	}
 }
 

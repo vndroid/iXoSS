@@ -11,4 +11,14 @@
   while it is read, as other actions do. It could answer `200` with the size
   of the old file and the dimensions of the new one.
 
+## Security
+
+- At `IXOSS_LOG_LEVEL=debug` the access log keeps only the scheme, host and
+  path of the `Referer` header. Its query, fragment and user information,
+  which may hold tokens, were logged as received. The default level, `info`,
+  never logged the header.
+
 ## Upgrade notes
+
+- If you ran with `IXOSS_LOG_LEVEL=debug`, earlier logs may hold tokens from
+  the `Referer` header. Delete those logs or restrict access to them.
