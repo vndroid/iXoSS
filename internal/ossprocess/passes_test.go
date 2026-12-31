@@ -103,3 +103,28 @@ func TestWatermarkPaths(t *testing.T) {
 		t.Errorf("paths %q, %v", got, err)
 	}
 }
+
+func TestFillsUnderAPixel(t *testing.T) {
+	for _, tc := range []struct {
+		raw  string
+		want bool
+	}{
+		{"image/resize,m_fill,w_3000,h_1", true},
+		{"image/resize,m_fill,w_1,h_3000", true},
+		{"image/crop,w_9/resize,m_fill,w_3000,h_29/format,png", true},
+		{"image/resize,m_fill,w_3000,h_30", false},
+		{"image/resize,m_fill,w_100,h_1", false},
+		{"image/resize,m_fill,w_3000", false},
+		{"image/resize,m_pad,w_3000,h_1", false},
+		{"image/resize,w_3000,h_1", false},
+		{"image/format,png", false},
+	} {
+		c, err := Parse(tc.raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := c.FillsUnderAPixel(100); got != tc.want {
+			t.Errorf("%s: %v, want %v", tc.raw, got, tc.want)
+		}
+	}
+}

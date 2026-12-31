@@ -190,6 +190,10 @@ func TestWronglyBoundedResultsMissTheOldCache(t *testing.T) {
 			{"processed-v2", "image/circle,r_9", true},
 			{"processed-v2", "image/rotate,90", false},
 			{"processed-v3", "image/resize,w_32", false},
+			// A side of less than a pixel once scaled down, which was not cropped.
+			{"processed-v3", "image/resize,m_fill,w_3000,h_1,limit_0", true},
+			{"processed-v3", "image/resize,m_fill,w_1,h_3000,limit_0/format,png", true},
+			{"processed-v3", "image/resize,m_fill,w_90,h_60,limit_0", false},
 		} {
 			key := s.cacheKey(info, tc.version+"\x00"+s.cfg.CacheVariant+"\x00"+tc.chain+"\x00")
 			if err := disk.Put(key, testJPEG(t, 5, 5, 0)); err != nil {

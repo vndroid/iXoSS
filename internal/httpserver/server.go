@@ -952,8 +952,9 @@ func (s *Server) serveProcessed(w http.ResponseWriter, r *http.Request, chain *o
 	// v4 for chains whose result came out in the wrong size, up to 0.8.0, where
 	// IXOSS_MAX_RESULT_DIMENSION is set.
 	version := "processed-v2"
+	bound := s.maxResultDimension()
 	switch {
-	case s.maxResultDimension() > 0 && chain.ChangesScaledSize():
+	case bound > 0 && (chain.ChangesScaledSize() || chain.FillsUnderAPixel(bound)):
 		version = "processed-v4"
 	case chain.NeedsSourceSize() || chain.Reordered():
 		version = "processed-v3"

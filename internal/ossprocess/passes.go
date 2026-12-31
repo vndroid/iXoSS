@@ -99,6 +99,22 @@ func (c *Chain) ChangesScaledSize() bool {
 	return false
 }
 
+// FillsUnderAPixel reports whether the chain has a resize,m_fill with a side
+// that comes to less than a pixel once the result is scaled down to bound.
+func (c *Chain) FillsUnderAPixel(bound int) bool {
+	for _, a := range c.Actions {
+		if a.Name != "resize" {
+			continue
+		}
+		r, err := parseResize(a)
+		if err == nil && r.Mode == ModeFill && r.W > 0 && r.H > 0 &&
+			min(r.W, r.H)*bound < max(r.W, r.H) {
+			return true
+		}
+	}
+	return false
+}
+
 // Reordered reports whether the chain asks for its actions in another order than
 // one run of the pipeline does them. Up to 0.7.0 the pipeline's order was the
 // only one, and of two actions of a kind the later one replaced the other.
