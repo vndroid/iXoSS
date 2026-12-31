@@ -60,6 +60,17 @@ func TestAutoFormat(t *testing.T) {
 		{"photo.jpg", "format,png/format,auto", []string{"*/*"}, jpeg},
 		{"photo.jpg", "format,auto/format,png", both, png},
 		{"photo.jpg", "format,auto/format,png", []string{"*/*"}, png},
+
+		// Transparent corners need a format that can hold them.
+		{"photo.jpg", "circle,r_10/format,auto", both, avif},
+		{"photo.jpg", "circle,r_10/format,auto", []string{"*/*"}, png},
+		{"photo.jpg", "rounded-corners,r_10/format,auto", []string{"*/*"}, png},
+		{"photo.jpg", "rotate,45/format,auto", []string{"*/*"}, png},
+		{"photo.jpg", "circle,r_10/resize,m_pad,w_40,h_40,limit_0/format,auto", []string{"*/*"}, jpeg},
+		{"photo.jpg", "resize,m_pad,w_40,h_40/format,auto", []string{"*/*"}, jpeg},
+		{"photo.jpg", "rotate,90/format,auto", []string{"*/*"}, jpeg},
+		{"moving.gif", "circle,r_5/format,auto", []string{"*/*"}, gif},
+		{"photo.jpg", "circle,r_10", []string{"*/*"}, jpeg},
 	} {
 		r := httptest.NewRequest(http.MethodGet, "/"+tc.name+"?x-oss-process=image/"+tc.chain, nil)
 		for _, line := range tc.accept {

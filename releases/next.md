@@ -21,6 +21,11 @@
   With `format,auto` and a fixed format in one chain, in either order, a
   client that accepts AVIF or WebP got the fixed format and any other client
   the source's.
+- `format,auto` after `circle`, `rounded-corners` or a `rotate` by an angle
+  that is not a multiple of 90 gives a client that accepts neither AVIF nor
+  WebP a PNG where the source format, such as JPEG, cannot hold the
+  transparent corners. It gave a JPEG with white ones, against what the
+  README says.
 
 ## Security
 

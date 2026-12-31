@@ -93,7 +93,7 @@ func TestAutoFallbackFormat(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := autoFallbackFormat(tt.source, tt.supports); got != tt.want {
+			if got := autoFallbackFormat(tt.source, false, tt.supports); got != tt.want {
 				t.Errorf("autoFallbackFormat(%s) = %s, want %s", tt.source, got, tt.want)
 			}
 		})

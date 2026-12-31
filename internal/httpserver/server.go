@@ -964,7 +964,7 @@ func (s *Server) serveProcessed(w http.ResponseWriter, r *http.Request, chain *o
 	version := "processed-v2"
 	bound := s.maxResultDimension()
 	switch {
-	case chain.AutoReplacesFormat():
+	case chain.AutoReplacesFormat(), auto && negotiated.still == imagetype.Unknown && chain.MayCutTransparency():
 		version = "processed-v5"
 	case bound > 0 && (chain.ChangesScaledSize() || chain.FillsUnderAPixel(bound)):
 		version = "processed-v4"
@@ -1088,7 +1088,7 @@ func (s *Server) process(ctx context.Context, urlPath string, chain *ossprocess.
 		return nil, err
 	}
 	if chain.IsAutoFormat() {
-		setAutoFormat(o, src.Format(), negotiated)
+		setAutoFormat(o, src.Format(), negotiated, s.proc.CutsTransparency(o))
 	}
 	if s.usesFixedWatermark(chain) {
 		// On the finished image, so in the last pass.
@@ -1128,12 +1128,12 @@ func hasWatermark(chain *ossprocess.Chain) bool {
 
 // setAutoFormat resolves format,auto for one request. The processed HEAD calls
 // it too, so that what it predicts about the output is what GET will encode.
-func setAutoFormat(o *options.Options, source imagetype.Type, negotiated negotiation) {
+func setAutoFormat(o *options.Options, source imagetype.Type, negotiated negotiation, cutsTransparency bool) {
 	if negotiated.still == imagetype.Unknown {
 		// With no acceptable modern format, format,auto means preserve the
 		// source format rather than fall through to process-wide preferences
 		// — but only when this build can write it.
-		if f := autoFallbackFormat(source, vips.SupportsSave); f != imagetype.Unknown {
+		if f := autoFallbackFormat(source, cutsTransparency, vips.SupportsSave); f != imagetype.Unknown {
 			o.Set(keys.Format, f)
 		}
 		return

@@ -114,7 +114,9 @@ func varyOnAccept(w http.ResponseWriter) {
 
 // autoFallbackFormat is what format,auto writes into the options bag when the
 // client accepted no modern format: the source's own format, so a JPEG comes
-// back a JPEG instead of falling through to a process-wide preference.
+// back a JPEG instead of falling through to a process-wide preference. Where the
+// request cuts transparent parts out of the image, a source format that cannot
+// hold them gives way to PNG, which every client reads.
 //
 // It returns Unknown — meaning "leave the format unset and let the pipeline
 // choose" — when this build cannot write that format. Pinning a format the
@@ -123,7 +125,10 @@ func varyOnAccept(w http.ResponseWriter) {
 // on a stock Debian or Ubuntu build but cannot encode it without the aomenc
 // plugin, so `format,auto` with a plain `Accept: */*` on an AVIF source would
 // fail for every browser.
-func autoFallbackFormat(source imagetype.Type, supports func(imagetype.Type) bool) imagetype.Type {
+func autoFallbackFormat(source imagetype.Type, cutsTransparency bool, supports func(imagetype.Type) bool) imagetype.Type {
+	if cutsTransparency && !source.SupportsAlpha() && supports(imagetype.PNG) {
+		return imagetype.PNG
+	}
 	if source != imagetype.Unknown && supports(source) {
 		return source
 	}

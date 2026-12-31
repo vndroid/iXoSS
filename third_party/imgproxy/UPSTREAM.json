@@ -6,7 +6,7 @@
     "commit": "2c89e4ebff3384caf6752db2ec861b4ef5fe675c",
     "meaning": "Audited release baseline with ICO security fixes backported; not a claim of unmodified upstream code or exact historical origin."
   },
-  "audit_date": "2026-12-23",
+  "audit_date": "2026-12-30",
   "historical_origin": "Unrecorded; reconstructed as 4.0 release code mixed with master changes and iXoSS modifications.",
   "additional_comparison": {
     "branch": "master",
@@ -377,7 +377,7 @@
     },
     {
       "path": "internal/processing/passes.go",
-      "local_sha256": "c85086f38a341e7a73b5a3db78c2182fd106292278dfbbd0f6b91afccbc20553",
+      "local_sha256": "d633eed779b4762a85a68e2c149829e181d7a647d35f55e791074b7332d52790",
       "upstream_path": null,
       "comparison": "local_only"
     },
@@ -768,5 +768,5 @@
       "sha256": "b6c3b704f1b320add27ab41da2a954805a8cf4ff1509c5fd5b7397ef7595e951"
     }
   ],
-  "port_diff_sha256": "82863978717c97ca25d0a04f8bda4bdeabdf801952325ea91e1bdac05d7ac99c"
+  "port_diff_sha256": "275b22943226f4287e5d10aa6ed2fa54d2773b2eb197d9bac6b1c96787c77479"
 }

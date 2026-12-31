@@ -62,6 +62,16 @@ func (p *Processor) runPasses(
 	return nil
 }
 
+// CutsTransparency reports whether the actions in o leave transparent parts in
+// an image that had none.
+func (p *Processor) CutsTransparency(o *options.Options) bool {
+	transparent := false
+	for _, pass := range p.passes(p.NewProcessingOptions(o)) {
+		transparent = pass.leavesTransparency(transparent)
+	}
+	return transparent
+}
+
 // leavesTransparency reports whether the image may have transparent parts after
 // this pass, given whether it may have them before.
 //

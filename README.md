@@ -345,7 +345,9 @@ PNG or WebP into GIF.
 
 `format,auto` is an iXoSS addition, not an OSS action. It picks the acceptable,
 available format with the client's highest `q` value — AVIF wins ties over WebP
-— then falls back to the source's own format, and sets `Vary: Accept`. It exists
+— then falls back to the source's own format, or to PNG where a `circle`,
+`rounded-corners` or free `rotate` leaves transparent corners that format cannot
+hold, and sets `Vary: Accept`. It exists
 because the alternative is a `<picture>` element with an AVIF `<source>` and a
 fallback, hand-written at every call site and stale the moment browser support
 moves. Of several `format` actions in a chain the last one counts, `auto`

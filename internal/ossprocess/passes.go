@@ -99,6 +99,17 @@ func (c *Chain) ChangesScaledSize() bool {
 	return false
 }
 
+// MayCutTransparency reports whether the chain has an action that leaves
+// transparent parts in an image that had none. A later one may fill them in.
+func (c *Chain) MayCutTransparency() bool {
+	for _, a := range c.Actions {
+		if first, _ := a.steps(); first == stepRotate || first == stepRound {
+			return true
+		}
+	}
+	return false
+}
+
 // FillsUnderAPixel reports whether the chain has a resize,m_fill with a side
 // that comes to less than a pixel once the result is scaled down to bound.
 func (c *Chain) FillsUnderAPixel(bound int) bool {

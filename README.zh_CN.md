@@ -283,8 +283,9 @@ Pango 及其双向文字处理（fribidi）在 cgo 中运行，`IXOSS_PROCESS_TI
 而其他源保持自己的格式。它不会将 JPEG、PNG 或 WebP 量化为 GIF。
 
 `format,auto` 是 iXoSS 新增操作，不是 OSS 操作。它选择客户端最高 `q` 值的
-可接受、可用格式——AVIF 在平局时优先于 WebP——然后回退到源自身的格式，
-并设置 `Vary: Accept`。它的存在是因为替代方案是在每个调用点手写一个
+可接受、可用格式——AVIF 在平局时优先于 WebP——然后回退到源自身的格式
+（如果 `circle`、`rounded-corners` 或非 90 度倍数的 `rotate` 留下了该格式无法保存的
+透明角，则回退到 PNG），并设置 `Vary: Accept`。它的存在是因为替代方案是在每个调用点手写一个
 带有 AVIF `<source>` 和回退的 `<picture>` 元素，
 并且在浏览器支持变化时立即过时。链中有多个 `format` 时以最后一个为准，
 `auto` 也不例外。
