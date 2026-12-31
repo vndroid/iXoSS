@@ -923,7 +923,7 @@ func (s *Server) serveProcessed(w http.ResponseWriter, r *http.Request, chain *o
 	accept := ""
 	negotiated := imagetype.Unknown
 	if auto {
-		negotiated = negotiateFormat(r.Header.Get("Accept"), vips.SupportsSave)
+		negotiated = negotiateFormat(strings.Join(r.Header.Values("Accept"), ","), vips.SupportsSave)
 		accept = acceptKey(negotiated)
 		varyOnAccept(w)
 	}

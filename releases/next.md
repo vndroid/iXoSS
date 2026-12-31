@@ -12,6 +12,8 @@
   of the old file and the dimensions of the new one.
 - `info` answers `413` and not `422` when `IXOSS_MAX_SOURCE_BYTES` is too low
   to read even the start of a file whose format takes a libvips load.
+- `format,auto` reads an `Accept` header sent as several lines as one list. It
+  read the first line only.
 
 ## Security
 
