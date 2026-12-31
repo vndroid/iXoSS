@@ -19,6 +19,8 @@ func TestAutoFormat(t *testing.T) {
 	)
 	dir := t.TempDir()
 	writeFile(t, dir, "photo.jpg", testJPEG(t, 64, 48, 0))
+	writeGIF(t, dir, "moving.gif", 5, 16, 16)
+	writeGIF(t, dir, "still.gif", 1, 16, 16)
 	s := newFullServer(t, dir, nil)
 	disk, err := cache.NewDisk(t.TempDir())
 	if err != nil {
@@ -41,6 +43,17 @@ func TestAutoFormat(t *testing.T) {
 		// A list sent as several header lines is one list.
 		{"photo.jpg", "format,auto", []string{"image/avif;q=0.2", "image/webp"}, webp},
 		{"photo.jpg", "format,auto", []string{"text/html", "image/webp"}, webp},
+
+		// An AVIF is a still, so an animation takes the next best that is not.
+		{"moving.gif", "format,auto", both, webp},
+		{"moving.gif", "format,auto", []string{"image/avif;q=1,image/webp;q=0.1"}, webp},
+		{"moving.gif", "format,auto", []string{"image/avif"}, gif},
+		{"moving.gif", "format,auto", []string{"image/avif,image/webp;q=0"}, gif},
+		{"moving.gif", "format,auto", both, webp},
+		{"moving.gif", "format,auto", []string{"image/webp"}, webp},
+		{"moving.gif", "format,auto", []string{"*/*"}, gif},
+		{"still.gif", "format,auto", both, avif},
+		{"still.gif", "format,auto", []string{"image/avif"}, avif},
 	} {
 		r := httptest.NewRequest(http.MethodGet, "/"+tc.name+"?x-oss-process=image/"+tc.chain, nil)
 		for _, line := range tc.accept {

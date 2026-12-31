@@ -14,6 +14,9 @@
   to read even the start of a file whose format takes a libvips load.
 - `format,auto` reads an `Accept` header sent as several lines as one list. It
   read the first line only.
+- `format,auto` turns an animation into WebP for a client that accepts both
+  AVIF and WebP, as it does for one that accepts WebP alone. It kept the
+  source format, usually GIF, because AVIF cannot hold an animation.
 
 ## Security
 
@@ -26,3 +29,6 @@
 
 - If you ran with `IXOSS_LOG_LEVEL=debug`, earlier logs may hold tokens from
   the `Referer` header. Delete those logs or restrict access to them.
+- Animated results of `format,auto` cached as GIF for clients that accept AVIF
+  stay in use until they are evicted. Purge the cache to have them made again
+  as WebP; every other result is then made again too.

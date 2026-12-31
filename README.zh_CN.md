@@ -366,7 +366,8 @@ iXoSS 也将其应用于 PNG，其等价物是 Adam7 隔行扫描：
 动画源通过 `resize`、`crop`、`watermark` 等保持其动画，
 与 OSS 一致，只要输出格式可以容纳动画。两种格式可以：WebP 和 GIF。
 其他都是静态的，因此 `format,jpg` 和 `format,avif` 会扁平化到第一帧——
-包括 AVIF，因为 libvips 只写入单帧 HEIF。
+包括 AVIF，因为 libvips 只写入单帧 HEIF。对动画源，`format,auto` 会跳过 AVIF，
+在客户端接受 WebP 时选择 WebP。
 
 `IXOSS_MAX_ANIMATION_FRAMES` 将长度限制为 300 帧，超过的源会被**拒绝**并返回 `422`，
 同时说明两个数字：

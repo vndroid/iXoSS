@@ -921,7 +921,7 @@ func (s *Server) serveProcessed(w http.ResponseWriter, r *http.Request, chain *o
 	// format is served to everyone.
 	auto := chain.IsAutoFormat()
 	accept := ""
-	negotiated := imagetype.Unknown
+	var negotiated negotiation
 	if auto {
 		negotiated = negotiateFormat(strings.Join(r.Header.Values("Accept"), ","), vips.SupportsSave)
 		accept = acceptKey(negotiated)
@@ -981,7 +981,7 @@ func (s *Server) serveProcessed(w http.ResponseWriter, r *http.Request, chain *o
 			slog.Warn("cache read failed", "error", err)
 		}
 	}
-	if !fixed && s.cfg.AllowOriginalPassthrough && chain.CanPassthrough() && s.tryServeOriginal(w, r, chain, negotiated) {
+	if !fixed && s.cfg.AllowOriginalPassthrough && chain.CanPassthrough() && s.tryServeOriginal(w, r, chain, negotiated.still) {
 		return
 	}
 	if err := chain.CheckEncoders(); err != nil {
@@ -1044,7 +1044,7 @@ type processed struct {
 // process fetches the source and runs the pipeline over it.
 //
 // ProcessTimeout covers queueing, reading and encoding.
-func (s *Server) process(ctx context.Context, urlPath string, chain *ossprocess.Chain, negotiated imagetype.Type) (*processed, error) {
+func (s *Server) process(ctx context.Context, urlPath string, chain *ossprocess.Chain, negotiated negotiation) (*processed, error) {
 	// The deadline covers the wait for a slot as well as the work, and nothing
 	// is read until the slot is held.
 	ctx, cancel := s.processingContext(ctx)
@@ -1123,8 +1123,8 @@ func hasWatermark(chain *ossprocess.Chain) bool {
 
 // setAutoFormat resolves format,auto for one request. The processed HEAD calls
 // it too, so that what it predicts about the output is what GET will encode.
-func setAutoFormat(o *options.Options, source, negotiated imagetype.Type) {
-	if negotiated == imagetype.Unknown {
+func setAutoFormat(o *options.Options, source imagetype.Type, negotiated negotiation) {
+	if negotiated.still == imagetype.Unknown {
 		// With no acceptable modern format, format,auto means preserve the
 		// source format rather than fall through to process-wide preferences
 		// — but only when this build can write it.

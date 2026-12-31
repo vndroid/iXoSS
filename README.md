@@ -441,7 +441,8 @@ An animated source keeps its animation through `resize`, `crop`, `watermark`
 and the rest, as it does on OSS, as long as the output format can hold one.
 Two can: WebP and GIF. Everything else is a still, so `format,jpg` and
 `format,avif` flatten to the first frame — AVIF included, because libvips
-writes single-image HEIF only.
+writes single-image HEIF only. `format,auto` passes over AVIF for an animated
+source, and picks WebP where the client accepts it.
 
 `IXOSS_MAX_ANIMATION_FRAMES` caps the length at 300 frames, and a source with
 more is **refused** with `422`, naming both numbers:

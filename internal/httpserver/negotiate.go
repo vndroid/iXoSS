@@ -27,25 +27,36 @@ var negotiatedFormats = []struct {
 	{"image/webp", imagetype.WEBP, keys.PreferWebP},
 }
 
-// applyAutoFormat sets the preference flag for the already-negotiated format.
-func applyAutoFormat(o *options.Options, format imagetype.Type) {
+// negotiation is what format,auto comes to for one client: the format for a
+// still image, and the one for an animation. Unknown means that no modern format
+// will do. They differ where the client likes AVIF best, which holds stills only.
+type negotiation struct{ still, animated imagetype.Type }
+
+// applyAutoFormat sets the preference flags for the negotiated formats. The
+// pipeline, which knows whether the image is animated, passes over AVIF if so.
+func applyAutoFormat(o *options.Options, n negotiation) {
 	for _, f := range negotiatedFormats {
-		if f.typ == format {
+		if f.typ == n.still || f.typ == n.animated {
 			o.Set(f.key, true)
-			return
 		}
 	}
 }
 
-// negotiateFormat returns the supported modern format with the highest client
+// negotiateFormat returns the supported modern formats with the highest client
 // quality. Ties use the server preference order in negotiatedFormats.
-func negotiateFormat(accept string, supports func(imagetype.Type) bool) imagetype.Type {
-	best := imagetype.Unknown
-	bestQ := 0.0
+func negotiateFormat(accept string, supports func(imagetype.Type) bool) negotiation {
+	var best negotiation
+	var stillQ, animatedQ float64
 	for _, f := range negotiatedFormats {
 		q := mimeQuality(accept, f.mime)
-		if q > bestQ && supports(f.typ) {
-			best, bestQ = f.typ, q
+		if !supports(f.typ) {
+			continue
+		}
+		if q > stillQ {
+			best.still, stillQ = f.typ, q
+		}
+		if q > animatedQ && f.typ.SupportsAnimationSave() {
+			best.animated, animatedQ = f.typ, q
 		}
 	}
 	return best
@@ -82,11 +93,17 @@ func mimeQuality(accept, mime string) float64 {
 	return best
 }
 
-func acceptKey(format imagetype.Type) string {
-	if format == imagetype.Unknown {
+// acceptKey names a negotiation in the cache key. A client that takes AVIF
+// nearly always takes WebP too, so that case has the plain name: the results
+// cached before the two were told apart stay in use.
+func acceptKey(n negotiation) string {
+	switch {
+	case n.still == imagetype.Unknown:
 		return "source"
+	case n.animated == imagetype.Unknown:
+		return n.still.Mime() + ";stills-only"
 	}
-	return format.Mime()
+	return n.still.Mime()
 }
 
 // varyOnAccept marks a response as depending on the Accept header, so shared

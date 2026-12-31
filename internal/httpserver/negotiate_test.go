@@ -33,21 +33,21 @@ func TestMIMEQuality(t *testing.T) {
 
 func TestNegotiateFormatHonoursQualityAndEncoderSupport(t *testing.T) {
 	all := func(imagetype.Type) bool { return true }
-	if got := negotiateFormat("image/avif,image/webp", all); got != imagetype.AVIF {
+	if got := negotiateFormat("image/avif,image/webp", all).still; got != imagetype.AVIF {
 		t.Errorf("equal quality: got %s, want avif", got)
 	}
-	if got := negotiateFormat("image/avif;q=.2,image/webp;q=1", all); got != imagetype.WEBP {
+	if got := negotiateFormat("image/avif;q=.2,image/webp;q=1", all).still; got != imagetype.WEBP {
 		t.Errorf("client preference: got %s, want webp", got)
 	}
-	if got := negotiateFormat("image/avif;q=0,image/webp;q=.5", all); got != imagetype.WEBP {
+	if got := negotiateFormat("image/avif;q=0,image/webp;q=.5", all).still; got != imagetype.WEBP {
 		t.Errorf("q=0: got %s, want webp", got)
 	}
 
 	noAVIF := func(t imagetype.Type) bool { return t != imagetype.AVIF }
 	withFallback := negotiateFormat("image/avif,image/webp", noAVIF)
 	withoutFallback := negotiateFormat("image/avif", noAVIF)
-	if withFallback != imagetype.WEBP || withoutFallback != imagetype.Unknown {
-		t.Fatalf("unsupported avif: got %s and %s", withFallback, withoutFallback)
+	if withFallback.still != imagetype.WEBP || withoutFallback.still != imagetype.Unknown {
+		t.Fatalf("unsupported avif: got %s and %s", withFallback.still, withoutFallback.still)
 	}
 	if acceptKey(withFallback) == acceptKey(withoutFallback) {
 		t.Errorf("different outputs share cache key %q", acceptKey(withFallback))
@@ -55,13 +55,16 @@ func TestNegotiateFormatHonoursQualityAndEncoderSupport(t *testing.T) {
 }
 
 func TestAcceptKeyUsesNegotiatedOutput(t *testing.T) {
-	if got := acceptKey(imagetype.AVIF); got != "image/avif" {
+	if got := acceptKey(negotiation{imagetype.AVIF, imagetype.WEBP}); got != "image/avif" {
 		t.Errorf("avif key = %q", got)
 	}
-	if got := acceptKey(imagetype.WEBP); got != "image/webp" {
+	if got := acceptKey(negotiation{still: imagetype.AVIF}); got == "image/avif" {
+		t.Error("a client without WebP shares the key of one with it")
+	}
+	if got := acceptKey(negotiation{imagetype.WEBP, imagetype.WEBP}); got != "image/webp" {
 		t.Errorf("webp key = %q", got)
 	}
-	if got := acceptKey(imagetype.Unknown); got != "source" {
+	if got := acceptKey(negotiation{}); got != "source" {
 		t.Errorf("source key = %q", got)
 	}
 }
