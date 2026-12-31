@@ -556,7 +556,7 @@ func TestWatermarkFontLengthBounded(t *testing.T) {
 	if !strings.Contains(err.Error(), "processing chain") {
 		t.Errorf("expected the chain limit first, got %v", err)
 	}
-	if err := checkFontLen(huge); err == nil {
+	if err := checkFont(huge); err == nil {
 		t.Error("font guard accepted a pathological value")
 	}
 

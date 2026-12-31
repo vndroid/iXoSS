@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/vndroid/iXoSS/internal/options"
@@ -154,7 +155,7 @@ func parseWatermark(a Action) (*Watermark, error) {
 				// measured spending >30s inside vips_text before returning,
 				// unbounded by the pixel budget because the rendered glyphs
 				// stay tiny. Reject it before it ever reaches the C call.
-				if err = checkFontLen(name); err == nil {
+				if err = checkFont(name); err == nil {
 					w.Font = resolveFont(name)
 				}
 			}
@@ -273,9 +274,18 @@ func (w *Watermark) validate(seen map[string]bool) error {
 // text renderer, so it is set far above any real font identifier.
 const maxFontBytes = 256
 
-func checkFontLen(name string) error {
+// checkFont also refuses control characters. The renderer writes the size after
+// the name in one C string, which a NUL would end early: Pango would then take
+// a number in the name for the size, past every limit on size_.
+func checkFont(name string) error {
 	if len(name) > maxFontBytes {
 		return fmt.Errorf("\"watermark\" type is %d bytes, limit is %d", len(name), maxFontBytes)
+	}
+	if !utf8.ValidString(name) {
+		return fmt.Errorf("\"watermark\" type must be UTF-8")
+	}
+	if strings.ContainsFunc(name, unicode.IsControl) {
+		return fmt.Errorf("\"watermark\" type must not contain control characters")
 	}
 	return nil
 }

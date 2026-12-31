@@ -33,6 +33,12 @@
   path of the `Referer` header. Its query, fragment and user information,
   which may hold tokens, were logged as received. The default level, `info`,
   never logged the header.
+- `watermark,type_` refuses control characters and invalid UTF-8 with a `400`.
+  A NUL character after a number in the font name made that number the font
+  size, past the limit on `size_` and the check made before rendering. One
+  request could take several hundred MB, enough to have the process killed in
+  a container with little memory. It needed an installed font and, where
+  requests are signed, a valid signature.
 
 ## Upgrade notes
 
