@@ -31,6 +31,9 @@
 - `info` answers `503` with `Retry-After` when counting the frames of an
   animated WebP or a long GIF finds no free processing slot. It answered `200`
   with the frames seen in the first 64 KiB, which caches could then keep.
+- `trim` with `eh_1` or `ev_1` keeps the sides equal that the caller sees. On
+  an image its EXIF orientation turns by 90 degrees, such as a photo taken
+  upright, `eh_1` acted on the top and bottom and `ev_1` on the left and right.
 
 ## Security
 

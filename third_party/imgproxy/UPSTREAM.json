@@ -471,10 +471,10 @@
     },
     {
       "path": "internal/processing/trim.go",
-      "local_sha256": "f14066d5d3b87c633867b9497a64cedb798c96361940fe375a158834d7d94eb3",
+      "local_sha256": "23d1f51f6b9180933e1553f9fcd9ec7e4e6fbc982dae0f6b0da3b06b707acef0",
       "upstream_path": "processing/trim.go",
       "upstream_sha256": "4cd15fad44d11f527697d4845564455f23f73db5eca962f246f7f9a08e6bea09",
-      "comparison": "identical_after_import_rewrite"
+      "comparison": "modified"
     },
     {
       "path": "internal/processing/vector_guard_scale.go",
@@ -692,8 +692,8 @@
     }
   ],
   "summary": {
-    "identical_after_import_rewrite": 44,
-    "modified": 38,
+    "identical_after_import_rewrite": 43,
+    "modified": 39,
     "local_only": 9
   },
   "components": [
@@ -768,5 +768,5 @@
       "sha256": "b6c3b704f1b320add27ab41da2a954805a8cf4ff1509c5fd5b7397ef7595e951"
     }
   ],
-  "port_diff_sha256": "275b22943226f4287e5d10aa6ed2fa54d2773b2eb197d9bac6b1c96787c77479"
+  "port_diff_sha256": "6a5d12a798c68bb722a1c147802130255c0bffa6e40aa9f68d5335482f2fa014"
 }

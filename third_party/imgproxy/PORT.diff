@@ -1355,6 +1355,21 @@
 @@ -46 +47 @@
 -		imgdata, err := img.Save(format, quality, o)
 +		imgdata, err := img.Save(format, quality, ov)
+--- upstream/processing/trim.go
++++ internal/processing/trim.go
+@@ -12,0 +13,7 @@
++	// The image is not turned upright yet, so on one stored on its side the
++	// caller's left and right are its top and bottom.
++	equalHor, equalVer := c.PO.TrimEqualHor(), c.PO.TrimEqualVer()
++	if c.Angle%180 != 0 {
++		equalHor, equalVer = equalVer, equalHor
++	}
++
+@@ -17,2 +24,2 @@
+-		c.PO.TrimEqualHor(),
+-		c.PO.TrimEqualVer(),
++		equalHor,
++		equalVer,
 --- upstream/security/checker.go
 +++ internal/security/checker.go
 @@ -3,0 +4,2 @@
