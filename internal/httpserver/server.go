@@ -802,6 +802,10 @@ func (s *Server) serveInfo(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, http.StatusUnprocessableEntity, "InvalidImage", err.Error())
 		return
 	}
+	if err := sourceUnchanged(obj); err != nil {
+		s.failProcess(w, r, err)
+		return
+	}
 
 	body, err := json.Marshal(info)
 	if err != nil {

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 
@@ -64,5 +65,33 @@ func TestSourceRewrittenWhileReadIsNotServed(t *testing.T) {
 					w.Code, w.Header().Get("X-IXoSS-Cache"), w.Body)
 			}
 		})
+	}
+}
+
+// info reads the file's size when it opens it and the rest afterwards, so a
+// rewrite in between would answer with one version's size and the other's
+// geometry.
+func TestInfoOfASourceRewrittenWhileReadIsNotServed(t *testing.T) {
+	const url = "/photo.jpg?x-oss-process=image/info"
+	root := t.TempDir()
+	name := filepath.Join(root, "photo.jpg")
+	if err := os.WriteFile(name, testJPEG(t, 80, 60, 0), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s := newHueServer(t, root, "", "")
+	src := &rewriteOnOpen{Source: s.src, name: name, data: testJPEG(t, 24, 20, 4096)}
+	s.src = src
+
+	w := get(s, url)
+	if src.err != nil {
+		t.Fatal(src.err)
+	}
+	if w.Code != http.StatusServiceUnavailable || w.Header().Get("Retry-After") == "" {
+		t.Errorf("rewritten while read: %d %q %s; want 503 with Retry-After",
+			w.Code, w.Header().Get("Retry-After"), w.Body)
+	}
+	w = get(s, url)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"ImageWidth":{"value":"24"}`) {
+		t.Errorf("next request: %d %s; want 200 for the new version", w.Code, w.Body)
 	}
 }
