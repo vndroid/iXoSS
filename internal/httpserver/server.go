@@ -758,8 +758,9 @@ func (s *Server) serveInfo(w http.ResponseWriter, r *http.Request) {
 	//     geometry is known but the frame count is only a floor.
 	//
 	// The first two have no answer without libvips. The third has a usable one
-	// already, so its fallback is best-effort: if it cannot run, the floor is
-	// still served.
+	// already, so where the file itself rules the fallback out, as one over
+	// MaxSourceBytes does, the floor is still served. A server too busy to run
+	// it answers 503 like any other request.
 	//
 	// Note what is *not* on that list: a missing Exif map. It is tempting to add
 	// it — that is where AVIF's EXIF comes from — but "this image has no EXIF" is
@@ -777,7 +778,9 @@ func (s *Server) serveInfo(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case rerr == nil:
 			info, err = refined, nil
-		case errors.Is(rerr, context.DeadlineExceeded), errors.Is(rerr, context.Canceled):
+		case errors.Is(rerr, errBusy), errors.Is(rerr, context.DeadlineExceeded), errors.Is(rerr, context.Canceled):
+			// The next try may well succeed, and a floor sent now would be
+			// cached as the answer.
 			s.failProcess(w, r, rerr)
 			return
 		case needsGeometry:
@@ -792,10 +795,6 @@ func (s *Server) serveInfo(w http.ResponseWriter, r *http.Request) {
 	var big errSourceTooLarge
 	if errors.As(err, &big) {
 		s.failTooLarge(w, r, big)
-		return
-	}
-	if errors.Is(err, errBusy) {
-		s.failBusy(w, r)
 		return
 	}
 	if err != nil {

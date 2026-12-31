@@ -438,6 +438,9 @@ reads more than `IXOSS_MAX_SOURCE_BYTES` stops there with `413`, the same
 answer a transform of the source gets. A large JPEG the header walk can answer
 never reaches the fallback at all.
 
+The fallback takes a processing slot. A request that cannot have one gets `503`
+with `Retry-After`, like a transform, and not the floor.
+
 ### Animation
 
 An animated source keeps its animation through `resize`, `crop`, `watermark`

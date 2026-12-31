@@ -28,6 +28,9 @@
   README says.
 - A cached result cut short by a power loss or a crash of the host is made
   again. It was served as a complete `200` with the ETag of the whole image.
+- `info` answers `503` with `Retry-After` when counting the frames of an
+  animated WebP or a long GIF finds no free processing slot. It answered `200`
+  with the frames seen in the first 64 KiB, which caches could then keep.
 
 ## Security
 
