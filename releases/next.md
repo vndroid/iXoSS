@@ -10,6 +10,8 @@
 - `info` answers `503` with `Retry-After` when the file is rewritten in place
   while it is read, as other actions do. It could answer `200` with the size
   of the old file and the dimensions of the new one.
+- `info` answers `413` and not `422` when `IXOSS_MAX_SOURCE_BYTES` is too low
+  to read even the start of a file whose format takes a libvips load.
 
 ## Security
 

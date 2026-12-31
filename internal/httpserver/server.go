@@ -848,6 +848,9 @@ func (s *Server) infoViaVips(ctx context.Context, urlPath string, obj *source.Ob
 	}
 	data, err := newFileData(r, obj.Size)
 	if err != nil {
+		if budget != nil && budget.exceeded() {
+			return nil, errSourceTooLarge{size: -1, limit: limit}
+		}
 		return nil, err
 	}
 	defer data.Close()

@@ -112,6 +112,20 @@ func TestInfoAnswersOversizedSourceFromItsHeader(t *testing.T) {
 	}
 }
 
+// A limit too low to tell even the format from is still the limit's doing, not
+// the image's.
+func TestInfoOverTheLimitWhileDetectingTheFormat(t *testing.T) {
+	dir := t.TempDir()
+	bmpFile(t, dir, "big.bmp", 4096)
+	for _, limit := range []int64{1, 10, 60, 200} {
+		w := httptest.NewRecorder()
+		newLimitedServer(t, dir, limit).serveInfo(w, httptest.NewRequest(http.MethodGet, "/big.bmp", nil))
+		if w.Code != http.StatusRequestEntityTooLarge && w.Code != http.StatusOK || limit <= 10 && w.Code == http.StatusOK {
+			t.Errorf("limit %d: status = %d, body: %s; want 413", limit, w.Code, w.Body)
+		}
+	}
+}
+
 // jpegWithLeadingComments puts n maximal COM segments between a small JPEG's
 // SOI and the rest of it. They push its SOF n x 64 KiB into the file: past the
 // header walk's window, so info falls back to a libvips load, which has to read
