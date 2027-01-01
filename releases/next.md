@@ -25,7 +25,11 @@
   that is not a multiple of 90 gives a client that accepts neither AVIF nor
   WebP a PNG where the source format, such as JPEG, cannot hold the
   transparent corners. It gave a JPEG with white ones, against what the
-  README says.
+  README says. A `resize,m_pad` after the action counts as filling them only
+  where it does add a margin, which depends on the size the image has by then.
+- The same holds without a `format`, where the source format is not among
+  `IXOSS_PREFERRED_FORMATS`, such as WebP by default: a `circle` followed by a
+  `resize,m_pad` that adds no margin gives a PNG and not a JPEG.
 - A cached result cut short by a power loss or a crash of the host is made
   again. It was served as a complete `200` with the ETag of the whole image.
 - `info` answers `503` with `Retry-After` when counting the frames of an

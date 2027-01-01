@@ -310,8 +310,7 @@
 +	// only. Absent means the process-wide default, which is why callers test
 +	// Has() rather than reading a bool.
 +	Interlace = "interlace"
-@@ -68,0 +80,11 @@
-+
+@@ -69,0 +81,11 @@
 +	// Brightness is an offset added to every colour channel on the 0..255
 +	// scale; Contrast is a multiplier around mid-grey. Both are iXoSS
 +	// additions, absent from imgproxy.
@@ -322,7 +321,12 @@
 +	// pipeline. CircleRadius additionally squares the image first.
 +	CircleRadius         = "circle.radius"
 +	RoundedCornersRadius = "rounded_corners.radius"
-@@ -101 +122,0 @@
++
+@@ -76,0 +99,3 @@
++	// OpaqueFormat replaces Format where the result turns out to have no
++	// transparent parts.
++	OpaqueFormat = "opaque_format"
+@@ -101 +125,0 @@
 -	MaxSrcFileSize              = "max_src_file_size"
 --- /dev/null
 +++ internal/processing/adjust.go
@@ -655,7 +659,7 @@
 +	}
 --- /dev/null
 +++ internal/processing/passes.go
-@@ -0,0 +1,86 @@
+@@ -0,0 +1,97 @@
 +package processing
 +
 +import (
@@ -720,14 +724,25 @@
 +	return nil
 +}
 +
-+// CutsTransparency reports whether the actions in o leave transparent parts in
-+// an image that had none.
-+func (p *Processor) CutsTransparency(o *options.Options) bool {
-+	transparent := false
-+	for _, pass := range p.passes(p.NewProcessingOptions(o)) {
-+		transparent = pass.leavesTransparency(transparent)
++// mayLeaveTransparency reports whether the result may have transparent parts,
++// given whether the source may, as far as can be told before the passes run.
++//
++// Only a resize fills them in, with the colour of its margin, and whether one
++// adds a margin depends on the size the image has by then. So none is counted.
++func (p *Processor) mayLeaveTransparency(po ProcessingOptions, before bool) bool {
++	for _, pass := range p.passes(po) {
++		before = pass.leavesTransparency(before) || before && pass.Has(geometryKey)
 +	}
-+	return transparent
++	return before
++}
++
++// leftTransparency is the same once the passes have run, each having set its
++// resize for the size of the image it was given.
++func (p *Processor) leftTransparency(po ProcessingOptions, before bool) bool {
++	for _, pass := range p.passes(po) {
++		before = pass.leavesTransparency(before)
++	}
++	return before
 +}
 +
 +// leavesTransparency reports whether the image may have transparent parts after
@@ -813,22 +828,23 @@
 +++ internal/processing/processing.go
 @@ -10,0 +11 @@
 +	"github.com/imgproxy/imgproxy/v4/imageinfo"
-@@ -13 +14,2 @@
+@@ -13 +14,3 @@
 -	"github.com/imgproxy/imgproxy/v4/server"
++	"github.com/imgproxy/imgproxy/v4/options/keys"
 +	"github.com/imgproxy/imgproxy/v4/security"
 +	"github.com/imgproxy/imgproxy/v4/timeout"
-@@ -22,0 +25,2 @@
+@@ -22,0 +26,2 @@
 +		p.applyGeometry,
 +		p.checkResizeLimit,
-@@ -25,0 +30 @@
+@@ -25,0 +31 @@
 +		p.settleRotated,
-@@ -28,0 +34 @@
+@@ -28,0 +35 @@
 +		p.rotateFree,
-@@ -29,0 +36 @@
+@@ -29,0 +37 @@
 +		p.adjust,
-@@ -32,0 +40 @@
+@@ -32,0 +41 @@
 +		p.roundCorners,
-@@ -70,0 +79,19 @@
+@@ -70,0 +80,19 @@
 +	// The checks between steps cannot stop a single long libvips operation,
 +	// so let ctx interrupt decoding, transforms and encoding as they run.
 +	defer vips.WatchContext(ctx)()
@@ -848,14 +864,18 @@
 +	imgdata imagedata.ImageData,
 +	o *options.Options,
 +) (*Result, error) {
-@@ -92,0 +120,6 @@
+@@ -92,0 +121,6 @@
 +	// The format the caller actually named, read before determineOutputFormat
 +	// overwrites the same key with what it resolved. Unknown here means the
 +	// caller named none — a bare transform, or format,auto — and that difference
 +	// is what checkAnimationIsReadable turns on.
 +	requestedFormat := po.Format()
 +
-@@ -102,0 +136,7 @@
+@@ -95 +129,2 @@
+-	outFormat, err := p.determineOutputFormat(img, imgdata, po, animated)
++	hadAlpha := img.HasAlpha()
++	outFormat, opaqueFormat, err := p.determineOutputFormat(img, imgdata, po, animated)
+@@ -102,0 +138,7 @@
 +
 +	// An animation libvips cannot see is not the same thing as a still.
 +	if !animated {
@@ -863,7 +883,19 @@
 +			return nil, err
 +		}
 +	}
-@@ -163,0 +204,69 @@
+@@ -121,0 +164,11 @@
++	}
++
++	// Whether anything is transparent in the end is known only now: a margin
++	// that would have filled it in depends on the sizes along the way.
++	if opaqueFormat != outFormat && !p.leftTransparency(po, hadAlpha) {
++		if po.PreserveHDR() && outFormat.SupportsHDR() && !opaqueFormat.SupportsHDR() {
++			if err = img.Colorspace(guessTargetColorspace(img, false)); err != nil {
++				return nil, err
++			}
++		}
++		po.SetFormat(opaqueFormat)
+@@ -163,0 +217,69 @@
 +// checkAnimationIsReadable refuses a source whose container holds an animation
 +// this build of libvips cannot see, when the caller explicitly asked for a
 +// format that could have carried it.
@@ -933,11 +965,11 @@
 +	return info.FrameCount
 +}
 +
-@@ -165 +274,2 @@
+@@ -165 +287,2 @@
 -// For animated images, it loads all frames up to MaxAnimationFrames.
 +// For animated images, it loads every frame, having first checked there are not
 +// too many.
-@@ -172,2 +282,6 @@
+@@ -172,2 +295,6 @@
 -	// If we are going to process the image as animated, we need to load all frames
 -	// up to MaxAnimationFrames
 +	// This was min(img.Pages(), po.MaxAnimationFrames()), which quietly produced
@@ -946,7 +978,7 @@
 +	// the frame count it multiplies by is the *loaded* one, so truncating first
 +	// makes its arithmetic pass every time. Hence the check here, before the
 +	// load, where the real count is still known.
-@@ -175,2 +289,5 @@
+@@ -175,2 +302,5 @@
 -		frames := min(img.Pages(), po.MaxAnimationFrames())
 -		return img.Load(imgdata, 1.0, 0, frames)
 +		pages := img.Pages()
@@ -954,12 +986,12 @@
 +			return err
 +		}
 +		return img.Load(imgdata, 1.0, 0, pages)
-@@ -194,0 +312,4 @@
+@@ -194,0 +325,4 @@
 +	}
 +
 +	if err := security.CheckBands(img.Bands()); err != nil {
 +		return width, height, err
-@@ -265,6 +386,11 @@
+@@ -265,6 +399,11 @@
 -	imgdata, err = p.svg.Process(po.Options, imgdata)
 -	if err != nil {
 -		return nil, err
@@ -977,34 +1009,38 @@
 +
 +	processedData := imgdata.Ref()
 +
-@@ -272 +398 @@
+@@ -272 +411 @@
 -		OutData:      imgdata,
 +		OutData:      processedData,
-@@ -290,3 +416,5 @@
+@@ -282,0 +422,3 @@
++// opaque is the format to use instead of format where the result turns out to have
++// no transparent parts. It is the same one unless that can make a difference.
++//
+@@ -289,5 +431,29 @@
+-) (imagetype.Type, error) {
 -	// Check if the image may have transparency
 -	expectTransparency := !po.ShouldFlatten() &&
 -		(img.HasAlpha() || po.PaddingEnabled() || po.ExtendEnabled())
-+	// Check if the image may have transparency once every pass has run
-+	expectTransparency := img.HasAlpha()
-+	for _, pass := range p.passes(po) {
-+		expectTransparency = pass.leavesTransparency(expectTransparency)
-+	}
-@@ -295,3 +423 @@
 -
--	switch {
--	case format == imagetype.SVG:
-+	if format == imagetype.SVG {
-@@ -299,0 +426,23 @@
++) (format, opaque imagetype.Type, err error) {
++	// Check if the image may have transparency once every pass has run
++	expectTransparency := p.mayLeaveTransparency(po, img.HasAlpha())
++
++	if po.Format() == imagetype.SVG {
++		// At this point we can't allow requested format to be SVG as we can't save SVGs
++		return imagetype.Unknown, imagetype.Unknown, newSaveFormatError(po.Format())
 +	}
 +	format = p.resolveOutputFormat(po, imgdata.Format(), animated, expectTransparency)
++	opaque = p.resolveOutputFormat(po, imgdata.Format(), animated, false)
++	opaque = options.Get(po.Options, keys.OpaqueFormat, opaque)
 +
 +	po.SetFormat(format)
 +
 +	if !vips.SupportsSave(format) {
-+		return format, newSaveFormatError(format)
++		return format, opaque, newSaveFormatError(format)
 +	}
 +
-+	return format, nil
++	return format, opaque, nil
 +}
 +
 +// resolveOutputFormat is the choice determineOutputFormat makes, with the
@@ -1015,15 +1051,16 @@
 +	source imagetype.Type,
 +	animated, expectTransparency bool,
 +) imagetype.Type {
-+	format := po.Format()
-+
-+	switch {
-@@ -308,2 +457,2 @@
+@@ -297,3 +462,0 @@
+-	case format == imagetype.SVG:
+-		// At this point we can't allow requested format to be SVG as we can't save SVGs
+-		return imagetype.Unknown, newSaveFormatError(format)
+@@ -308,2 +471,2 @@
 -		case p.isImageTypePreferred(imgdata.Format()):
 -			format = imgdata.Format()
 +		case p.isImageTypePreferred(source):
 +			format = source
-@@ -321,7 +470 @@
+@@ -321,7 +484 @@
 -	po.SetFormat(format)
 -
 -	if !vips.SupportsSave(format) {
@@ -1032,10 +1069,10 @@
 -
 -	return format, nil
 +	return format
-@@ -373 +516 @@
+@@ -373 +530 @@
 -	return p.mainPipeline().Run(ctx, img, po, imgdata)
 +	return p.runPasses(ctx, img, po, imgdata)
-@@ -381,3 +524,8 @@
+@@ -381,3 +538,8 @@
 -	if po.TrimEnabled() {
 -		slog.Warn("Trim is not supported for animated images")
 -		po.DisableTrim()
@@ -1047,42 +1084,42 @@
 +			slog.Warn("Trim is not supported for animated images")
 +			pass.DisableTrim()
 +		}
-@@ -404 +552,2 @@
+@@ -404 +566,2 @@
 -	// Disable watermarking for individual frames.
 +	// Disable watermarking for individual frames, unless more is to be done to
 +	// them afterwards.
-@@ -406 +555 @@
+@@ -406 +569 @@
 -	watermarkOpacity := po.WatermarkOpacity()
 +	watermarkOpacity := last.WatermarkOpacity()
-@@ -408,2 +557,2 @@
+@@ -408,2 +571,2 @@
 -		po.DeleteWatermarkOpacity()
 -		defer func() { po.SetWatermarkOpacity(watermarkOpacity) }()
 +		last.DeleteWatermarkOpacity()
 +		defer func() { last.SetWatermarkOpacity(watermarkOpacity) }()
-@@ -436,2 +585,4 @@
+@@ -436,2 +599,4 @@
 -		if err = p.mainPipeline().Run(ctx, frame, po, nil); err != nil {
 -			return err
 +		for _, pass := range passes {
 +			if err = p.mainPipeline().RunFrame(ctx, frame, pass, framesCount); err != nil {
 +				return err
 +			}
-@@ -447 +598 @@
+@@ -447 +612 @@
 -			if err = server.CheckTimeout(ctx); err != nil {
 +			if err = timeout.Check(ctx); err != nil {
-@@ -469,3 +620,3 @@
+@@ -469,3 +634,3 @@
 -		po.SetWatermarkOpacity(watermarkOpacity)
 -
 -		if err = p.applyWatermark(ctx, img, po, dprScale, framesCount); err != nil {
 +		last.SetWatermarkOpacity(watermarkOpacity)
 +
 +		if err = p.applyWatermark(ctx, img, last, dprScale, framesCount); err != nil {
-@@ -525,0 +677,2 @@
+@@ -525,0 +691,2 @@
 +	ov := po.saveOverrides()
 +
-@@ -527 +680 @@
+@@ -527 +694 @@
 -		return saveImageToFitBytes(ctx, img, outFormat, quality, maxBytes, po.Options)
 +		return saveImageToFitBytes(ctx, img, outFormat, quality, maxBytes, po.Options, ov)
-@@ -531,2 +684,2 @@
+@@ -531,2 +698,2 @@
 -	return img.Save(outFormat, quality, po.Options)
 -}
 +	return img.Save(outFormat, quality, ov)

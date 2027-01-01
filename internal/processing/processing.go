@@ -15,6 +15,7 @@ import (
 	"github.com/vndroid/iXoSS/internal/imageinfo"
 	"github.com/vndroid/iXoSS/internal/imagetype"
 	"github.com/vndroid/iXoSS/internal/options"
+	"github.com/vndroid/iXoSS/internal/options/keys"
 	"github.com/vndroid/iXoSS/internal/security"
 	"github.com/vndroid/iXoSS/internal/timeout"
 	"github.com/vndroid/iXoSS/internal/vips"
@@ -129,7 +130,8 @@ func (p *Processor) processImage(
 
 	// Determine output format and check if it's supported.
 	// The determined format is stored in po[KeyFormat].
-	outFormat, err := p.determineOutputFormat(img, imgdata, po, animated)
+	hadAlpha := img.HasAlpha()
+	outFormat, opaqueFormat, err := p.determineOutputFormat(img, imgdata, po, animated)
 	if err != nil {
 		return nil, err
 	}
@@ -163,6 +165,17 @@ func (p *Processor) processImage(
 	// Transform the image (resize, crop, etc)
 	if err = p.transformImage(ctx, img, po, imgdata, animated); err != nil {
 		return nil, err
+	}
+
+	// Whether anything is transparent in the end is known only now: a margin
+	// that would have filled it in depends on the sizes along the way.
+	if opaqueFormat != outFormat && !p.leftTransparency(po, hadAlpha) {
+		if po.PreserveHDR() && outFormat.SupportsHDR() && !opaqueFormat.SupportsHDR() {
+			if err = img.Colorspace(guessTargetColorspace(img, false)); err != nil {
+				return nil, err
+			}
+		}
+		po.SetFormat(opaqueFormat)
 	}
 
 	// Finalize the image (colorspace conversion, metadata stripping, etc)
@@ -410,33 +423,34 @@ func (p *Processor) skipStandardProcessing(
 // determineOutputFormat determines the output image format based on the processing options
 // and image properties.
 //
+// opaque is the format to use instead of format where the result turns out to have
+// no transparent parts. It is the same one unless that can make a difference.
+//
 // It modifies the ProcessingOptions in place to set the output format.
 func (p *Processor) determineOutputFormat(
 	img *vips.Image,
 	imgdata imagedata.ImageData,
 	po ProcessingOptions,
 	animated bool,
-) (imagetype.Type, error) {
+) (format, opaque imagetype.Type, err error) {
 	// Check if the image may have transparency once every pass has run
-	expectTransparency := img.HasAlpha()
-	for _, pass := range p.passes(po) {
-		expectTransparency = pass.leavesTransparency(expectTransparency)
-	}
+	expectTransparency := p.mayLeaveTransparency(po, img.HasAlpha())
 
-	format := po.Format()
-	if format == imagetype.SVG {
+	if po.Format() == imagetype.SVG {
 		// At this point we can't allow requested format to be SVG as we can't save SVGs
-		return imagetype.Unknown, newSaveFormatError(format)
+		return imagetype.Unknown, imagetype.Unknown, newSaveFormatError(po.Format())
 	}
 	format = p.resolveOutputFormat(po, imgdata.Format(), animated, expectTransparency)
+	opaque = p.resolveOutputFormat(po, imgdata.Format(), animated, false)
+	opaque = options.Get(po.Options, keys.OpaqueFormat, opaque)
 
 	po.SetFormat(format)
 
 	if !vips.SupportsSave(format) {
-		return format, newSaveFormatError(format)
+		return format, opaque, newSaveFormatError(format)
 	}
 
-	return format, nil
+	return format, opaque, nil
 }
 
 // resolveOutputFormat is the choice determineOutputFormat makes, with the

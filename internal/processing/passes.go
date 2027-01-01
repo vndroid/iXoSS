@@ -62,14 +62,25 @@ func (p *Processor) runPasses(
 	return nil
 }
 
-// CutsTransparency reports whether the actions in o leave transparent parts in
-// an image that had none.
-func (p *Processor) CutsTransparency(o *options.Options) bool {
-	transparent := false
-	for _, pass := range p.passes(p.NewProcessingOptions(o)) {
-		transparent = pass.leavesTransparency(transparent)
+// mayLeaveTransparency reports whether the result may have transparent parts,
+// given whether the source may, as far as can be told before the passes run.
+//
+// Only a resize fills them in, with the colour of its margin, and whether one
+// adds a margin depends on the size the image has by then. So none is counted.
+func (p *Processor) mayLeaveTransparency(po ProcessingOptions, before bool) bool {
+	for _, pass := range p.passes(po) {
+		before = pass.leavesTransparency(before) || before && pass.Has(geometryKey)
 	}
-	return transparent
+	return before
+}
+
+// leftTransparency is the same once the passes have run, each having set its
+// resize for the size of the image it was given.
+func (p *Processor) leftTransparency(po ProcessingOptions, before bool) bool {
+	for _, pass := range p.passes(po) {
+		before = pass.leavesTransparency(before)
+	}
+	return before
 }
 
 // leavesTransparency reports whether the image may have transparent parts after

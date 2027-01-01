@@ -100,6 +100,9 @@ const (
 	WatermarkScale    = "watermark.scale"
 
 	Format = "format"
+	// OpaqueFormat replaces Format where the result turns out to have no
+	// transparent parts.
+	OpaqueFormat = "opaque_format"
 
 	CacheBuster = "cachebuster"
 

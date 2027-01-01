@@ -22,6 +22,7 @@ func TestAutoFormat(t *testing.T) {
 	writeGIF(t, dir, "moving.gif", 5, 16, 16)
 	writeGIF(t, dir, "still.gif", 1, 16, 16)
 	s := newFullServer(t, dir, nil)
+	writeFile(t, dir, "photo.webp", get(s, "/photo.jpg?x-oss-process=image/format,webp").Body.Bytes())
 	disk, err := cache.NewDisk(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -67,6 +68,20 @@ func TestAutoFormat(t *testing.T) {
 		{"photo.jpg", "rounded-corners,r_10/format,auto", []string{"*/*"}, png},
 		{"photo.jpg", "rotate,45/format,auto", []string{"*/*"}, png},
 		{"photo.jpg", "circle,r_10/resize,m_pad,w_40,h_40,limit_0/format,auto", []string{"*/*"}, jpeg},
+		// The margin goes by the 41x41 the circle leaves, not by the source: a
+		// larger one is not added, so nothing fills the corners in.
+		{"photo.jpg", "circle,r_20/resize,m_pad,w_50,h_50/format,auto", []string{"*/*"}, png},
+		{"photo.jpg", "circle,r_20/resize,m_pad,w_50,h_50,limit_0/format,auto", []string{"*/*"}, jpeg},
+		{"photo.jpg", "circle,r_20/resize,m_pad,w_30,h_40/format,auto", []string{"*/*"}, jpeg},
+		{"photo.jpg", "circle,r_20/resize,m_pad,w_50,h_50/format,auto", both, avif},
+		{"photo.jpg", "circle,r_20/resize,m_pad,w_30,h_40/rotate,45/format,auto", []string{"*/*"}, png},
+		// And the other way round: turned, the image is larger than the source.
+		{"photo.jpg", "rotate,45/resize,m_pad,w_70,h_70/format,auto", []string{"*/*"}, jpeg},
+		// So it is where the source format is not written back.
+		{"photo.webp", "circle,r_20", nil, png},
+		{"photo.webp", "circle,r_20/resize,m_pad,w_50,h_50", nil, png},
+		{"photo.webp", "circle,r_20/resize,m_pad,w_50,h_50,limit_0", nil, jpeg},
+		{"photo.webp", "resize,m_pad,w_40,h_40", nil, jpeg},
 		{"photo.jpg", "resize,m_pad,w_40,h_40/format,auto", []string{"*/*"}, jpeg},
 		{"photo.jpg", "rotate,90/format,auto", []string{"*/*"}, jpeg},
 		{"moving.gif", "circle,r_5/format,auto", []string{"*/*"}, gif},

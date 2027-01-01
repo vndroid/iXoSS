@@ -6,7 +6,7 @@
     "commit": "2c89e4ebff3384caf6752db2ec861b4ef5fe675c",
     "meaning": "Audited release baseline with ICO security fixes backported; not a claim of unmodified upstream code or exact historical origin."
   },
-  "audit_date": "2026-12-30",
+  "audit_date": "2026-12-31",
   "historical_origin": "Unrecorded; reconstructed as 4.0 release code mixed with master changes and iXoSS modifications.",
   "additional_comparison": {
     "branch": "master",
@@ -253,7 +253,7 @@
     },
     {
       "path": "internal/options/keys/keys.go",
-      "local_sha256": "12dab649a6ac08be065573c19964ddecea765832ff5ef1de98dcba6c93c42a26",
+      "local_sha256": "d9cc92aef3ec2ed22aa8d7092e8d1a05303d720c43cd442b662867616a54310e",
       "upstream_path": "options/keys/keys.go",
       "upstream_sha256": "7aa6b9e8c751a8514c2de6d862f7aba9105a41af0056d453878c3495608e847e",
       "comparison": "modified"
@@ -377,7 +377,7 @@
     },
     {
       "path": "internal/processing/passes.go",
-      "local_sha256": "d633eed779b4762a85a68e2c149829e181d7a647d35f55e791074b7332d52790",
+      "local_sha256": "c9490e1e2813f5fb9eef73ee9f99fc6ada11c6fa8bf13c4a731a68cb7496a322",
       "upstream_path": null,
       "comparison": "local_only"
     },
@@ -397,7 +397,7 @@
     },
     {
       "path": "internal/processing/processing.go",
-      "local_sha256": "25c04f47fbd66c395986120d9a524dd447eddbc072fff04fd4f8c0f499e5db75",
+      "local_sha256": "8010b6498ea7685ff3cb95e5c657b05573cd5dbb1dc20b73e5704d2511fc498c",
       "upstream_path": "processing/processing.go",
       "upstream_sha256": "1191ba6363b4c7f6d48a01a03cbda7a00d09975e3aa1ba23fcc49ad1fe21aa59",
       "comparison": "modified"
@@ -768,5 +768,5 @@
       "sha256": "b6c3b704f1b320add27ab41da2a954805a8cf4ff1509c5fd5b7397ef7595e951"
     }
   ],
-  "port_diff_sha256": "faff38f55e71e474e4ebe16baee08e9f8b31784a87d26b18bbc783a5b5b09c0c"
+  "port_diff_sha256": "22ffea642c1d1a8f3b235d4954940740d8ef3244b0342cae7bc7b1aaf043505a"
 }

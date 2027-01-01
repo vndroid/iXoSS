@@ -1087,7 +1087,7 @@ func (s *Server) process(ctx context.Context, urlPath string, chain *ossprocess.
 		return nil, err
 	}
 	if chain.IsAutoFormat() {
-		setAutoFormat(o, src.Format(), negotiated, s.proc.CutsTransparency(o))
+		setAutoFormat(o, src.Format(), negotiated, chain.MayCutTransparency())
 	}
 	if s.usesFixedWatermark(chain) {
 		// On the finished image, so in the last pass.
@@ -1125,15 +1125,18 @@ func hasWatermark(chain *ossprocess.Chain) bool {
 	})
 }
 
-// setAutoFormat resolves format,auto for one request. The processed HEAD calls
-// it too, so that what it predicts about the output is what GET will encode.
-func setAutoFormat(o *options.Options, source imagetype.Type, negotiated negotiation, cutsTransparency bool) {
+// setAutoFormat resolves format,auto for one request. mayCut says that it may
+// leave transparent parts; the pipeline goes back to the source format if not.
+func setAutoFormat(o *options.Options, source imagetype.Type, negotiated negotiation, mayCut bool) {
 	if negotiated.still == imagetype.Unknown {
 		// With no acceptable modern format, format,auto means preserve the
 		// source format rather than fall through to process-wide preferences
 		// — but only when this build can write it.
-		if f := autoFallbackFormat(source, cutsTransparency, vips.SupportsSave); f != imagetype.Unknown {
+		if f := autoFallbackFormat(source, mayCut, vips.SupportsSave); f != imagetype.Unknown {
 			o.Set(keys.Format, f)
+			if opaque := autoFallbackFormat(source, false, vips.SupportsSave); opaque != imagetype.Unknown {
+				o.Set(keys.OpaqueFormat, opaque)
+			}
 		}
 		return
 	}
