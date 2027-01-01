@@ -103,6 +103,7 @@ ETag 和输出长度），只是没有 body。缓存未命中时它会编码图�
 被默认 `limit_1` 规则阻止的 resize 也符合条件。大于 `IXOSS_MAX_RESULT_DIMENSION`
 的图像会被缩小，因此不符合条件。`format,auto`
 仅在其协商格式（或源回退）未变化时符合条件；它仍然发送 `Vary: Accept`。
+有多个 `format` 时只看最后一个。
 `format,gif` 兼容规则继续保留非 GIF 源格式。
 
 quality、crop、rotate、watermark 和所有其他操作保持正常的处理路径，

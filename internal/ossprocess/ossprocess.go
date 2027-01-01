@@ -26,6 +26,7 @@ package ossprocess
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -296,16 +297,20 @@ func OSSFormatName(t imagetype.Type) string {
 // site and stale the moment browser support moves.
 const FormatAuto = "auto"
 
-// IsAutoFormat reports whether the chain asks for content-negotiated output. Of
-// several format actions the last one counts.
-func (c *Chain) IsAutoFormat() bool {
-	auto := false
-	for _, a := range c.Actions {
+// lastFormat returns the format action that counts, which of several is the last.
+func (c *Chain) lastFormat() (Action, bool) {
+	for _, a := range slices.Backward(c.Actions) {
 		if a.Name == "format" {
-			auto = a.isAuto()
+			return a, true
 		}
 	}
-	return auto
+	return Action{}, false
+}
+
+// IsAutoFormat reports whether the chain asks for content-negotiated output.
+func (c *Chain) IsAutoFormat() bool {
+	a, ok := c.lastFormat()
+	return ok && a.isAuto()
 }
 
 // AutoReplacesFormat reports whether a format,auto follows another format. Up to
@@ -368,29 +373,26 @@ func (a Action) format() (imagetype.Type, error) {
 	return t, nil
 }
 
-// CheckEncoders reports whether this build of libvips can produce every format
-// the chain asks for. It must be called after vips.Init.
+// CheckEncoders reports whether this build of libvips can produce the format the
+// chain asks for. It must be called after vips.Init.
 //
 // Kept apart from Validate so the grammar can be checked without a live libvips;
 // the HTTP layer calls both, in order.
 func (c *Chain) CheckEncoders() error {
-	for _, a := range c.Actions {
-		if a.Name != "format" {
-			continue
-		}
-		t, err := a.format()
-		if err != nil {
-			return err
-		}
-		if t == imagetype.Unknown {
-			continue // format,auto: the server picks a format libvips can save
-		}
-		// OSS treats format,gif as "preserve GIF if the source is GIF,
-		// otherwise preserve the source format". Its actual encoder therefore
-		// depends on the source and is checked by the processing pipeline.
-		if t != imagetype.GIF && !vips.SupportsSave(t) {
-			return fmt.Errorf("format %q cannot be produced by this build of libvips", strings.ToLower(a.Params[0].Value))
-		}
+	a, ok := c.lastFormat()
+	if !ok {
+		return nil
+	}
+	t, err := a.format()
+	if err != nil {
+		return err
+	}
+	// format,auto leaves the server to pick a format libvips can save. OSS treats
+	// format,gif as "preserve GIF if the source is GIF, otherwise preserve the
+	// source format", so its encoder depends on the source and is checked by the
+	// processing pipeline.
+	if t != imagetype.Unknown && t != imagetype.GIF && !vips.SupportsSave(t) {
+		return fmt.Errorf("format %q cannot be produced by this build of libvips", strings.ToLower(a.Params[0].Value))
 	}
 	return nil
 }

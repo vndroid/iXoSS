@@ -26,26 +26,22 @@ func (c *Chain) PreservesOriginalFormat(source, autoFormat imagetype.Type) bool 
 	if !c.CanPassthrough() || source == imagetype.Unknown {
 		return false
 	}
-	for _, a := range c.Actions {
-		if a.Name != "format" {
-			continue
-		}
-		format, err := a.format()
-		if err != nil {
-			return false
-		}
+	a, ok := c.lastFormat()
+	if !ok {
+		return true
+	}
+	format, err := a.format()
+	if err != nil {
+		return false
+	}
+	if format == imagetype.Unknown {
+		format = autoFormat
 		if format == imagetype.Unknown {
-			format = autoFormat
-			if format == imagetype.Unknown {
-				format = source
-			}
-		}
-		// OSS preserves a non-GIF source for format,gif.
-		if format != source && format != imagetype.GIF {
-			return false
+			format = source
 		}
 	}
-	return true
+	// OSS preserves a non-GIF source for format,gif.
+	return format == source || format == imagetype.GIF
 }
 
 // MatchesOriginal reports whether every requested action leaves the source's

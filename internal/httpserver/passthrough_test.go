@@ -45,6 +45,8 @@ func TestMatchingRequestsBypassProcessingAndCache(t *testing.T) {
 		"image/resize,h_500", "image/resize,w_700,h_500",
 		"image/resize,p_100", "image/resize,w_1400", "image/format,jpg",
 		"image/resize,w_700/format,jpg", "image/resize,w_700/format,auto",
+		// Of several formats the last one counts.
+		"image/format,png/format,jpg", "image/format,png/format,auto", "image/format,png/format,gif",
 	} {
 		for _, method := range []string{http.MethodGet, http.MethodHead} {
 			r := httptest.NewRequest(method, "/photo.jpg?x-oss-process="+chain, nil)

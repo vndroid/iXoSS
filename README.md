@@ -132,7 +132,8 @@ the requested dimensions match.
 A resize blocked by the default `limit_1` rule also qualifies. An image larger
 than `IXOSS_MAX_RESULT_DIMENSION` does not, since it is scaled down. `format,auto`
 qualifies only when its negotiated format (or source fallback) is unchanged;
-it still sends `Vary: Accept`. The `format,gif` compatibility rule continues to
+it still sends `Vary: Accept`. Of several `format` actions only the last one is
+looked at. The `format,gif` compatibility rule continues to
 preserve non-GIF source formats.
 
 Quality, crop, rotation, watermark and all other actions keep the normal

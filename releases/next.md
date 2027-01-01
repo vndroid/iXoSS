@@ -20,7 +20,8 @@
 - Of several `format` actions the last one counts, `format,auto` included.
   With `format,auto` and a fixed format in one chain, in either order, a
   client that accepts AVIF or WebP got the fixed format and any other client
-  the source's.
+  the source's. The shortcut that sends an unchanged original, and the `400`
+  for a format this build cannot write, go by the last one too.
 - `format,auto` after `circle`, `rounded-corners` or a `rotate` by an angle
   that is not a multiple of 90 gives a client that accepts neither AVIF nor
   WebP a PNG where the source format, such as JPEG, cannot hold the
