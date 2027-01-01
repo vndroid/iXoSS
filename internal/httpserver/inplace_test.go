@@ -95,3 +95,43 @@ func TestInfoOfASourceRewrittenWhileReadIsNotServed(t *testing.T) {
 		t.Errorf("next request: %d %s; want 200 for the new version", w.Code, w.Body)
 	}
 }
+
+// What a rewrite leaves behind may not look like an image, or not within the
+// window the header is read from. That is not the image's fault either.
+func TestUnreadableSourceRewrittenWhileRead(t *testing.T) {
+	late := jpegWithLeadingComments(t, 2)
+	for _, tc := range []struct {
+		query    string
+		next     []byte
+		nextCode int
+	}{
+		{"image/info", late, http.StatusOK},
+		{"image/info", []byte("not an image"), http.StatusUnprocessableEntity},
+		{"image/info", nil, http.StatusUnprocessableEntity},
+		{"image/average-hue", []byte("not an image"), http.StatusUnprocessableEntity},
+		{"image/format,png", []byte("not an image"), http.StatusUnprocessableEntity},
+		{"image/resize,w_16", []byte("not an image"), http.StatusUnprocessableEntity},
+	} {
+		root := t.TempDir()
+		name := filepath.Join(root, "photo.jpg")
+		if err := os.WriteFile(name, testJPEG(t, 64, 48, 0), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		s := newHueServer(t, root, "", "")
+		src := &rewriteOnOpen{Source: s.src, name: name, data: tc.next}
+		s.src = src
+
+		url := "/photo.jpg?x-oss-process=" + tc.query
+		w := get(s, url)
+		if src.err != nil {
+			t.Fatal(src.err)
+		}
+		if w.Code != http.StatusServiceUnavailable || w.Header().Get("Retry-After") == "" {
+			t.Errorf("%s, rewritten to %d bytes: %d %q %s; want 503 with Retry-After",
+				tc.query, len(tc.next), w.Code, w.Header().Get("Retry-After"), w.Body)
+		}
+		if w := get(s, url); w.Code != tc.nextCode {
+			t.Errorf("%s, next request: %d %s; want %d", tc.query, w.Code, w.Body, tc.nextCode)
+		}
+	}
+}

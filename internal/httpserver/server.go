@@ -631,7 +631,7 @@ var errUnreadableImage = errors.New("the image could not be read")
 // hue reads and decodes the source while holding a processing slot. It runs on
 // the flight's context, so it stops only when every request waiting for it has
 // gone.
-func (s *Server) hue(ctx context.Context, urlPath string) (*processed, error) {
+func (s *Server) hue(ctx context.Context, urlPath string) (_ *processed, err error) {
 	ctx, cancel := s.processingContext(ctx)
 	defer cancel()
 	h, err := s.acquire(ctx, "average-hue "+urlPath)
@@ -648,6 +648,7 @@ func (s *Server) hue(ctx context.Context, urlPath string) (*processed, error) {
 		return nil, err
 	}
 	defer obj.Close()
+	defer func() { err = changedInstead(obj, err) }()
 	data, err := newFileData(obj.Section(), obj.Size)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", errUnreadableImage, err)
@@ -737,13 +738,13 @@ func (s *Server) serveInfo(w http.ResponseWriter, r *http.Request) {
 
 	head, herr := obj.Peek(imageinfo.HeaderBytes)
 	if herr != nil {
-		s.fail(w, r, http.StatusUnprocessableEntity, "InvalidImage", "the image could not be read")
+		s.failInfo(w, r, obj, errUnreadableImage)
 		return
 	}
 
 	info, err := imageinfo.Read(bytes.NewReader(head), obj.Size)
 	if info == nil {
-		s.fail(w, r, http.StatusUnprocessableEntity, "InvalidImage", "the image could not be read")
+		s.failInfo(w, r, obj, errUnreadableImage)
 		return
 	}
 
@@ -792,17 +793,11 @@ func (s *Server) serveInfo(w http.ResponseWriter, r *http.Request) {
 			err = nil
 		}
 	}
-	var big errSourceTooLarge
-	if errors.As(err, &big) {
-		s.failTooLarge(w, r, big)
-		return
+	if err == nil {
+		err = sourceUnchanged(obj)
 	}
 	if err != nil {
-		s.fail(w, r, http.StatusUnprocessableEntity, "InvalidImage", err.Error())
-		return
-	}
-	if err := sourceUnchanged(obj); err != nil {
-		s.failProcess(w, r, err)
+		s.failInfo(w, r, obj, err)
 		return
 	}
 
@@ -822,6 +817,20 @@ func (s *Server) serveInfo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Write(body)
+}
+
+// failInfo answers an info request whose source could not be described.
+func (s *Server) failInfo(w http.ResponseWriter, r *http.Request, obj *source.Object, err error) {
+	err = changedInstead(obj, err)
+	var big errSourceTooLarge
+	switch {
+	case errors.Is(err, errSourceChanged):
+		s.failSourceChanged(w, r)
+	case errors.As(err, &big):
+		s.failTooLarge(w, r, big)
+	default:
+		s.fail(w, r, http.StatusUnprocessableEntity, "InvalidImage", err.Error())
+	}
 }
 
 // infoViaVips fills in whatever the header walk could not, and only that.
@@ -1048,7 +1057,7 @@ type processed struct {
 // process fetches the source and runs the pipeline over it.
 //
 // ProcessTimeout covers queueing, reading and encoding.
-func (s *Server) process(ctx context.Context, urlPath string, chain *ossprocess.Chain, negotiated negotiation) (*processed, error) {
+func (s *Server) process(ctx context.Context, urlPath string, chain *ossprocess.Chain, negotiated negotiation) (_ *processed, err error) {
 	// The deadline covers the wait for a slot as well as the work, and nothing
 	// is read until the slot is held.
 	ctx, cancel := s.processingContext(ctx)
@@ -1069,6 +1078,7 @@ func (s *Server) process(ctx context.Context, urlPath string, chain *ossprocess.
 		return nil, err
 	}
 	defer obj.Close()
+	defer func() { err = changedInstead(obj, err) }()
 	src, err := newFileData(obj.Section(), obj.Size)
 	if err != nil {
 		return nil, err
@@ -1214,6 +1224,20 @@ func sourceUnchanged(obj *source.Object) error {
 		return errSourceChanged
 	}
 	return nil
+}
+
+// changedInstead returns errSourceChanged in place of err where the source was
+// rewritten while it was read: parts of two versions may be no image at all, or
+// break a limit neither breaks, and the next attempt may well succeed. Running
+// out of time or losing the client is not about the source and stays.
+func changedInstead(obj *source.Object, err error) error {
+	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	if errors.Is(sourceUnchanged(obj), errSourceChanged) {
+		return errSourceChanged
+	}
+	return err
 }
 
 // failSourceChanged answers errSourceChanged: the next attempt reads the

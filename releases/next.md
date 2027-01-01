@@ -45,6 +45,9 @@
 - `rounded-corners`, `blur` and `pixelate` shrink with a result that
   `IXOSS_MAX_RESULT_DIMENSION` scales down, as `circle` does. Their pixel sizes
   were kept, so the smaller the bound, the stronger the effect.
+- A file rewritten in place while it is read gives `503` with `Retry-After`
+  also where what was read cannot be decoded or breaks a limit. `info`,
+  `average-hue` and transforms answered `422`, as for a damaged image.
 
 ## Security
 
