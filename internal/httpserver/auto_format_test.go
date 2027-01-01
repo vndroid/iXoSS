@@ -1,6 +1,7 @@
 package httpserver
 
 import (
+	"image/jpeg"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -96,6 +97,29 @@ func TestAutoFormat(t *testing.T) {
 		if got := w.Header().Get("Content-Type"); w.Code != http.StatusOK || got != tc.want {
 			t.Errorf("%s %s, Accept %q: %d %s (%s), want %s",
 				tc.name, tc.chain, tc.accept, w.Code, got, w.Header().Get("X-IXoSS-Cache"), tc.want)
+		}
+	}
+}
+
+// A margin that is added fills the cut corners with its own colour, in a JPEG
+// as in the formats that could have kept them.
+func TestAutoFormatMarginColoursCutCorners(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "photo.jpg", testJPEG(t, 64, 48, 0))
+	s := newFullServer(t, dir, nil)
+	w := get(s, "/photo.jpg?x-oss-process=image/circle,r_20/resize,m_pad,w_60,h_50,limit_0,color_FF0000/format,auto")
+	if w.Code != 200 || w.Header().Get("Content-Type") != "image/jpeg" {
+		t.Fatalf("%d %s %s", w.Code, w.Header().Get("Content-Type"), w.Body)
+	}
+	img, err := jpeg.Decode(w.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The first is in the margin, the second in a corner the circle cut off.
+	for _, p := range [][2]int{{1, 25}, {7, 2}} {
+		r, g, b, _ := img.At(p[0], p[1]).RGBA()
+		if r>>8 < 200 || g>>8 > 60 || b>>8 > 60 {
+			t.Errorf("pixel %v is %d,%d,%d, want red", p, r>>8, g>>8, b>>8)
 		}
 	}
 }

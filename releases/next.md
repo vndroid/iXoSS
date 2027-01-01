@@ -31,6 +31,9 @@
 - The same holds without a `format`, where the source format is not among
   `IXOSS_PREFERRED_FORMATS`, such as WebP by default: a `circle` followed by a
   `resize,m_pad` that adds no margin gives a PNG and not a JPEG.
+- Where such a `resize,m_pad` does add a margin and the result is a JPEG, the
+  corners take the colour of the margin, as in the AVIF or WebP that other
+  clients get. They were white whatever the `color_`.
 - A cached result cut short by a power loss or a crash of the host is made
   again. It was served as a complete `200` with the ETag of the whole image.
 - `info` answers `503` with `Retry-After` when counting the frames of an
